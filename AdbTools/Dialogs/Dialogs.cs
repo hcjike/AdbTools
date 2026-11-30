@@ -7,7 +7,7 @@ namespace AdbTools
 {
     /// <summary>
     /// 全局对话框入口：统一使用自绘的 <see cref="MessageDialog"/>。
-    /// 除启动失败、未捕获异常与系统通知兜底外，业务代码不要再直接调用 MessageBox。
+    /// 除启动失败与未捕获异常外，业务代码不要再直接调用 MessageBox。
     /// 显示失败时会退回系统 MessageBox，保证提示本身不会把主流程带崩。
     /// </summary>
     internal static class Dialogs
@@ -16,10 +16,15 @@ namespace AdbTools
         /// 显示一条提示，只有一个“确定”按钮；Enter / Esc 都能关闭。
         /// </summary>
         /// <param name="icon">图标类型；传 <see cref="MessageBoxImage.None"/> 时不显示图标</param>
+        /// <param name="topmostWhenOwnerless">
+        /// 找不到可用宿主窗口时是否置顶。程序收在托盘、没有任何窗口可见时，
+        /// 提示窗口需要置顶才不会被其它程序盖住。
+        /// </param>
         public static void Show(string text, string caption = "提示",
-            MessageBoxImage icon = MessageBoxImage.None, Window owner = null)
+            MessageBoxImage icon = MessageBoxImage.None, Window owner = null,
+            bool topmostWhenOwnerless = false)
         {
-            Show(null, text, caption, icon, owner);
+            Show(null, text, caption, icon, owner, topmostWhenOwnerless);
         }
 
         /// <summary>
@@ -29,13 +34,13 @@ namespace AdbTools
         /// <param name="plainText">纯文本版本，用于复制与自绘失败时回退系统对话框</param>
         public static void Show(Action<InlineCollection> buildContent, string plainText,
             string caption = "提示", MessageBoxImage icon = MessageBoxImage.None,
-            Window owner = null)
+            Window owner = null, bool topmostWhenOwnerless = false)
         {
             Window host = ResolveOwner(owner);
             try
             {
                 MessageDialog dialog = Create(buildContent, plainText, caption, icon, false,
-                    "确定", "取消", false, host);
+                    "确定", "取消", false, host, topmostWhenOwnerless);
                 dialog.ShowDialog();
             }
             catch (Exception ex)
@@ -70,7 +75,7 @@ namespace AdbTools
             try
             {
                 MessageDialog dialog = Create(buildContent, plainText, caption, icon, true,
-                    confirmText, "取消", danger, host);
+                    confirmText, "取消", danger, host, false);
                 return dialog.ShowDialog() == true;
             }
             catch (Exception ex)
@@ -83,7 +88,7 @@ namespace AdbTools
 
         private static MessageDialog Create(Action<InlineCollection> buildContent, string plainText,
             string caption, MessageBoxImage icon, bool confirm, string confirmText,
-            string cancelText, bool danger, Window owner)
+            string cancelText, bool danger, Window owner, bool topmostWhenOwnerless)
         {
             var dialog = new MessageDialog(buildContent, plainText, caption, icon,
                 confirm, confirmText, cancelText, danger);
@@ -97,6 +102,8 @@ namespace AdbTools
             else
             {
                 dialog.WindowStartupLocation = WindowStartupLocation.CenterScreen;
+                // 没有宿主窗口时提示框不显示在任务栏，置顶才能确保用户看到
+                dialog.Topmost = topmostWhenOwnerless;
             }
             return dialog;
         }

@@ -7,6 +7,7 @@ using AdbTools.bean;
 using Hardcodet.Wpf.TaskbarNotification;
 
 using AdbTools.Common;
+using AdbTools.Windows;
 
 namespace AdbTools.Tray
 {
@@ -67,6 +68,9 @@ namespace AdbTools.Tray
 
             ContextMenu menu = new ContextMenu();
             menu.Items.Add(CreateItem("刷新设备", (s, e) => App.MainWindowInstance?.TrayRefreshDevices()));
+            // 配对窗口是独立窗口，主窗口隐藏时也能直接打开
+            menu.Items.Add(CreateItem("配对设备", (s, e) => PairWindow.ShowSingleton(
+                MainWindow.adbPath, null, () => App.MainWindowInstance?.TrayRefreshDevices())));
             menu.Items.Add(_refreshIntervalMenuItem);
             menu.Items.Add(new Separator());
             menu.Items.Add(_apkInstallMenuItem);

@@ -60,6 +60,55 @@ namespace AdbTools.Windows
             InitializeComponent();
         }
 
+        /// <summary>当前打开的配对窗口；同一时刻只允许存在一个。</summary>
+        private static PairWindow current;
+
+        /// <summary>
+        /// 打开配对窗口：不设置 Owner，不依附主窗口（主窗口隐藏时也能用）；已打开时把现有窗口带到前台。
+        /// </summary>
+        /// <param name="adbPath">adb 可执行文件路径。</param>
+        /// <param name="address">预填的配对地址，可为空。</param>
+        /// <param name="paired">配对成功且窗口关闭后的回调（用于刷新设备列表），可为空。</param>
+        public static void ShowSingleton(string adbPath, string address, Action paired)
+        {
+            if (current != null)
+            {
+                BringToFront(current);
+                return;
+            }
+
+            PairWindow window = new PairWindow
+            {
+                AdbPath = adbPath,
+                Address = address
+            };
+            current = window;
+            window.Closed += (s, e) =>
+            {
+                current = null;
+                if (window.PairSucceeded && paired != null)
+                {
+                    paired();
+                }
+            };
+            window.Show();
+        }
+
+        /// <summary>把已打开的配对窗口带到前台（从托盘唤出时进程未必在前台，Activate 可能只闪任务栏）。</summary>
+        private static void BringToFront(Window window)
+        {
+            if (window.WindowState == WindowState.Minimized)
+            {
+                window.WindowState = WindowState.Normal;
+            }
+
+            window.Show();
+            window.Activate();
+            window.Topmost = true;
+            window.Topmost = false;
+            window.Focus();
+        }
+
         private void Window_Loaded(object sender, RoutedEventArgs e)
         {
             if (!string.IsNullOrEmpty(Address))
