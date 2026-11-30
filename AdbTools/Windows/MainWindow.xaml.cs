@@ -69,6 +69,9 @@ namespace AdbTools.Windows
 
             dragHintWatch = new DragHintWatchdog(this, () => dragOverlayGrid != null, HideDragOverlay);
 
+            // 列表项的 DragLeave 会置 Handled，这里用 handledEventsToo 兜底：指针真的离开列表时收掉所有蒙层
+            deviceList.AddHandler(DragDrop.DragLeaveEvent, new DragEventHandler(deviceList_DragLeave), true);
+
             deviceAddressHistory = new ObservableCollection<string>();
             deviceAddressList = new ObservableCollection<Device>();
 
@@ -549,18 +552,9 @@ namespace AdbTools.Windows
 
         private void pairDevice_Click(object sender, RoutedEventArgs e)
         {
-            PairWindow pairWindow = new PairWindow()
-            {
-                AdbPath = adbPath,
-                Address = deviceAddress.Text,
-            };
-            pairWindow.Owner = this;
-            pairWindow.ShowDialog();
-            if (pairWindow.PairSucceeded)
-            {
-                // 配对成功后自动连接设备并刷新列表
-                refreshList_Click(null, null);
-            }
+            // 独立窗口：不设 Owner，不阻塞主窗口；同一时刻只允许一个，配对成功后静默刷新设备列表
+            PairWindow.ShowSingleton(adbPath, deviceAddress == null ? null : deviceAddress.Text,
+                () => RefreshDevices(false));
         }
 
         private string[] SelectApkFile()
@@ -1645,6 +1639,16 @@ namespace AdbTools.Windows
         private bool lastDropValid;
         private string lastDropHint;
 
+        /// <summary>拖放蒙层底色（冻结画刷，DragOver 高频触发时不重复创建对象）。</summary>
+        private static readonly Brush DragOverlayBrush = CreateDragOverlayBrush();
+
+        private static Brush CreateDragOverlayBrush()
+        {
+            var brush = new SolidColorBrush(Color.FromArgb(0x70, 0x1f, 0x29, 0x3b));
+            brush.Freeze();
+            return brush;
+        }
+
         private void listBoxItem_DragEnter(object sender, DragEventArgs e)
         {
             if (e.Data.GetDataPresent(DataFormats.FileDrop))
@@ -1655,6 +1659,9 @@ namespace AdbTools.Windows
                 string key = ApkDropHelper.BuildCacheKey(files);
                 if (key != lastDropKey)
                 {
+                    // 新的一次拖入：先把上一次拖拽可能留下的蒙层全部收掉
+                    ResetAllDragOverlays();
+
                     var result = ApkDropHelper.Analyze(
                         files, maxFileCount, null, 0, Globals.DropLimits.MaxApkCount, false, "安装列表", null);
                     lastDropKey = key;
@@ -1672,13 +1679,21 @@ namespace AdbTools.Windows
 
         /// <summary>
         /// 半透明深色蒙层提示拖放目标（直接设置卡片背景，本地值会覆盖样式中的悬停/选中效果，
-        /// 拖放结束后清除）。
+        /// 拖放结束后清除）。整个列表同一时刻只允许一张卡片带蒙层。
         /// </summary>
         private void ShowDragOverlay(Grid grid)
         {
+            dragHintWatch.Start();
+
+            // 已经停在目标卡片上：DragOver 会高频触发，不重复设置
+            if (ReferenceEquals(dragOverlayGrid, grid)) return;
+
+            // 切换目标卡片时先清掉其它卡片上的残留蒙层（OLE 偶尔漏发 DragLeave，会留下多个）
+            ResetAllDragOverlays();
+
             if (grid.FindName("itemCard") is Border itemCard)
             {
-                itemCard.Background = new SolidColorBrush(Color.FromArgb(0x70, 0x1f, 0x29, 0x3b));
+                itemCard.Background = DragOverlayBrush;
             }
             if (grid.FindName("dragLabelBorder") is Border labelBorder)
             {
@@ -1693,14 +1708,12 @@ namespace AdbTools.Windows
             }
 
             dragOverlayGrid = grid;
-            dragHintWatch.Start();
         }
 
         /// <summary>兜底收起：漏发 DragLeave 时按真实鼠标状态清掉残留的蒙层。</summary>
         private void HideDragOverlay()
         {
-            if (dragOverlayGrid != null) ResetDragOverlay(dragOverlayGrid);
-            dragOverlayGrid = null;
+            ResetAllDragOverlays();
             dragFilevalid = false;
             lastDropKey = null;
         }
@@ -1727,9 +1740,36 @@ namespace AdbTools.Windows
             e.Handled = true;
         }
 
+        /// <summary>
+        /// 拖拽离开整个列表（列表项之间移动的 DragLeave 已被列表项处理，这里用 handledEventsToo 兜底）：
+        /// 指针真的出了列表就把所有蒙层收掉。
+        /// </summary>
+        private void deviceList_DragLeave(object sender, DragEventArgs e)
+        {
+            Point p = e.GetPosition(deviceList);
+            if (p.X < 0 || p.Y < 0 || p.X > deviceList.ActualWidth || p.Y > deviceList.ActualHeight)
+            {
+                ResetAllDragOverlays();
+                dragFilevalid = false;
+                dragHintWatch.Stop();
+            }
+        }
+
         private void listBoxItem_DragOver(object sender, DragEventArgs e)
         {
+            // 只认文件拖放，其它类型（如拖拽设备行）不显示提示
+            if (!e.Data.GetDataPresent(DataFormats.FileDrop))
+            {
+                dragFilevalid = false;
+                e.Effects = DragDropEffects.None;
+                e.Handled = true;
+                return;
+            }
+
             e.Effects = dragFilevalid ? DragDropEffects.Copy : DragDropEffects.None;
+
+            // 指针停在哪张卡片就保证只有哪张卡片带蒙层（DragEnter 漏发时也能自愈）
+            if (sender is Grid grid) ShowDragOverlay(grid);
             e.Handled = true;
         }
 
@@ -1737,12 +1777,8 @@ namespace AdbTools.Windows
         {
             bool valid = dragFilevalid;
 
-            // 先恢复背景和标签
-            if (sender is Grid grid)
-            {
-                ResetDragOverlay(grid);
-            }
-            dragOverlayGrid = null;
+            // 先恢复所有卡片的背景和标签（可能在别的卡片上还残留着蒙层）
+            ResetAllDragOverlays();
             dragHintWatch.Stop();
             lastDropKey = null;      // 下一次拖入重新分析，已安装列表可能已经变化
 
@@ -1778,6 +1814,41 @@ namespace AdbTools.Windows
             if (grid.FindName("dragLabelBorder") is Border labelBorder)
             {
                 labelBorder.Visibility = Visibility.Collapsed;
+            }
+        }
+
+        /// <summary>
+        /// 把设备列表里所有卡片上的蒙层全收掉。列表项是虚拟化的、DataTemplate 的
+        /// FindName 也可能指向别的实例，所以直接遍历可视树按名字清理最稳妥。
+        /// </summary>
+        private void ResetAllDragOverlays()
+        {
+            if (deviceList != null) ResetDragOverlaysInTree(deviceList);
+            dragOverlayGrid = null;
+        }
+
+        private static void ResetDragOverlaysInTree(DependencyObject root)
+        {
+            int count = VisualTreeHelper.GetChildrenCount(root);
+            for (int i = 0; i < count; i++)
+            {
+                DependencyObject child = VisualTreeHelper.GetChild(root, i);
+
+                if (child is Border border && border.Name == "dragLabelBorder")
+                {
+                    border.Visibility = Visibility.Collapsed;
+                }
+                else if (child is Label label && label.Name == "dragLabel")
+                {
+                    label.Visibility = Visibility.Collapsed;
+                    label.Content = "";
+                }
+                else if (child is Border card && card.Name == "itemCard")
+                {
+                    card.ClearValue(Border.BackgroundProperty);
+                }
+
+                ResetDragOverlaysInTree(child);
             }
         }
 

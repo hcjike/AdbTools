@@ -613,11 +613,11 @@ namespace AdbTools.Windows
                 app.VersionName = version;
             }
 
-            // 系统服务标记是异步回填的：状态栏计数实时刷新；正在按“系统服务”筛选时补入新项
+            // 系统服务标记是异步回填的：状态栏计数实时刷新；“系统应用/系统服务”的筛选结果随之变化
             if (app.IsService)
             {
                 UpdateCounts();
-                if (_filterIndex == 4)
+                if (_filterIndex == 2 || _filterIndex == 4)
                 {
                     _view.Refresh();
                 }
@@ -1485,13 +1485,13 @@ namespace AdbTools.Windows
             AppInfo app = item as AppInfo;
             if (app == null) return false;
 
+            // “系统应用”只看应用级别（有桌面入口、非常驻），系统服务单独在“系统服务”里看
             if (_filterIndex == 1 && app.IsSystem) return false;
-            if (_filterIndex == 2 && !app.IsSystem) return false;
+            if (_filterIndex == 2 && (!app.IsSystem || app.IsService)) return false;
             if (_filterIndex == 3 && !app.IsDisabled) return false;
             if (_filterIndex == 4 && !app.IsService) return false;
             if (_filterIndex == 5 && !app.IsUninstalled) return false;
             if (_filterIndex == 6 && !app.IsDebug) return false;
-            if (_filterIndex == 7 && app.IsDebug) return false;
 
             string key = searchBox == null ? null : searchBox.Text;
             if (string.IsNullOrWhiteSpace(key)) return true;
@@ -1523,14 +1523,22 @@ namespace AdbTools.Windows
             int uninstalled = 0;
             foreach (AppInfo app in _apps)
             {
-                if (app.IsSystem) system++;
+                // 系统服务单独计数，不计入“系统应用”，保证 第三方 + 系统 + 系统服务 = 总数
+                if (app.IsService)
+                {
+                    service++;
+                }
+                else if (app.IsSystem)
+                {
+                    system++;
+                }
+
                 if (app.IsDisabled) disabled++;
-                if (app.IsService) service++;
                 if (app.IsUninstalled) uninstalled++;
             }
 
             string text = string.Format("共 {0} 个应用 · 第三方 {1} · 系统 {2} · 系统服务 {3} · 已停用 {4} · 已卸载 {5}",
-                _apps.Count, _apps.Count - system, system, service, disabled, uninstalled);
+                _apps.Count, _apps.Count - system - service, system, service, disabled, uninstalled);
 
             int visible = 0;
             foreach (object item in _view)

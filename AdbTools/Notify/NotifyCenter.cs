@@ -54,7 +54,7 @@ namespace AdbTools.Notify
             ShowDialog(title, body, kind, owner);
         }
 
-        /// <summary>通知发不出去时的兜底对话框；不在 UI 线程时自动切回去。</summary>
+        /// <summary>通知发不出去时的兜底提示；不在 UI 线程时自动切回去。</summary>
         private static void ShowDialog(string title, string body, NotifyKind kind, Window owner)
         {
             Application app = Application.Current;
@@ -64,22 +64,12 @@ namespace AdbTools.Notify
             {
                 try
                 {
-                    // 宿主窗口必须先可见，否则对话框会被隐藏的托盘窗口拖到后台
-                    Window host = owner != null && owner.IsLoaded && owner.IsVisible
-                        ? owner
-                        : null;
-
                     string text = string.IsNullOrWhiteSpace(body) ? title : body;
                     string caption = string.IsNullOrWhiteSpace(title) ? App.NotificationTitle : title;
 
-                    if (host != null)
-                    {
-                        MessageBox.Show(host, text, caption, MessageBoxButton.OK, ToBoxIcon(kind));
-                    }
-                    else
-                    {
-                        MessageBox.Show(text, caption, MessageBoxButton.OK, ToBoxIcon(kind));
-                    }
+                    // 走全局提示窗口：宿主窗口由 Dialogs 自行解析，窗口不可用时自动居中；
+                    // 程序收在托盘、没有可见窗口时置顶，避免提示被其它程序盖住
+                    Dialogs.Show(text, caption, ToBoxIcon(kind), owner, topmostWhenOwnerless: true);
                 }
                 catch
                 {
