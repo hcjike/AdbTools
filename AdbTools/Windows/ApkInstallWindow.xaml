@@ -340,14 +340,18 @@
                     </Border>
                 </Grid>
 
-                <!-- 安装结果栏：列表下方、按钮上方，仅安装完成后显示，宽度包裹内容 -->
+                <!-- 安装结果栏：列表下方、按钮上方，仅安装完成后显示，宽度包裹内容。
+                     上方实际间距 = 卡片选中边框 2 + 列表项下边距 8 + 本行上边距 0 = 10，
+                     下方实际间距 = 本行下边距 10 + 按钮行上边距 0 = 10，
+                     与卡片到顶部的 10（列表行上边距）一致 -->
                 <Border x:Name="resultBar" Grid.Row="2" Visibility="Collapsed"
-                        HorizontalAlignment="Center" Margin="12,8,12,0" Padding="10,8" CornerRadius="8"
+                        HorizontalAlignment="Center" Margin="12,0,12,10" Padding="10,8" CornerRadius="8"
                         Background="#FFF0FDF4" BorderBrush="#FFBBF7D0" BorderThickness="1">
                     <TextBlock x:Name="resultText" FontSize="13" TextWrapping="Wrap" />
                 </Border>
 
-                <Grid Grid.Row="3" Margin="12,8,12,12">
+                <!-- 上边距交给列表项自身下边距与结果栏下边距，保证结果栏显示与否时上下间距都一致 -->
+                <Grid Grid.Row="3" Margin="12,0,12,12">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="*" />
