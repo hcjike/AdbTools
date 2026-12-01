@@ -5,7 +5,7 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:local="clr-namespace:AdbTools.Windows" xmlns:customcontrol="clr-namespace:AdbTools.CustomControl"
         mc:Ignorable="d"
-        Title="Adb连接工具" Height="560" Width="460" MinHeight="500" MinWidth="400" FontSize="14" WindowStartupLocation="CenterScreen" Background="#FFF3F4F6" Loaded="Window_Loaded" Unloaded="Window_Unloaded" Closing="Window_Closing" ResizeMode="CanMinimize" >
+        Title="Adb连接工具" Height="580" Width="460" MinHeight="580" MinWidth="460" FontSize="14" WindowStartupLocation="CenterScreen" Background="#FFF3F4F6" Loaded="Window_Loaded" Unloaded="Window_Unloaded" Closing="Window_Closing" ResizeMode="CanMinimize" >
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BooleanToVisibilityConverter"/>
         <ContextMenu x:Key="ListBoxItemContextMenu"  FontSize="13">
@@ -23,8 +23,12 @@
                 <MenuItem x:Name="captureBundleItem" Header="抓取诊断包" Cursor="Hand" Margin="0,2" Click="captureBundleItem_Click" />
                 <MenuItem x:Name="openLogDirItem" Header="打开日志目录" Cursor="Hand" Margin="0,2" Click="openLogDirItem_Click" />
             </MenuItem>
-            <MenuItem Header="恢复默认" Cursor="Hand"   Margin="0,2" >
-                <MenuItem x:Name="resetPortItem" Header="恢复默认TCP端口" Cursor="Hand"   Margin="0,2" Click="resetPortItem_Click" />
+            <MenuItem Header="显示设置" Cursor="Hand"   Margin="0,2" >
+                <MenuItem x:Name="screenInfoItem" Header="查看显示信息" ToolTip="查看当前分辨率与 DPI（物理值与覆盖值）" Cursor="Hand" Margin="0,2" Click="screenInfoItem_Click" />
+                <Separator/>
+                <MenuItem x:Name="setResolutionItem" Header="设置分辨率" ToolTip="输入宽 × 高覆盖设备分辨率，重启设备后仍然生效" Cursor="Hand" Margin="0,2" Click="setResolutionItem_Click" />
+                <MenuItem x:Name="setDensityItem" Header="设置 DPI" ToolTip="输入 DPI 覆盖显示密度，修改后系统界面会重启" Cursor="Hand" Margin="0,2" Click="setDensityItem_Click" />
+                <Separator/>
                 <MenuItem x:Name="resetPXItem" Header="恢复默认分辨率" Cursor="Hand"   Margin="0,2" Click="resetPXItem_Click" />
                 <MenuItem x:Name="resetDPIItem" Header="恢复默认DPI" Cursor="Hand"   Margin="0,2" Click="resetDPIItem_Click"/>
                 <MenuItem x:Name="resetDisplayItem" Header="恢复默认显示" ToolTip="同时恢复默认分辨率与 DPI" Cursor="Hand" Margin="0,2" Click="resetDisplayItem_Click"/>
@@ -138,6 +142,7 @@
             <RowDefinition Height="34"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
         <!-- 顶部菜单栏（白色通栏） -->
@@ -515,7 +520,7 @@
                 <!-- 面板头部分隔线 -->
                 <Rectangle Height="1" Fill="#FFE5E7EB" VerticalAlignment="Bottom" IsHitTestVisible="False" SnapsToDevicePixels="True"/>
             </Grid>
-            <ListBox x:Name="deviceList" Grid.Row="1" Margin="1,1,1,1" ToolTip="右键连接的设备进行操作，支持拖入APK文件安装" Background="White" BorderThickness="0" Padding="0" HorizontalContentAlignment="Stretch" ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.HorizontalScrollBarVisibility="Hidden" AllowDrop="True">
+            <ListBox x:Name="deviceList" Grid.Row="1" Margin="1,1,1,0" ToolTip="右键连接的设备进行操作，支持拖入APK文件安装" Background="White" BorderThickness="0" Padding="0" HorizontalContentAlignment="Stretch" ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.HorizontalScrollBarVisibility="Hidden" AllowDrop="True">
                 <ListBox.ItemsPanel>
                     <ItemsPanelTemplate>
                         <VirtualizingStackPanel Orientation="Vertical" />
@@ -621,10 +626,72 @@
             </StackPanel>
         </Grid>
 
-        <!-- 加载中遮罩 -->
-        <Grid Grid.RowSpan="3" Visibility="Collapsed" x:Name="processBarGrid" Background="#7F000000" >
-            <customcontrol:RoundProcessBarLoading x:Name="waitProcessBar" Height="130" Width="130"/>
-            <Label Content="处理中"  Height="120" Width="120" HorizontalContentAlignment="Center" VerticalContentAlignment="Center" Foreground="White"/>
+        <!-- 底部状态栏：左下角显示已连接数量，右下角显示后台操作状态 -->
+        <Grid Grid.Row="3" Height="28" Background="White">
+            <!-- 与列表之间的分隔线 -->
+            <Rectangle Height="1" Fill="#FFE5E7EB" VerticalAlignment="Top" IsHitTestVisible="False" SnapsToDevicePixels="True"/>
+            <Grid Margin="12,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <!-- 左下角：已连接设备数量 -->
+                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Ellipse x:Name="deviceCountDot" Width="7" Height="7" Fill="#FFB0B7C3"
+                             VerticalAlignment="Center" Margin="0,0,6,0"/>
+                    <TextBlock x:Name="deviceCountText" Text="未连接设备" FontSize="12"
+                               Foreground="#FF6B7280" VerticalAlignment="Center"/>
+                </StackPanel>
+
+                <!-- 右下角：后台操作状态位（处理中显示旋转弧，失败显示红点与标题） -->
+                <Button x:Name="operationStatus" Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center"
+                        Padding="7,2" Cursor="Hand" Background="Transparent" BorderThickness="0"
+                        FocusVisualStyle="{x:Null}" Visibility="Collapsed" Click="operationStatus_Click"
+                        MouseEnter="operationStatus_MouseEnter" MouseLeave="operationStatus_MouseLeave">
+                    <Button.Template>
+                        <!-- 圆角胶囊：处理中/失败/成功时由代码设置浅色底，只有红点时保持透明 -->
+                        <ControlTemplate TargetType="{x:Type Button}">
+                            <Border x:Name="bg" Background="{TemplateBinding Background}" CornerRadius="8"
+                                    Padding="{TemplateBinding Padding}" SnapsToDevicePixels="True">
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                        </ControlTemplate>
+                    </Button.Template>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <!-- 旋转弧：不可见时停止动画，避免空转占用渲染线程 -->
+                        <Grid x:Name="operationSpinner" Width="13" Height="13" Margin="0,0,5,0" Visibility="Collapsed">
+                            <Ellipse Width="13" Height="13" Stroke="#FFD3DFF0" StrokeThickness="2"/>
+                            <Ellipse x:Name="operationSpinnerArc" Width="13" Height="13" Stroke="#FF2A9FFF" StrokeThickness="2"
+                                     StrokeDashArray="1.8 3.2" StrokeDashCap="Round" RenderTransformOrigin="0.5,0.5">
+                                <Ellipse.RenderTransform>
+                                    <RotateTransform/>
+                                </Ellipse.RenderTransform>
+                            </Ellipse>
+                        </Grid>
+                        <Ellipse x:Name="operationErrorDot" Width="7" Height="7" Fill="#FFE5484D"
+                                 Margin="0,0,5,0" VerticalAlignment="Center" Visibility="Collapsed"/>
+                        <TextBlock x:Name="operationStatusText" FontSize="12"
+                                   VerticalAlignment="Center" MaxWidth="180" TextTrimming="CharacterEllipsis"/>
+                    </StackPanel>
+                </Button>
+
+                <!-- 状态详情：向上展开，列出进行中的操作（含已耗时）与最近失败 -->
+                <Popup x:Name="operation_popup" Placement="Top" PlacementTarget="{Binding ElementName=operationStatus}"
+                       StaysOpen="True" AllowsTransparency="True" PopupAnimation="Fade" VerticalOffset="-4" HorizontalOffset="0"
+                       Opened="operation_popup_Opened" Closed="operation_popup_Closed">
+                    <Border Margin="0,0,10,10" Background="White" CornerRadius="6" BorderBrush="#FFD5D9DF"
+                            BorderThickness="1" Padding="10,8" MaxWidth="340">
+                        <Border.Effect>
+                            <DropShadowEffect BlurRadius="14" ShadowDepth="0" Color="#FF1F2937" Opacity="0.24"/>
+                        </Border.Effect>
+                        <Border MouseEnter="operationPopup_MouseEnter" MouseLeave="operationPopup_MouseLeave">
+                            <StackPanel x:Name="operationPopupPanel" MinWidth="240"/>
+                        </Border>
+                    </Border>
+                </Popup>
+            </Grid>
         </Grid>
+
     </Grid>
 </Window>
