@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Input;
 
 using AdbTools;
 using AdbTools.Common;
@@ -48,6 +49,31 @@ namespace AdbTools.Windows
         {
             StartUpdate = false;
             DialogResult = false;
+        }
+
+        /// <summary>无边框窗口的自绘标题栏：按住空白处拖动窗口。</summary>
+        private void TitleBar_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            if (e.ButtonState != MouseButtonState.Pressed)
+            {
+                return;
+            }
+
+            try
+            {
+                DragMove();
+            }
+            catch
+            {
+                // 鼠标已经松开时 DragMove 会抛异常，忽略即可
+            }
+        }
+
+        /// <summary>标题栏关闭按钮：等同于「以后再说」，不启动更新。</summary>
+        private void closeButton_Click(object sender, RoutedEventArgs e)
+        {
+            StartUpdate = false;
+            Close();
         }
     }
 }

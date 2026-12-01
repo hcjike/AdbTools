@@ -16,6 +16,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using Hardcodet.Wpf.TaskbarNotification;
 
@@ -44,6 +45,18 @@ namespace AdbTools.Windows
 
         /// <summary>是否有刷新命令正在执行，避免定时刷新与手动刷新叠加</summary>
         private bool refreshRunning;
+
+        /// <summary>刷新执行期间又收到手动刷新请求：本次结束后补跑一次，避免丢失刷新。</summary>
+        private bool refreshPending;
+
+        /// <summary>设备列表刷新在后台操作面板里的互斥键。</summary>
+        private const string RefreshLockKey = "devices";
+
+        /// <summary>wm 设置类操作的同类互斥键前缀：同设备同类互斥，与抓日志等只读命令可并行。</summary>
+        private const string WmLockPrefix = "wm:";
+
+        /// <summary>日志抓取的同类互斥键前缀：崩溃日志与诊断包共用，避免同秒写到同一个文件。</summary>
+        private const string LogLockPrefix = "log:";
 
         /// <summary>定时刷新选项的延迟收起计时器（避免鼠标经过间隙时误收起）</summary>
         private DispatcherTimer hideIntervalTimer;
@@ -90,6 +103,8 @@ namespace AdbTools.Windows
             this.CommandBindings.Add(commandF5Binding);
             this.CommandBindings.Add(commandF8Binding);
 
+            // 表头状态位是后台操作的观察者：操作清单变化时刷新显示
+            OperationHub.Changed += OperationHub_Changed;
         }
 
         private void CommandF5_Executed(object sender, ExecutedRoutedEventArgs e)
@@ -164,6 +179,10 @@ namespace AdbTools.Windows
             refreshDeviceAddressHistory();
 
             deviceList.ItemsSource = deviceAddressList;
+            UpdateDeviceCountText();
+
+            // 右下角状态位常驻：加载时先同步一次空闲态
+            RefreshOperationStatus();
 
             // 定时刷新计时器：恢复上次设置的间隔（配置缺失或非法时默认关闭）
             refreshTimer = new DispatcherTimer();
@@ -176,6 +195,11 @@ namespace AdbTools.Windows
             // 关于菜单中仓库入口卡片的延迟收起计时器
             hideRepoMenuTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(180) };
             hideRepoMenuTimer.Tick += hideRepoMenuTimer_Tick;
+
+            // 表头状态位详情弹窗的延迟收起计时器
+            operationPopupHideTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(220) };
+            operationPopupHideTimer.Tick += operationPopupHideTimer_Tick;
+
             refreshIntervalSeconds = Globals.AppSettings.REFRESH_INTERVAL;
             if (!IsValidRefreshInterval(refreshIntervalSeconds))
             {
@@ -266,6 +290,8 @@ namespace AdbTools.Windows
         {
             base.OnClosed(e);
 
+            OperationHub.Changed -= OperationHub_Changed;
+
             if (!App.ExitRequested && !Globals.AppSettings.CLOSE_TO_TRAY)
             {
                 App.ExitApplication();
@@ -275,6 +301,9 @@ namespace AdbTools.Windows
         private void Window_Unloaded(object sender, RoutedEventArgs e)
         {
             refreshTimer?.Stop();
+
+            // 屏幕参数窗口不依附主窗口，主界面退出时一并关闭
+            ScreenSettingWindow.CloseOpen();
 
             // 关闭所有远程控制窗口（按序列号登记），释放 adb 取流与解码资源
             RemoteControlWindow.CloseAll();
@@ -295,7 +324,7 @@ namespace AdbTools.Windows
             RefreshDevices(true);
         }
 
-        /// <summary>定时刷新触发（静默刷新，不显示加载动画）</summary>
+        /// <summary>定时刷新触发（静默刷新，不占用表头状态位）</summary>
         private void AutoRefresh_Tick(object sender, EventArgs e)
         {
             RefreshDevices(false);
@@ -304,28 +333,58 @@ namespace AdbTools.Windows
         /// <summary>
         /// 执行一次设备列表刷新；上一次刷新未结束时跳过，避免命令堆积
         /// </summary>
-        /// <param name="showAnimation">是否显示加载动画（定时刷新不显示，避免频繁闪烁）</param>
+        /// <param name="showAnimation">
+        /// 是否在表头状态位展示本次刷新（定时刷新不展示，避免每个周期闪一下）。
+        /// 为 true 时若撞上正在执行的刷新，会记一次补跑，避免“连接成功但列表没变”。
+        /// </param>
         private void RefreshDevices(bool showAnimation)
         {
             if (refreshRunning)
             {
+                if (showAnimation)
+                {
+                    refreshPending = true;
+                }
                 return;
             }
             refreshRunning = true;
-            if (showAnimation)
-            {
-                waitAnimation(true);
-            }
+            refreshPending = false;
+
+            OperationScope operation = showAnimation
+                ? OperationHub.Begin("刷新设备列表", "正在读取已连接设备（adb devices -l）", null, RefreshLockKey)
+                : null;
+
             // 带 -l 取 product/model 字段：设备一出现就能显示型号，不必等 getprop 返回
             CmdExecutor.ExecuteCommandAndReturnAsync($"{adbPath} devices -l", content =>
             {
-                refreshRunning = false;
                 RefreshDeviceList(content);
-                if (showAnimation)
+                FinishRefresh(operation);
+            }, err =>
+            {
+                if (operation != null)
                 {
-                    waitAnimation(false);
+                    operation.Fail("刷新设备列表失败", "adb devices -l", FirstLine(err));
                 }
+                FinishRefresh(null);
+                return true;
             });
+        }
+
+        /// <summary>刷新结束的统一收尾：释放状态位，并补跑期间被跳过的手动刷新。</summary>
+        private void FinishRefresh(OperationScope operation)
+        {
+            refreshRunning = false;
+            if (operation != null)
+            {
+                operation.Succeed();
+            }
+
+            bool pending = refreshPending;
+            refreshPending = false;
+            if (pending)
+            {
+                RefreshDevices(true);
+            }
         }
 
         /// <summary>从 "product:xx model:yy device:zz" 里取指定前缀的值，取不到返回 null。</summary>
@@ -448,6 +507,9 @@ namespace AdbTools.Windows
             // 空列表时显示提示（HasItems不发送更改通知，需手动同步）
             emptyHint.Visibility = deviceAddressList.Count > 0 ? Visibility.Collapsed : Visibility.Visible;
 
+            // 底部状态栏的设备数量
+            UpdateDeviceCountText();
+
             // 托盘提示与设备上下线通知
             App.UpdateTrayStatus(deviceAddressList.Count);
             NotifyDeviceChanges(beforeNames, deviceMarks);
@@ -521,13 +583,21 @@ namespace AdbTools.Windows
                 return;
             }
 
-            waitAnimation(true);
+            // 同一地址只允许一个连接操作，避免连点产生并发的 adb connect
+            OperationScope operation = OperationHub.Begin("连接设备", "正在连接 " + address, null, address);
+            if (operation == null)
+            {
+                // 同一地址重复点击静默；被其它操作挡住时提示一次
+                ReportOperationBusy("连接设备", address, address, null);
+                return;
+            }
+
+            const string failTip = "请检查 IP 与端口是否正确，设备是否已完成配对。";
             CmdExecutor.ExecuteCommandAndReturnAsync($"{adbPath} connect {address}", result =>
             {
                 if (string.IsNullOrWhiteSpace(result) || Globals.ContainsAny(result, "(10060)", "(10061)", "failed to connect"))
                 {
-                    waitAnimation(false);
-                    Dialogs.Show("设备连接失败！\r\n1.请检查IP和端口输入是否正确；\r\n2.设备与电脑是否完成配对。", "提示", MessageBoxImage.Warning, this);
+                    operation.Fail("设备连接失败", address, failTip);
                     return;
                 }
                 Globals.AppSettings.LAST_DEVICE_ADDRESS = address;
@@ -539,13 +609,12 @@ namespace AdbTools.Windows
                 refreshDeviceAddressHistory();
                 deviceAddress.Text = Globals.AppSettings.LAST_DEVICE_ADDRESS;
 
+                // 先发起刷新（状态位再登记一条），再结束连接，避免状态位瞬间闪断
                 Timer_Tick(null, null);
-                waitAnimation(false);
-
+                operation.Succeed("连接成功");
             }, err =>
             {
-                waitAnimation(false);
-                Dialogs.Show("设备连接失败！\r\n1.请检查IP和端口输入是否正确；\r\n2.设备与电脑是否完成配对。", "提示", MessageBoxImage.Warning, this);
+                operation.Fail("设备连接失败", address, FirstLine(err) + "\r\n" + failTip);
                 return true;
             });
         }
@@ -713,11 +782,34 @@ namespace AdbTools.Windows
             {
                 return;
             }
-            waitAnimation(true);
+            DisconnectDevice(device);
+        }
+
+        /// <summary>断开指定设备（主界面右键与托盘菜单共用同一套互斥与状态位）。</summary>
+        internal void DisconnectDevice(Device device)
+        {
+            if (device == null)
+            {
+                return;
+            }
+
+            // 断开是“独占设备”操作：会移除 transport，必须等该设备上正在跑的其它命令结束
+            OperationScope operation = OperationHub.Begin("断开设备", "正在断开 " + device.ShowDeviceName,
+                device.ShowDeviceName, null, device.DeviceMark);
+            if (operation == null)
+            {
+                ReportOperationBusy("断开设备", device.ShowDeviceName, null, device.DeviceMark);
+                return;
+            }
+
             CmdExecutor.ExecuteCommandAndReturnAsync($"{adbPath} disconnect {device.SerialArg}", result =>
             {
-                Timer_Tick(null, null);
-                waitAnimation(false);
+                RefreshDevices(false);
+                operation.Succeed("已断开");
+            }, err =>
+            {
+                operation.Fail("断开设备失败", device.ShowDeviceName, FirstLine(err));
+                return true;
             });
         }
 
@@ -725,13 +817,30 @@ namespace AdbTools.Windows
         {
             if (Dialogs.Confirm("确定要【断开所有设备】吗？", "提示", this, "全部断开", icon: MessageBoxImage.Question))
             {
-                waitAnimation(true);
-                CmdExecutor.ExecuteCommandAndReturnAsync($"{adbPath} disconnect", result =>
-                {
-                    Timer_Tick(null, null);
-                    waitAnimation(false);
-                });
+                DisconnectAllDevices();
             }
+        }
+
+        /// <summary>断开所有设备（主界面右键与托盘菜单共用）。</summary>
+        internal void DisconnectAllDevices()
+        {
+            OperationScope operation = OperationHub.Begin("断开所有设备", "正在断开全部已连接设备",
+                null, null, OperationHub.AllDevicesKey);
+            if (operation == null)
+            {
+                ReportOperationBusy("断开所有设备", "全部设备", null, OperationHub.AllDevicesKey);
+                return;
+            }
+
+            CmdExecutor.ExecuteCommandAndReturnAsync($"{adbPath} disconnect", result =>
+            {
+                RefreshDevices(false);
+                operation.Succeed("已断开全部设备");
+            }, err =>
+            {
+                operation.Fail("断开所有设备失败", "adb disconnect", FirstLine(err));
+                return true;
+            });
         }
 
         private void deleteHistory_Click(object sender, RoutedEventArgs e)
@@ -758,16 +867,547 @@ namespace AdbTools.Windows
             }
         }
 
-        private void waitAnimation(bool show)
-        {
-            processBarGrid.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
-            waitProcessBar.IsShowAnimation = show;
-        }
-
         private void refreshList_Click(object sender, RoutedEventArgs e)
         {
             Timer_Tick(null, null);
         }
+
+        #region 《后台操作状态位》
+
+        private static readonly Brush OperationBusyBrush = CreateOperationBrush(0x2A, 0x9F, 0xFF);
+        private static readonly Brush OperationFailedBrush = CreateOperationBrush(0xE5, 0x48, 0x4D);
+        private static readonly Brush OperationSuccessBrush = CreateOperationBrush(0x06, 0xAB, 0x26);
+        private static readonly Brush OperationMutedBrush = CreateOperationBrush(0x6B, 0x72, 0x80);
+        private static readonly Brush OperationIdleBrush = CreateOperationBrush(0xB0, 0xB7, 0xC3);
+
+        // 状态位的胶囊底色：处理中浅蓝、失败浅红、成功浅绿，让右下角一眼能看出状态
+        private static readonly Brush OperationBusyBackground = CreateOperationBrush(0xEF, 0xF6, 0xFF);
+        private static readonly Brush OperationFailedBackground = CreateOperationBrush(0xFE, 0xF3, 0xF2);
+        private static readonly Brush OperationSuccessBackground = CreateOperationBrush(0xF1, 0xFB, 0xF4);
+
+        // 详情面板：运行中/失败的卡片底色与分组分隔线
+        private static readonly Brush OperationBusyRowBackground = CreateOperationBrush(0xF5, 0xF9, 0xFF);
+        private static readonly Brush OperationFailedRowBackground = CreateOperationBrush(0xFE, 0xF6, 0xF6);
+        private static readonly Brush OperationDividerBrush = CreateOperationBrush(0xEA, 0xEE, 0xF3);
+
+        /// <summary>详情弹窗的延迟收起计时器（鼠标在按钮与弹窗之间移动时不误关）。</summary>
+        private DispatcherTimer operationPopupHideTimer;
+
+        /// <summary>详情弹窗打开时每秒刷新一次已耗时。</summary>
+        private DispatcherTimer operationPopupTimer;
+
+        /// <summary>旋转动画是否正在运行（避免重复 BeginAnimation 把动画重置回起点）。</summary>
+        private bool operationSpinnerRunning;
+
+        /// <summary>本次详情是否由点击打开（点击视为明确查看意图）。</summary>
+        private bool operationPopupPinned;
+
+        /// <summary>本次详情打开期间鼠标是否进入过弹窗（真正看到了内容才算“已读”）。</summary>
+        private bool operationPopupViewed;
+
+        private static Brush CreateOperationBrush(byte r, byte g, byte b)
+        {
+            SolidColorBrush brush = new SolidColorBrush(Color.FromRgb(r, g, b));
+            brush.Freeze();
+            return brush;
+        }
+
+        private void OperationHub_Changed(object sender, EventArgs e)
+        {
+            RefreshOperationStatus();
+        }
+
+        /// <summary>底部状态栏左下角：已连接设备数量与状态点（无设备时灰点，有设备时绿点）。</summary>
+        private void UpdateDeviceCountText()
+        {
+            if (deviceCountText == null || deviceCountDot == null)
+            {
+                return;
+            }
+
+            int count = deviceAddressList == null ? 0 : deviceAddressList.Count;
+            deviceCountText.Text = count > 0 ? "已连接 " + count + " 台设备" : "未连接设备";
+            deviceCountDot.Fill = count > 0 ? OperationSuccessBrush : OperationIdleBrush;
+        }
+
+        /// <summary>
+        /// 按 OperationHub 的状态刷新表头：优先“处理中”，其次最近失败，最后是短暂的成功提示。
+        /// </summary>
+        private void RefreshOperationStatus()
+        {
+            int running = OperationHub.RunningCount;
+            bool showSpinner = running > 0 && OperationHub.ShowSpinner;
+            int unread = OperationHub.UnreadFailureCount;
+
+            operationSpinner.Visibility = showSpinner ? Visibility.Visible : Visibility.Collapsed;
+
+            // 状态点常驻：有未读失败为红色，处理中为蓝色（运行中），空闲/正常为绿色
+            operationErrorDot.Visibility = Visibility.Visible;
+            operationErrorDot.Fill = unread > 0
+                ? OperationFailedBrush
+                : (showSpinner ? OperationBusyBrush : OperationSuccessBrush);
+
+            // 不可见时停掉动画，避免空转占用渲染线程
+            RotateTransform spinnerRotate = operationSpinnerArc.RenderTransform as RotateTransform;
+            if (showSpinner && !operationSpinnerRunning)
+            {
+                if (spinnerRotate != null)
+                {
+                    spinnerRotate.BeginAnimation(RotateTransform.AngleProperty,
+                        new DoubleAnimation(0, 360, new Duration(TimeSpan.FromSeconds(0.9)))
+                        {
+                            RepeatBehavior = RepeatBehavior.Forever
+                        });
+                }
+                operationSpinnerRunning = true;
+            }
+            else if (!showSpinner && operationSpinnerRunning)
+            {
+                if (spinnerRotate != null)
+                {
+                    spinnerRotate.BeginAnimation(RotateTransform.AngleProperty, null);
+                }
+                operationSpinnerRunning = false;
+            }
+
+            string text;
+            Brush color;
+            Brush background = null;
+
+            if (showSpinner)
+            {
+                // 只有一个操作时直接说明在做什么（“正在连接设备”），比统一的“处理中”更直观
+                if (running > 1)
+                {
+                    text = "处理中 (" + running + ")";
+                }
+                else
+                {
+                    text = "正在" + OperationHub.RunningOperations[0].Title;
+                }
+                color = OperationBusyBrush;
+                background = OperationBusyBackground;
+            }
+            else if (unread > 0)
+            {
+                // 失败先完整显示几秒，之后文字回到“空闲”，红点继续表示有未查看的失败
+                if (OperationHub.FailuresExpanded)
+                {
+                    OperationFailure last = OperationHub.RecentFailures.Count > 0
+                        ? OperationHub.RecentFailures[OperationHub.RecentFailures.Count - 1]
+                        : null;
+                    text = last != null ? last.Title : unread + " 项失败";
+                    color = OperationFailedBrush;
+                    background = OperationFailedBackground;
+                }
+                else
+                {
+                    text = "空闲";
+                    color = OperationMutedBrush;
+                }
+            }
+            else if (!string.IsNullOrEmpty(OperationHub.SuccessText))
+            {
+                text = OperationHub.SuccessText;
+                color = OperationSuccessBrush;
+                background = OperationSuccessBackground;
+            }
+            else
+            {
+                // 常驻空闲态：绿点 + 灰字，几乎不占视觉重量
+                text = "空闲";
+                color = OperationMutedBrush;
+            }
+
+            operationStatusText.Text = text;
+            operationStatusText.Foreground = color;
+            operationStatus.Background = background != null ? background : Brushes.Transparent;
+
+            if (operation_popup.IsOpen)
+            {
+                BuildOperationPopup();
+            }
+        }
+
+        /// <summary>填充详情弹窗：进行中的操作（含已耗时）+ 最近失败（含原因）。</summary>
+        private void BuildOperationPopup()
+        {
+            operationPopupPanel.Children.Clear();
+
+            IReadOnlyList<RunningOperation> running = OperationHub.RunningOperations;
+            IReadOnlyList<OperationFailure> failures = OperationHub.RecentFailures;
+
+            if (running.Count > 0)
+            {
+                operationPopupPanel.Children.Add(CreateOperationSectionHeader("进行中", OperationBusyBrush));
+                for (int i = 0; i < running.Count; i++)
+                {
+                    RunningOperation operation = running[i];
+                    operationPopupPanel.Children.Add(CreateOperationRow(
+                        operation.Title, operation.Detail, operation.ElapsedText,
+                        OperationBusyBrush, OperationBusyRowBackground, null));
+                }
+            }
+
+            if (failures.Count > 0)
+            {
+                operationPopupPanel.Children.Add(CreateOperationSectionHeader("最近失败", OperationFailedBrush, showClear: true));
+                for (int i = failures.Count - 1; i >= 0; i--)
+                {
+                    OperationFailure failure = failures[i];
+                    // 时间放到标题右侧，与运行中的耗时位置保持一致；明细行只留对象
+                    operationPopupPanel.Children.Add(CreateOperationRow(
+                        failure.Title, failure.Detail, failure.TimeText,
+                        OperationFailedBrush, OperationFailedRowBackground, failure.Error));
+                }
+            }
+
+            if (running.Count == 0 && failures.Count == 0)
+            {
+                operationPopupPanel.Children.Add(new TextBlock
+                {
+                    Text = "暂无后台操作",
+                    FontSize = 11.5,
+                    Foreground = OperationMutedBrush,
+                    Margin = new Thickness(2, 2, 2, 0)
+                });
+            }
+        }
+
+        /// <summary>分组标题：彩色圆点 + 同色标题 + 分隔线，失败分组右侧可挂「清除」按钮。</summary>
+        private FrameworkElement CreateOperationSectionHeader(string text, Brush color, bool showClear = false)
+        {
+            Grid header = new Grid { Margin = new Thickness(0, 6, 0, 6) };
+            header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            StackPanel title = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            title.Children.Add(new Border
+            {
+                Width = 7,
+                Height = 7,
+                CornerRadius = new CornerRadius(3.5),
+                Background = color,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 0, 6, 0)
+            });
+            title.Children.Add(new TextBlock
+            {
+                Text = text,
+                FontSize = 11,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = color,
+                VerticalAlignment = VerticalAlignment.Center
+            });
+            header.Children.Add(title);
+
+            Border line = new Border
+            {
+                Height = 1,
+                Background = OperationDividerBrush,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(8, 0, 0, 0)
+            };
+            Grid.SetColumn(line, 1);
+            header.Children.Add(line);
+
+            if (showClear)
+            {
+                Border clearButton = CreateClearFailuresButton();
+                Grid.SetColumn(clearButton, 2);
+                header.Children.Add(clearButton);
+            }
+
+            return header;
+        }
+
+        /// <summary>「清除」按钮：一键清掉所有失败记录，状态位立即回到空闲色。</summary>
+        private Border CreateClearFailuresButton()
+        {
+            TextBlock label = new TextBlock
+            {
+                Text = "清除",
+                FontSize = 11,
+                Foreground = OperationMutedBrush
+            };
+
+            Border button = new Border
+            {
+                Background = OperationDividerBrush,
+                CornerRadius = new CornerRadius(4),
+                Padding = new Thickness(6, 1, 6, 1),
+                Cursor = Cursors.Hand,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(8, 0, 0, 0),
+                ToolTip = "清除所有失败记录",
+                Child = label
+            };
+
+            button.MouseEnter += (s, e) =>
+            {
+                button.Background = OperationFailedRowBackground;
+                label.Foreground = OperationFailedBrush;
+            };
+            button.MouseLeave += (s, e) =>
+            {
+                button.Background = OperationDividerBrush;
+                label.Foreground = OperationMutedBrush;
+            };
+            button.MouseLeftButtonUp += (s, e) =>
+            {
+                OperationHub.ClearFailures();
+                e.Handled = true;
+            };
+
+            return button;
+        }
+
+        /// <summary>单条记录：浅色底小卡片，底色区分运行中（蓝）与失败（红）。</summary>
+        private FrameworkElement CreateOperationRow(string title, string detail, string elapsed,
+            Brush color, Brush background, string error)
+        {
+            StackPanel content = new StackPanel();
+
+            Grid header = new Grid();
+            header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            // 不设 MaxWidth：Stretch + MaxWidth 会让受限宽度居中，看起来像缩进
+            header.Children.Add(new TextBlock
+            {
+                Text = title,
+                FontSize = 12,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = color,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                HorizontalAlignment = HorizontalAlignment.Left
+            });
+
+            if (!string.IsNullOrEmpty(elapsed))
+            {
+                TextBlock elapsedText = new TextBlock
+                {
+                    Text = elapsed,
+                    FontSize = 11,
+                    Foreground = OperationMutedBrush,
+                    Margin = new Thickness(8, 0, 0, 0),
+                    VerticalAlignment = VerticalAlignment.Center
+                };
+                Grid.SetColumn(elapsedText, 1);
+                header.Children.Add(elapsedText);
+            }
+
+            content.Children.Add(header);
+
+            if (!string.IsNullOrEmpty(detail))
+            {
+                content.Children.Add(new TextBlock
+                {
+                    Text = detail,
+                    FontSize = 11.5,
+                    Foreground = OperationMutedBrush,
+                    Margin = new Thickness(0, 3, 0, 0),
+                    TextWrapping = TextWrapping.Wrap,
+                    HorizontalAlignment = HorizontalAlignment.Left
+                });
+            }
+
+            if (!string.IsNullOrEmpty(error))
+            {
+                content.Children.Add(new TextBlock
+                {
+                    Text = error,
+                    FontSize = 11.5,
+                    Foreground = OperationFailedBrush,
+                    Margin = new Thickness(0, 3, 0, 0),
+                    TextWrapping = TextWrapping.Wrap,
+                    HorizontalAlignment = HorizontalAlignment.Left
+                });
+            }
+
+            return new Border
+            {
+                Background = background,
+                CornerRadius = new CornerRadius(6),
+                Padding = new Thickness(8, 6, 8, 6),
+                Margin = new Thickness(0, 0, 0, 5),
+                Child = content
+            };
+        }
+
+        private void StartOperationPopupTimer()
+        {
+            if (operationPopupTimer == null)
+            {
+                operationPopupTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+                operationPopupTimer.Tick += OperationPopupTimer_Tick;
+            }
+            operationPopupTimer.Start();
+        }
+
+        private void StopOperationPopupTimer()
+        {
+            if (operationPopupTimer != null)
+            {
+                operationPopupTimer.Stop();
+            }
+        }
+
+        private void OperationPopupTimer_Tick(object sender, EventArgs e)
+        {
+            if (!operation_popup.IsOpen)
+            {
+                operationPopupTimer.Stop();
+                return;
+            }
+            // 每秒重建，让“已耗时”跟着走
+            BuildOperationPopup();
+        }
+
+        private void StartOperationPopupHideTimer()
+        {
+            if (operationPopupHideTimer == null)
+            {
+                return;
+            }
+            operationPopupHideTimer.Stop();
+            operationPopupHideTimer.Start();
+        }
+
+        private void operationPopupHideTimer_Tick(object sender, EventArgs e)
+        {
+            operationPopupHideTimer.Stop();
+
+            FrameworkElement content = operation_popup.Child as FrameworkElement;
+            bool overPopup = content != null && content.IsMouseOver;
+            if (operationStatus.IsMouseOver || overPopup)
+            {
+                return;
+            }
+
+            operation_popup.IsOpen = false;
+            StopOperationPopupTimer();
+        }
+
+        /// <summary>悬停即展开详情：查看后台正在执行什么、最近失败的原因。</summary>
+        private void operationStatus_MouseEnter(object sender, MouseEventArgs e)
+        {
+            if (operationPopupHideTimer != null)
+            {
+                operationPopupHideTimer.Stop();
+            }
+            if (operationStatus.Visibility != Visibility.Visible)
+            {
+                return;
+            }
+
+            operationPopupPinned = false;
+            operation_popup.IsOpen = true;
+            BuildOperationPopup();
+            StartOperationPopupTimer();
+        }
+
+        private void operationStatus_MouseLeave(object sender, MouseEventArgs e)
+        {
+            StartOperationPopupHideTimer();
+        }
+
+        private void operationPopup_MouseEnter(object sender, MouseEventArgs e)
+        {
+            // 鼠标真正进入弹窗看过内容，关闭后就算“已读”
+            operationPopupViewed = true;
+
+            if (operationPopupHideTimer != null)
+            {
+                operationPopupHideTimer.Stop();
+            }
+        }
+
+        private void operationPopup_MouseLeave(object sender, MouseEventArgs e)
+        {
+            StartOperationPopupHideTimer();
+        }
+
+        private void operationStatus_Click(object sender, RoutedEventArgs e)
+        {
+            // 已经点开过：再点一次收起
+            if (operation_popup.IsOpen && operationPopupPinned)
+            {
+                operation_popup.IsOpen = false;
+                StopOperationPopupTimer();
+                return;
+            }
+
+            // 悬停打开时点击 = 固定查看；未打开时点击 = 打开并固定
+            operationPopupPinned = true;
+            if (!operation_popup.IsOpen)
+            {
+                operation_popup.IsOpen = true;
+                BuildOperationPopup();
+                StartOperationPopupTimer();
+            }
+        }
+
+        /// <summary>
+        /// 状态位在右下角，弹窗按默认方式向左对齐会伸出窗口右侧；
+        /// 这里让弹窗右边缘与状态按钮右边缘对齐。
+        /// </summary>
+        private void operation_popup_Opened(object sender, EventArgs e)
+        {
+            operationPopupViewed = false;
+
+            FrameworkElement content = operation_popup.Child as FrameworkElement;
+            if (content == null)
+            {
+                return;
+            }
+
+            content.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            double width = content.DesiredSize.Width;
+            if (width <= 0)
+            {
+                return;
+            }
+
+            operation_popup.HorizontalOffset = operationStatus.ActualWidth - width;
+        }
+
+        private void operation_popup_Closed(object sender, EventArgs e)
+        {
+            StopOperationPopupTimer();
+
+            // 点开过、或鼠标真正进入弹窗看过内容，都算“已读”：
+            // 红点恢复成当前状态对应的颜色（运行中蓝、空闲绿）
+            bool viewed = operationPopupPinned || operationPopupViewed;
+            operationPopupPinned = false;
+            operationPopupViewed = false;
+
+            if (viewed)
+            {
+                OperationHub.MarkFailuresRead();
+            }
+        }
+
+        /// <summary>取错误信息首行，避免把整段 cmd 输出塞进状态位。</summary>
+        private static string FirstLine(string text)
+        {
+            const string fallback = "命令执行失败，请检查设备连接状态。";
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                return fallback;
+            }
+
+            int index = text.IndexOfAny(new[] { '\r', '\n' });
+            string line = (index >= 0 ? text.Substring(0, index) : text).Trim();
+            return line.Length == 0 ? fallback : line;
+        }
+
+        #endregion
 
         #region 《托盘菜单》
 
@@ -824,21 +1464,13 @@ namespace AdbTools.Windows
         /// <summary>托盘菜单：断开指定设备（菜单点击本身已是一次明确操作，不再二次确认）。</summary>
         internal void TrayDisconnectDevice(Device device)
         {
-            if (device == null) return;
-
-            CmdExecutor.ExecuteCommandAndReturnAsync($"{adbPath} disconnect {device.SerialArg}", result =>
-            {
-                RefreshDevices(false);
-            });
+            DisconnectDevice(device);
         }
 
         /// <summary>托盘菜单：断开全部设备（菜单点击本身已是一次明确操作，不再二次确认）。</summary>
         internal void TrayDisconnectAll()
         {
-            CmdExecutor.ExecuteCommandAndReturnAsync($"{adbPath} disconnect", result =>
-            {
-                RefreshDevices(false);
-            });
+            DisconnectAllDevices();
         }
 
         /// <summary>托盘菜单：检查更新，发现新版本时弹更新窗口。</summary>
@@ -888,24 +1520,321 @@ namespace AdbTools.Windows
             {
                 return;
             }
-            waitAnimation(true);
+
+            // wm 设置只改设备内的分辨率/DPI，与抓日志等只读命令无冲突，只需同类互斥
+            OperationScope operation = OperationHub.Begin(actionName,
+                "正在对 " + device.ShowDeviceName + " 执行" + actionName,
+                device.ShowDeviceName, WmLockPrefix + device.DeviceMark);
+            if (operation == null)
+            {
+                ReportOperationBusy(actionName, device.ShowDeviceName, WmLockPrefix + device.DeviceMark, null);
+                return;
+            }
+
+            // 结果统一在表头状态位提示，不再弹对话框打断操作
             CmdExecutor.ExecuteCommandAndReturnAsync(commandsFactory(device),
                 result =>
                 {
-                    waitAnimation(false);
-                    Dialogs.Show($"设备【{device.ShowDeviceName}】{actionName}成功", "提示", MessageBoxImage.Information, this);
+                    operation.Succeed(actionName + "成功");
+                    RefreshOpenScreenInfo(device);
                 },
                 err =>
                 {
-                    waitAnimation(false);
-                    Dialogs.Show($"设备【{device.ShowDeviceName}】{actionName}失败！\r\n{failTip}", "提示", MessageBoxImage.Warning, this);
+                    operation.Fail(actionName + "失败", "设备【" + device.ShowDeviceName + "】",
+                        FirstLine(err) + "\r\n" + failTip);
                     return true;
                 });
         }
 
-        private void resetPortItem_Click(object sender, RoutedEventArgs e)
+        /// <summary>
+        /// 操作因互斥被跳过时的提示：
+        /// 被“另一个”操作挡住时记一条失败，让用户知道为什么没反应；
+        /// 同一个操作被重复触发（如连点两次断开）静默忽略，不重复记录。
+        /// </summary>
+        private static void ReportOperationBusy(string actionTitle, string deviceName,
+            string lockKey, string exclusiveKey)
         {
-            ExecuteDeviceSetting("恢复默认TCP端口(5555)", d => $"{adbPath} -s {d.SerialArg} tcpip 5555", "检查设备是否已离线。");
+            RunningOperation conflict = OperationHub.FindConflict(lockKey, exclusiveKey);
+            if (conflict == null || conflict.Title == actionTitle)
+            {
+                return;
+            }
+
+            OperationHub.RecordFailure("无法" + actionTitle, deviceName ?? string.Empty,
+                "该设备正在执行【" + conflict.Title + "】，请等待完成后再试。");
+        }
+
+        /// <summary>
+        /// 查看显示信息：一次取回分辨率与密度，只读展示，不提供输入。
+        /// </summary>
+        private void screenInfoItem_Click(object sender, RoutedEventArgs e)
+        {
+            Device device = GetSelectedDevice();
+            if (device == null || !CheckWmSupported(device, "查看显示信息"))
+            {
+                return;
+            }
+
+            OperationScope operation = OperationHub.Begin("查看显示信息",
+                "正在读取 " + device.ShowDeviceName + " 的显示参数",
+                device.ShowDeviceName, WmLockPrefix + device.DeviceMark);
+            if (operation == null)
+            {
+                ReportOperationBusy("查看显示信息", device.ShowDeviceName, WmLockPrefix + device.DeviceMark, null);
+                return;
+            }
+
+            // 在同一个 shell 会话里取回两组参数，少一次 adb 往返；@@ 作为分隔标记
+            string command = $"{adbPath} -s {device.SerialArg} shell \"wm size; echo @@; wm density\"";
+            CmdExecutor.ExecuteCommandAndReturnAsync(command, result =>
+            {
+                operation.Succeed();
+
+                // 不依附主窗口：主窗口可以继续操作，窗口自己在任务栏可见
+                ScreenSettingWindow.ShowSingle(
+                    new ScreenSettingWindow(device.ShowDeviceName, ParseScreenInfo(result), device.DeviceMark));
+            }, err =>
+            {
+                operation.Fail("读取显示信息失败", device.ShowDeviceName, FirstLine(err));
+                return true;
+            });
+        }
+
+        /// <summary>
+        /// 解析 “wm size; echo @@; wm density” 的输出：
+        /// @@ 之前是分辨率、之后是密度，各自分别取 Physical / Override 值。
+        /// </summary>
+        private static ScreenInfo ParseScreenInfo(string output)
+        {
+            ScreenInfo info = new ScreenInfo();
+            if (string.IsNullOrWhiteSpace(output))
+            {
+                return info;
+            }
+
+            bool densitySection = false;
+            foreach (string raw in output.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                string line = raw.Trim();
+                if (line.Length == 0)
+                {
+                    continue;
+                }
+
+                if (line == "@@")
+                {
+                    densitySection = true;
+                    continue;
+                }
+
+                int colon = line.IndexOf(':');
+                if (colon <= 0)
+                {
+                    continue;
+                }
+
+                string key = line.Substring(0, colon).Trim();
+                string value = line.Substring(colon + 1).Trim();
+                if (value.Length == 0)
+                {
+                    continue;
+                }
+
+                bool isOverride = key.IndexOf("Override", StringComparison.OrdinalIgnoreCase) >= 0;
+                bool isPhysical = key.IndexOf("Physical", StringComparison.OrdinalIgnoreCase) >= 0;
+
+                if (!densitySection)
+                {
+                    if (isOverride) info.OverrideSize = value;
+                    else if (isPhysical) info.PhysicalSize = value;
+                }
+                else
+                {
+                    if (isOverride) info.OverrideDensity = value;
+                    else if (isPhysical) info.PhysicalDensity = value;
+                }
+            }
+            return info;
+        }
+
+        /// <summary>
+        /// 设置分辨率：先读取当前值预填，再弹窗输入宽高，最后下发 wm size。
+        /// </summary>
+        private void setResolutionItem_Click(object sender, RoutedEventArgs e)
+        {
+            Device device = GetSelectedDevice();
+            if (device == null || !CheckWmSupported(device, "设置分辨率"))
+            {
+                return;
+            }
+
+            ReadScreenValueAsync(device, "wm size", "分辨率", current =>
+            {
+                ScreenSettingWindow dialog = new ScreenSettingWindow(
+                    ScreenSettingMode.Resolution, device.ShowDeviceName, current, device.DeviceMark);
+
+                // 非模态窗口：设备在打开时就固定下来，之后主窗口切换选中也不会影响这次设置
+                dialog.Confirmed += value => ApplyWmSetting(device, "设置分辨率", "wm size", value,
+                    "检查输入的宽高是否超出设备支持范围。");
+
+                ScreenSettingWindow.ShowSingle(dialog);
+            });
+        }
+
+        /// <summary>
+        /// 设置 DPI：先读取当前值预填，再弹窗输入数值，最后下发 wm density。
+        /// </summary>
+        private void setDensityItem_Click(object sender, RoutedEventArgs e)
+        {
+            Device device = GetSelectedDevice();
+            if (device == null || !CheckWmSupported(device, "设置 DPI"))
+            {
+                return;
+            }
+
+            ReadScreenValueAsync(device, "wm density", "DPI", current =>
+            {
+                ScreenSettingWindow dialog = new ScreenSettingWindow(
+                    ScreenSettingMode.Density, device.ShowDeviceName, current, device.DeviceMark);
+
+                dialog.Confirmed += value => ApplyWmSetting(device, "设置 DPI", "wm density", value,
+                    "检查输入的 DPI 是否超出设备支持范围。");
+
+                ScreenSettingWindow.ShowSingle(dialog);
+            });
+        }
+
+        /// <summary>
+        /// 对指定设备执行 wm 设置命令（非模态窗口回调用）：设备在打开窗口时就固定下来，
+        /// 不依赖当前列表选中项，避免用户中途切换设备后设置错对象。
+        /// </summary>
+        private void ApplyWmSetting(Device device, string actionName, string wmField, string value, string failTip)
+        {
+            if (device == null || string.IsNullOrEmpty(value))
+            {
+                return;
+            }
+
+            OperationScope operation = OperationHub.Begin(actionName,
+                "正在对 " + device.ShowDeviceName + " 执行" + actionName,
+                device.ShowDeviceName, WmLockPrefix + device.DeviceMark);
+            if (operation == null)
+            {
+                ReportOperationBusy(actionName, device.ShowDeviceName, WmLockPrefix + device.DeviceMark, null);
+                return;
+            }
+
+            CmdExecutor.ExecuteCommandAndReturnAsync(
+                $"{adbPath} -s {device.SerialArg} shell {wmField} {value}",
+                result =>
+                {
+                    operation.Succeed(actionName + "成功");
+                    RefreshOpenScreenInfo(device);
+                },
+                err =>
+                {
+                    operation.Fail(actionName + "失败", device.ShowDeviceName, FirstLine(err) + "\r\n" + failTip);
+                    return true;
+                });
+        }
+
+        /// <summary>
+        /// 设置类命令成功后，刷新该设备已打开的「查看显示信息」窗口。
+        /// 没有打开就不查，避免多跑一条命令。
+        /// </summary>
+        private void RefreshOpenScreenInfo(Device device)
+        {
+            if (device == null)
+            {
+                return;
+            }
+
+            ScreenSettingWindow infoWindow = ScreenSettingWindow.FindOpenInfo(device.DeviceMark);
+            if (infoWindow == null)
+            {
+                return;
+            }
+
+            CmdExecutor.ExecuteCommandAndReturnAsync(
+                $"{adbPath} -s {device.SerialArg} shell \"wm size; echo @@; wm density\"",
+                result => infoWindow.UpdateInfo(ParseScreenInfo(result)));
+        }
+
+        /// <summary>Android 4.4（API 19）以下没有 wm 命令，提前拦住并提示。</summary>
+        private bool CheckWmSupported(Device device, string actionName)
+        {
+            if (device.SdkVersion > 0 && device.SdkVersion < 19)
+            {
+                OperationHub.RecordFailure("无法" + actionName, device.ShowDeviceName,
+                    "设备系统版本过低（需要 Android 4.4 及以上），不支持 wm 命令。");
+                return false;
+            }
+            return true;
+        }
+
+        /// <summary>
+        /// 读取设备当前屏幕参数用于预填：读取成功才弹窗，失败直接在状态位记一条。
+        /// </summary>
+        private void ReadScreenValueAsync(Device device, string wmField, string label, Action<string> onLoaded)
+        {
+            OperationScope operation = OperationHub.Begin("读取" + label,
+                "正在读取 " + device.ShowDeviceName + " 的当前" + label,
+                device.ShowDeviceName, WmLockPrefix + device.DeviceMark);
+            if (operation == null)
+            {
+                ReportOperationBusy("读取" + label, device.ShowDeviceName, WmLockPrefix + device.DeviceMark, null);
+                return;
+            }
+
+            CmdExecutor.ExecuteCommandAndReturnAsync($"{adbPath} -s {device.SerialArg} shell {wmField}", result =>
+            {
+                operation.Succeed();
+                onLoaded(ParseScreenValue(result));
+            }, err =>
+            {
+                operation.Fail("读取" + label + "失败", device.ShowDeviceName, FirstLine(err));
+                return true;
+            });
+        }
+
+        /// <summary>
+        /// 解析 wm size / wm density 的输出：优先取 Override 值，没有则退回 Physical 值。
+        /// 输出形如 “Physical size: 1080x2340” / “Override size: 720x1560”。
+        /// </summary>
+        private static string ParseScreenValue(string output)
+        {
+            if (string.IsNullOrWhiteSpace(output))
+            {
+                return null;
+            }
+
+            string physical = null;
+            foreach (string raw in output.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                string line = raw.Trim();
+                int colon = line.IndexOf(':');
+                if (colon <= 0)
+                {
+                    continue;
+                }
+
+                string key = line.Substring(0, colon).Trim();
+                string value = line.Substring(colon + 1).Trim();
+                if (value.Length == 0)
+                {
+                    continue;
+                }
+
+                if (key.IndexOf("Override", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    return value;
+                }
+                if (key.IndexOf("Physical", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    physical = value;
+                }
+            }
+            return physical;
         }
 
         private void resetPXItem_Click(object sender, RoutedEventArgs e)
@@ -955,16 +1884,24 @@ namespace AdbTools.Windows
             Device device = GetSelectedDevice();
             if (device == null) return;
 
-            waitAnimation(true);
+            OperationScope operation = OperationHub.Begin("抓取崩溃日志",
+                "正在从 " + device.ShowDeviceName + " 抓取崩溃日志", device.ShowDeviceName,
+                LogLockPrefix + device.DeviceMark);
+            if (operation == null)
+            {
+                ReportOperationBusy("抓取崩溃日志", device.ShowDeviceName, LogLockPrefix + device.DeviceMark, null);
+                return;
+            }
+
             LogCollector.CaptureCrashAsync(adbPath, device.DeviceMark, device.DeviceInfo,
                 (ok, error, path) =>
                 {
-                    waitAnimation(false);
                     if (!ok)
                     {
-                        Dialogs.Show("抓取崩溃日志失败：" + error, "错误", MessageBoxImage.Error, this);
+                        operation.Fail("抓取崩溃日志失败", device.ShowDeviceName, error);
                         return;
                     }
+                    operation.Succeed();
                     ShowCollectedResult("崩溃日志已保存：", path);
                 });
         }
@@ -974,16 +1911,24 @@ namespace AdbTools.Windows
             Device device = GetSelectedDevice();
             if (device == null) return;
 
-            waitAnimation(true);
+            OperationScope operation = OperationHub.Begin("抓取诊断包",
+                "正在从 " + device.ShowDeviceName + " 抓取诊断包", device.ShowDeviceName,
+                LogLockPrefix + device.DeviceMark);
+            if (operation == null)
+            {
+                ReportOperationBusy("抓取诊断包", device.ShowDeviceName, LogLockPrefix + device.DeviceMark, null);
+                return;
+            }
+
             LogCollector.CaptureBundleAsync(adbPath, device.DeviceMark, device.DeviceInfo,
                 (ok, error, path) =>
                 {
-                    waitAnimation(false);
                     if (!ok)
                     {
-                        Dialogs.Show("抓取诊断包失败：" + error, "错误", MessageBoxImage.Error, this);
+                        operation.Fail("抓取诊断包失败", device.ShowDeviceName, error);
                         return;
                     }
+                    operation.Succeed();
                     ShowCollectedResult("诊断包已保存：", path);
                 });
         }
