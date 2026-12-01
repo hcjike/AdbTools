@@ -6,32 +6,58 @@
         xmlns:local="clr-namespace:AdbTools"
         mc:Ignorable="d"
         Title="软件更新" Width="360" SizeToContent="Height" FontSize="14"
+        WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         WindowStartupLocation="CenterOwner" ResizeMode="NoResize" ShowInTaskbar="False">
-    <Grid Margin="0">
-        <Border Background="White" BorderBrush="#FFE5E7EB" BorderThickness="0" Padding="10">
+
+    <!-- 外层留出 16px 给投影，否则阴影会被透明窗口边缘裁掉 -->
+    <Grid Margin="16">
+        <Border Background="White" CornerRadius="10" BorderBrush="#FFE5E7EB" BorderThickness="1"
+                SnapsToDevicePixels="True">
             <Border.Effect>
-                <DropShadowEffect BlurRadius="14" ShadowDepth="0" Color="#FF1F2937" Opacity="0.12"/>
+                <DropShadowEffect BlurRadius="20" ShadowDepth="0" Color="#FF1F2937" Opacity="0.18"/>
             </Border.Effect>
-            <StackPanel>
-                <!-- 版本号放在内容区居中显示，标题栏只表示窗口用途（避免标题栏过长被截断） -->
-                <TextBlock x:Name="titleText" FontSize="16" FontWeight="SemiBold" Foreground="Black" TextWrapping="Wrap" TextAlignment="Center"/>
-                <!-- 说明文字中的「更新说明 ↗」为异色可点击链接，点击用浏览器打开，窗口不关闭 -->
-                <TextBlock x:Name="detailText" Margin="0,10,0,22" Foreground="Black" TextWrapping="Wrap" LineHeight="21" TextAlignment="Center">
-                    <Run Text="是否立即下载并安装？"/><LineBreak/>
-                    <Run Text="本次改动已整理好，点击"/>
-                    <Hyperlink x:Name="releaseLink" Click="releaseLink_Click" Foreground="#FF2A9FFF" Cursor="Hand">更新说明 ↗</Hyperlink>
-                    <Run Text="快速了解。"/>
-                </TextBlock>
-                <!-- 按键平分内容区宽度并居中：主操作「立即更新」在左，次要操作「以后再说」在右，点击区域更大 -->
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="*"/>
-                    </Grid.ColumnDefinitions>
-                    <Button x:Name="updateButton" Grid.Column="0" Content="立即更新" Height="34" Margin="0,0,5,0" Foreground="White" Background="#FF2A9FFF" Cursor="Hand" IsDefault="True" Click="update_Click"/>
-                    <Button x:Name="cancelButton" Grid.Column="1" Content="以后再说" Height="34" Margin="5,0,0,0" Foreground="Black" BorderBrush="{x:Null}" Background="#FFE5E7EB" Cursor="Hand" IsCancel="True" Click="cancel_Click"/>
-                </Grid>
-            </StackPanel>
+
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+
+                <!-- 自绘标题栏：空白处可拖动窗口，右侧是关闭按钮 -->
+                <Border Grid.Row="0" Background="#FFF1F3F6" CornerRadius="9,9,0,0"
+                        BorderBrush="#FFE5E7EB" BorderThickness="0,0,0,1"
+                        SnapsToDevicePixels="True">
+                    <Grid Margin="14,8,8,8" Background="Transparent"
+                          MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
+                        <TextBlock Text="软件更新" FontSize="15" FontWeight="SemiBold"
+                                   Foreground="#FF1F2937" VerticalAlignment="Center"/>
+                        <Button x:Name="closeButton" Content="✕" Style="{StaticResource WindowCloseButton}"
+                                HorizontalAlignment="Right" VerticalAlignment="Center"
+                                ToolTip="关闭" Click="closeButton_Click"/>
+                    </Grid>
+                </Border>
+
+                <StackPanel Grid.Row="1" Margin="14,14,14,14">
+                    <!-- 版本号放在内容区居中显示，标题栏只表示窗口用途（避免标题栏过长被截断） -->
+                    <TextBlock x:Name="titleText" FontSize="16" FontWeight="SemiBold" Foreground="#FF1F2937" TextWrapping="Wrap" TextAlignment="Center"/>
+                    <!-- 说明文字中的「更新说明 ↗」为异色可点击链接，点击用浏览器打开，窗口不关闭 -->
+                    <TextBlock x:Name="detailText" Margin="0,10,0,22" Foreground="#FF1F2937" TextWrapping="Wrap" LineHeight="21" TextAlignment="Center">
+                        <Run Text="是否立即下载并安装？"/><LineBreak/>
+                        <Run Text="本次改动已整理好，点击"/>
+                        <Hyperlink x:Name="releaseLink" Click="releaseLink_Click" Foreground="#FF2A9FFF" Cursor="Hand">更新说明 ↗</Hyperlink>
+                        <Run Text="快速了解。"/>
+                    </TextBlock>
+                    <!-- 按键平分内容区宽度并居中：主操作「立即更新」在左，次要操作「以后再说」在右，点击区域更大 -->
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <Button x:Name="updateButton" Grid.Column="0" Content="立即更新" Height="34" Margin="0,0,5,0" Foreground="White" Background="#FF2A9FFF" Cursor="Hand" IsDefault="True" Click="update_Click"/>
+                        <Button x:Name="cancelButton" Grid.Column="1" Content="以后再说" Height="34" Margin="5,0,0,0" Foreground="Black" BorderBrush="{x:Null}" Background="#FFE5E7EB" Cursor="Hand" IsCancel="True" Click="cancel_Click"/>
+                    </Grid>
+                </StackPanel>
+            </Grid>
         </Border>
     </Grid>
 </Window>

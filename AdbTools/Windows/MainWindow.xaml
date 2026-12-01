@@ -647,7 +647,7 @@
                 <!-- 右下角：后台操作状态位（处理中显示旋转弧，失败显示红点与标题） -->
                 <Button x:Name="operationStatus" Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center"
                         Padding="7,2" Cursor="Hand" Background="Transparent" BorderThickness="0"
-                        FocusVisualStyle="{x:Null}" Visibility="Collapsed" Click="operationStatus_Click"
+                        FocusVisualStyle="{x:Null}" Visibility="Visible" Click="operationStatus_Click"
                         MouseEnter="operationStatus_MouseEnter" MouseLeave="operationStatus_MouseLeave">
                     <Button.Template>
                         <!-- 圆角胶囊：处理中/失败/成功时由代码设置浅色底，只有红点时保持透明 -->
@@ -669,10 +669,12 @@
                                 </Ellipse.RenderTransform>
                             </Ellipse>
                         </Grid>
-                        <Ellipse x:Name="operationErrorDot" Width="7" Height="7" Fill="#FFE5484D"
-                                 Margin="0,0,5,0" VerticalAlignment="Center" Visibility="Collapsed"/>
-                        <TextBlock x:Name="operationStatusText" FontSize="12"
-                                   VerticalAlignment="Center" MaxWidth="180" TextTrimming="CharacterEllipsis"/>
+                        <!-- 常驻状态点：失败红色，空闲/正常绿色；处理中由旋转弧代替 -->
+                        <Ellipse x:Name="operationErrorDot" Width="7" Height="7" Fill="#FF06AB26"
+                                 Margin="0,0,5,0" VerticalAlignment="Center" Visibility="Visible"/>
+                        <TextBlock x:Name="operationStatusText" Text="空闲" FontSize="12"
+                                   Foreground="#FF6B7280" VerticalAlignment="Center"
+                                   MaxWidth="180" TextTrimming="CharacterEllipsis"/>
                     </StackPanel>
                 </Button>
 
@@ -681,12 +683,12 @@
                        StaysOpen="True" AllowsTransparency="True" PopupAnimation="Fade" VerticalOffset="-4" HorizontalOffset="0"
                        Opened="operation_popup_Opened" Closed="operation_popup_Closed">
                     <Border Margin="0,0,10,10" Background="White" CornerRadius="6" BorderBrush="#FFD5D9DF"
-                            BorderThickness="1" Padding="10,8" MaxWidth="340">
+                            BorderThickness="1" Padding="10,8" MaxWidth="420">
                         <Border.Effect>
                             <DropShadowEffect BlurRadius="14" ShadowDepth="0" Color="#FF1F2937" Opacity="0.24"/>
                         </Border.Effect>
                         <Border MouseEnter="operationPopup_MouseEnter" MouseLeave="operationPopup_MouseLeave">
-                            <StackPanel x:Name="operationPopupPanel" MinWidth="240"/>
+                            <StackPanel x:Name="operationPopupPanel" MinWidth="260"/>
                         </Border>
                     </Border>
                 </Popup>

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
@@ -58,35 +59,204 @@ namespace AdbTools.Windows
 
         private readonly ScreenSettingMode _mode;
         private readonly string _deviceName;
-        private readonly string _currentValue;
-        private readonly ScreenInfo _info;
+
+        /// <summary>用于预填的当前值；复用已有窗口时会更新为新读到的值。</summary>
+        private string _currentValue;
+
+        /// <summary>窗口所属设备标识：同一设备同一用途只允许一个窗口，不同设备互不影响。</summary>
+        private readonly string _deviceKey;
+
+        private ScreenInfo _info;
 
         /// <summary>设置分辨率 / 设置 DPI：带一个用于预填的当前值。</summary>
-        public ScreenSettingWindow(ScreenSettingMode mode, string deviceName, string currentValue)
+        public ScreenSettingWindow(ScreenSettingMode mode, string deviceName, string currentValue, string deviceKey)
         {
             InitializeComponent();
 
             _mode = mode;
             _deviceName = deviceName;
             _currentValue = currentValue;
+            _deviceKey = deviceKey;
 
             Title = mode == ScreenSettingMode.Resolution ? "设置分辨率" : "设置 DPI";
         }
 
         /// <summary>查看显示信息：只读展示，不提供输入。</summary>
-        public ScreenSettingWindow(string deviceName, ScreenInfo info)
+        public ScreenSettingWindow(string deviceName, ScreenInfo info, string deviceKey)
         {
             InitializeComponent();
 
             _mode = ScreenSettingMode.Info;
             _deviceName = deviceName;
             _info = info;
+            _deviceKey = deviceKey;
 
             Title = "显示信息";
         }
 
         /// <summary>用户确认后的输入结果：分辨率形如 <c>1080x1920</c>，DPI 为纯数字。</summary>
         public string Result { get; private set; }
+
+        /// <summary>
+        /// 用户点「确定」时触发，参数为输入结果。
+        /// 窗口以非模态 Show 打开，不能用 DialogResult，结果通过这个事件交给调用方。
+        /// </summary>
+        public event Action<string> Confirmed;
+
+        /// <summary>
+        /// 当前打开的窗口，按「设备 + 用途」分别登记：
+        /// 同一台设备的同一用途最多一个，不同设备、不同用途之间互不影响。
+        /// </summary>
+        private static readonly Dictionary<string, ScreenSettingWindow> openWindows =
+            new Dictionary<string, ScreenSettingWindow>();
+
+        /// <summary>去重键：设备标识 + 用途，两者都相同才算同一个窗口。</summary>
+        private static string BuildWindowKey(string deviceKey, ScreenSettingMode mode)
+        {
+            string device = string.IsNullOrEmpty(deviceKey) ? "unknown" : deviceKey;
+            return device + "|" + (int)mode;
+        }
+
+        /// <summary>
+        /// 以非模态方式打开：不设 Owner，主窗口可以同时操作。
+        /// 同一设备的同一用途只保留一个窗口（重复点菜单时替换旧的），
+        /// 不同设备、不同用途可以并存；多个窗口同时存在时自动错开位置。
+        /// </summary>
+        public static void ShowSingle(ScreenSettingWindow window)
+        {
+            if (window == null)
+            {
+                return;
+            }
+
+            string key = BuildWindowKey(window._deviceKey, window._mode);
+
+            // 已经开着同一个窗口：把最新数据交给它并置顶，不关掉重建
+            // （重建会重置位置、闪一下，手感像是新开了一个）
+            ScreenSettingWindow previous;
+            if (openWindows.TryGetValue(key, out previous) && previous != null && previous.IsVisible)
+            {
+                BringToFront(previous);
+                previous.ApplyData(window);
+                return;
+            }
+
+            int offset = openWindows.Count * 28;
+
+            if (previous != null)
+            {
+                openWindows.Remove(key);
+            }
+
+            openWindows[key] = window;
+            window.Closed += (s, e) =>
+            {
+                ScreenSettingWindow current;
+                if (openWindows.TryGetValue(key, out current) && ReferenceEquals(current, window))
+                {
+                    openWindows.Remove(key);
+                }
+            };
+
+            window.Show();
+
+            // 已经开着的窗口错开一点，能一眼看出是好几个窗口
+            if (offset > 0)
+            {
+                Rect work = SystemParameters.WorkArea;
+                window.Left = Math.Max(work.Left, Math.Min(window.Left + offset, work.Right - window.ActualWidth));
+                window.Top = Math.Max(work.Top, Math.Min(window.Top + offset, work.Bottom - window.ActualHeight));
+            }
+        }
+
+        /// <summary>把已有窗口带到前台（与配对窗口的处理方式一致）。</summary>
+        private static void BringToFront(Window window)
+        {
+            if (window.WindowState == WindowState.Minimized)
+            {
+                window.WindowState = WindowState.Normal;
+            }
+
+            window.Activate();
+            window.Topmost = true;
+            window.Topmost = false;
+            window.Focus();
+        }
+
+        /// <summary>
+        /// 复用已有窗口时把新数据搬过来：设置类重新预填当前值，信息类重新渲染正文。
+        /// 这样不必关掉重建，窗口位置与用户手感都保持不变。
+        /// </summary>
+        private void ApplyData(ScreenSettingWindow source)
+        {
+            if (source == null)
+            {
+                return;
+            }
+
+            switch (_mode)
+            {
+                case ScreenSettingMode.Resolution:
+                    _currentValue = source._currentValue;
+                    ShowResolution();
+                    break;
+                case ScreenSettingMode.Density:
+                    _currentValue = source._currentValue;
+                    ShowDensity();
+                    break;
+                default:
+                    _info = source._info;
+                    RenderInfo(_info ?? new ScreenInfo());
+                    break;
+            }
+        }
+
+        /// <summary>按设备查找已打开的「查看显示信息」窗口，没有则返回 null。</summary>
+        public static ScreenSettingWindow FindOpenInfo(string deviceKey)
+        {
+            ScreenSettingWindow window;
+            if (!openWindows.TryGetValue(BuildWindowKey(deviceKey, ScreenSettingMode.Info), out window))
+            {
+                return null;
+            }
+            return window != null && window.IsVisible ? window : null;
+        }
+
+        /// <summary>刷新已打开的信息窗口（设置分辨率/DPI 成功后调用，让它显示最新值）。</summary>
+        public void UpdateInfo(ScreenInfo info)
+        {
+            if (_mode != ScreenSettingMode.Info || info == null)
+            {
+                return;
+            }
+
+            _info = info;
+            RenderInfo(info);
+        }
+
+        /// <summary>关闭所有已打开的窗口（主界面退出时调用，避免留下独立窗口）。</summary>
+        public static void CloseOpen()
+        {
+            if (openWindows.Count == 0)
+            {
+                return;
+            }
+
+            List<ScreenSettingWindow> windows = new List<ScreenSettingWindow>(openWindows.Values);
+            openWindows.Clear();
+
+            foreach (ScreenSettingWindow window in windows)
+            {
+                try
+                {
+                    window.Close();
+                }
+                catch
+                {
+                    // 窗口已关闭或正在关闭，忽略
+                }
+            }
+        }
 
         private static Brush CreateBrush(byte r, byte g, byte b)
         {
@@ -169,8 +339,12 @@ namespace AdbTools.Windows
             // 没有输入区时，卡片自身的下边距会和容器下边距叠加，导致上下不对称
             hintBorder.Margin = new Thickness(0);
 
-            ScreenInfo info = _info ?? new ScreenInfo();
+            RenderInfo(_info ?? new ScreenInfo());
+        }
 
+        /// <summary>渲染信息正文；设置成功后刷新时复用同一段逻辑。</summary>
+        private void RenderInfo(ScreenInfo info)
+        {
             hintText.Inlines.Clear();
 
             AppendHint("设备：");
@@ -313,14 +487,34 @@ namespace AdbTools.Windows
                 Result = density.ToString();
             }
 
-            DialogResult = true;
+            // 非模态窗口不能设置 DialogResult，结果交给调用方的订阅者
+            Action<string> handler = Confirmed;
+            if (handler != null)
+            {
+                handler(Result);
+            }
             Close();
         }
 
         private void cancelButton_Click(object sender, RoutedEventArgs e)
         {
-            DialogResult = false;
             Close();
+        }
+
+        /// <summary>标题栏关闭按钮：与「取消」等价。</summary>
+        private void closeButton_Click(object sender, RoutedEventArgs e)
+        {
+            Close();
+        }
+
+        /// <summary>无边框窗口没有系统按钮：Esc 关闭窗口。</summary>
+        private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.Key == Key.Escape)
+            {
+                e.Handled = true;
+                Close();
+            }
         }
 
         private static bool TryParseRange(string text, int min, int max, out int value)

@@ -115,6 +115,7 @@ namespace AdbTools.Windows
             {
                 this.deviceAddress.Text = Address;
             }
+
             // 默认选中「扫码配对」：加载即生成二维码并开始监听
             if (tabQr.IsChecked == true)
             {
@@ -125,6 +126,30 @@ namespace AdbTools.Windows
         private void Window_Closing(object sender, System.ComponentModel.CancelEventArgs e)
         {
             stopFlag = true;
+        }
+
+        /// <summary>无边框窗口的自绘标题栏：按住空白处拖动窗口。</summary>
+        private void TitleBar_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            if (e.ButtonState != MouseButtonState.Pressed)
+            {
+                return;
+            }
+
+            try
+            {
+                DragMove();
+            }
+            catch
+            {
+                // 鼠标已经松开时 DragMove 会抛异常，忽略即可
+            }
+        }
+
+        /// <summary>标题栏关闭按钮：与点系统 × 完全等价，走正常关闭流程。</summary>
+        private void closeButton_Click(object sender, RoutedEventArgs e)
+        {
+            Close();
         }
 
         // ===== 方式切换 =====
@@ -140,8 +165,22 @@ namespace AdbTools.Windows
             bool qr = sender == tabQr;
             tabQr.IsChecked = qr;
             tabCode.IsChecked = !qr;
+
+            // 切换后窗口高度要跟着新面板走。无边框 + SizeToContent 直接改可见性时，
+            // 可能先按“两个面板同时存在”的中间高度布局一次，表现为跳一下再收缩。
+            // 先锁住当前高度、切完再交回自动测量，保证只按新面板重算一次。
+            double currentHeight = ActualHeight;
+            SizeToContent = SizeToContent.Manual;
+            if (currentHeight > 0)
+            {
+                Height = currentHeight;
+            }
+
             codePanel.Visibility = qr ? Visibility.Collapsed : Visibility.Visible;
             qrPanel.Visibility = qr ? Visibility.Visible : Visibility.Collapsed;
+
+            SizeToContent = SizeToContent.Height;
+
             if (qr)
             {
                 stopFlag = false;
@@ -412,9 +451,16 @@ namespace AdbTools.Windows
             waitProcessBar.IsShowAnimation = show;
         }
 
-        /// <summary>在输入框中按 Enter 直接走「配对码」主路径，无需切换</summary>
+        /// <summary>在输入框中按 Enter 直接走「配对码」主路径，无需切换；Esc 关闭窗口。</summary>
         private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
         {
+            if (e.Key == Key.Escape)
+            {
+                e.Handled = true;
+                Close();
+                return;
+            }
+
             if (e.Key == Key.Enter && (deviceAddress.IsFocused || pairCode.IsFocused))
             {
                 e.Handled = true;

@@ -173,6 +173,29 @@ namespace AdbTools.Common
             return new OperationScope(operation);
         }
 
+        /// <summary>
+        /// 清空所有失败记录（详情面板里的「清除」按钮调用）：
+        /// 列表清空、未读清零，状态位随即回到空闲色。
+        /// </summary>
+        public static void ClearFailures()
+        {
+            if (_failures.Count == 0 && UnreadFailureCount == 0)
+            {
+                return;
+            }
+
+            _failures.Clear();
+            UnreadFailureCount = 0;
+            FailuresExpanded = false;
+
+            if (_failureCompactTimer != null)
+            {
+                _failureCompactTimer.Stop();
+            }
+
+            NotifyChanged();
+        }
+
         /// <summary>展开看过失败记录后调用，红点消失。</summary>
         public static void MarkFailuresRead()
         {

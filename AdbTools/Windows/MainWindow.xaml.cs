@@ -181,6 +181,9 @@ namespace AdbTools.Windows
             deviceList.ItemsSource = deviceAddressList;
             UpdateDeviceCountText();
 
+            // 右下角状态位常驻：加载时先同步一次空闲态
+            RefreshOperationStatus();
+
             // 定时刷新计时器：恢复上次设置的间隔（配置缺失或非法时默认关闭）
             refreshTimer = new DispatcherTimer();
             refreshTimer.Tick += AutoRefresh_Tick;
@@ -298,6 +301,9 @@ namespace AdbTools.Windows
         private void Window_Unloaded(object sender, RoutedEventArgs e)
         {
             refreshTimer?.Stop();
+
+            // 屏幕参数窗口不依附主窗口，主界面退出时一并关闭
+            ScreenSettingWindow.CloseOpen();
 
             // 关闭所有远程控制窗口（按序列号登记），释放 adb 取流与解码资源
             RemoteControlWindow.CloseAll();
@@ -879,6 +885,11 @@ namespace AdbTools.Windows
         private static readonly Brush OperationFailedBackground = CreateOperationBrush(0xFE, 0xF3, 0xF2);
         private static readonly Brush OperationSuccessBackground = CreateOperationBrush(0xF1, 0xFB, 0xF4);
 
+        // 详情面板：运行中/失败的卡片底色与分组分隔线
+        private static readonly Brush OperationBusyRowBackground = CreateOperationBrush(0xF5, 0xF9, 0xFF);
+        private static readonly Brush OperationFailedRowBackground = CreateOperationBrush(0xFE, 0xF6, 0xF6);
+        private static readonly Brush OperationDividerBrush = CreateOperationBrush(0xEA, 0xEE, 0xF3);
+
         /// <summary>详情弹窗的延迟收起计时器（鼠标在按钮与弹窗之间移动时不误关）。</summary>
         private DispatcherTimer operationPopupHideTimer;
 
@@ -888,8 +899,11 @@ namespace AdbTools.Windows
         /// <summary>旋转动画是否正在运行（避免重复 BeginAnimation 把动画重置回起点）。</summary>
         private bool operationSpinnerRunning;
 
-        /// <summary>本次详情是否由点击打开：只有点击查看才算“已读”，悬停预览不消耗未读红点。</summary>
+        /// <summary>本次详情是否由点击打开（点击视为明确查看意图）。</summary>
         private bool operationPopupPinned;
+
+        /// <summary>本次详情打开期间鼠标是否进入过弹窗（真正看到了内容才算“已读”）。</summary>
+        private bool operationPopupViewed;
 
         private static Brush CreateOperationBrush(byte r, byte g, byte b)
         {
@@ -926,7 +940,12 @@ namespace AdbTools.Windows
             int unread = OperationHub.UnreadFailureCount;
 
             operationSpinner.Visibility = showSpinner ? Visibility.Visible : Visibility.Collapsed;
-            operationErrorDot.Visibility = unread > 0 ? Visibility.Visible : Visibility.Collapsed;
+
+            // 状态点常驻：有未读失败为红色，处理中为蓝色（运行中），空闲/正常为绿色
+            operationErrorDot.Visibility = Visibility.Visible;
+            operationErrorDot.Fill = unread > 0
+                ? OperationFailedBrush
+                : (showSpinner ? OperationBusyBrush : OperationSuccessBrush);
 
             // 不可见时停掉动画，避免空转占用渲染线程
             RotateTransform spinnerRotate = operationSpinnerArc.RenderTransform as RotateTransform;
@@ -951,8 +970,8 @@ namespace AdbTools.Windows
                 operationSpinnerRunning = false;
             }
 
-            string text = null;
-            Brush color = OperationBusyBrush;
+            string text;
+            Brush color;
             Brush background = null;
 
             if (showSpinner)
@@ -971,16 +990,21 @@ namespace AdbTools.Windows
             }
             else if (unread > 0)
             {
-                // 失败先完整显示几秒，之后只留红点，避免右下角长期挂着一行红字
+                // 失败先完整显示几秒，之后文字回到“空闲”，红点继续表示有未查看的失败
                 if (OperationHub.FailuresExpanded)
                 {
                     OperationFailure last = OperationHub.RecentFailures.Count > 0
                         ? OperationHub.RecentFailures[OperationHub.RecentFailures.Count - 1]
                         : null;
                     text = last != null ? last.Title : unread + " 项失败";
+                    color = OperationFailedBrush;
                     background = OperationFailedBackground;
                 }
-                color = OperationFailedBrush;
+                else
+                {
+                    text = "空闲";
+                    color = OperationMutedBrush;
+                }
             }
             else if (!string.IsNullOrEmpty(OperationHub.SuccessText))
             {
@@ -988,21 +1012,18 @@ namespace AdbTools.Windows
                 color = OperationSuccessBrush;
                 background = OperationSuccessBackground;
             }
-
-            // 有未读失败时，即使文字已收起也要保留红点
-            bool visible = !string.IsNullOrEmpty(text) || unread > 0;
+            else
+            {
+                // 常驻空闲态：绿点 + 灰字，几乎不占视觉重量
+                text = "空闲";
+                color = OperationMutedBrush;
+            }
 
             operationStatusText.Text = text;
             operationStatusText.Foreground = color;
             operationStatus.Background = background != null ? background : Brushes.Transparent;
-            operationStatus.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
 
-            if (!visible)
-            {
-                // 状态位隐藏时 Popup 不会自动关闭，必须显式收起
-                operation_popup.IsOpen = false;
-            }
-            else if (operation_popup.IsOpen)
+            if (operation_popup.IsOpen)
             {
                 BuildOperationPopup();
             }
@@ -1014,29 +1035,30 @@ namespace AdbTools.Windows
             operationPopupPanel.Children.Clear();
 
             IReadOnlyList<RunningOperation> running = OperationHub.RunningOperations;
+            IReadOnlyList<OperationFailure> failures = OperationHub.RecentFailures;
+
             if (running.Count > 0)
             {
-                operationPopupPanel.Children.Add(CreateOperationSectionHeader("进行中"));
+                operationPopupPanel.Children.Add(CreateOperationSectionHeader("进行中", OperationBusyBrush));
                 for (int i = 0; i < running.Count; i++)
                 {
                     RunningOperation operation = running[i];
-                    operationPopupPanel.Children.Add(
-                        CreateOperationRow(operation.Title, operation.Detail, operation.ElapsedText, OperationBusyBrush, null));
+                    operationPopupPanel.Children.Add(CreateOperationRow(
+                        operation.Title, operation.Detail, operation.ElapsedText,
+                        OperationBusyBrush, OperationBusyRowBackground, null));
                 }
             }
 
-            IReadOnlyList<OperationFailure> failures = OperationHub.RecentFailures;
             if (failures.Count > 0)
             {
-                operationPopupPanel.Children.Add(CreateOperationSectionHeader("最近失败"));
+                operationPopupPanel.Children.Add(CreateOperationSectionHeader("最近失败", OperationFailedBrush, showClear: true));
                 for (int i = failures.Count - 1; i >= 0; i--)
                 {
                     OperationFailure failure = failures[i];
-                    string detail = string.IsNullOrEmpty(failure.Detail)
-                        ? failure.TimeText
-                        : failure.Detail + " · " + failure.TimeText;
-                    operationPopupPanel.Children.Add(
-                        CreateOperationRow(failure.Title, detail, null, OperationFailedBrush, failure.Error));
+                    // 时间放到标题右侧，与运行中的耗时位置保持一致；明细行只留对象
+                    operationPopupPanel.Children.Add(CreateOperationRow(
+                        failure.Title, failure.Detail, failure.TimeText,
+                        OperationFailedBrush, OperationFailedRowBackground, failure.Error));
                 }
             }
 
@@ -1046,31 +1068,116 @@ namespace AdbTools.Windows
                 {
                     Text = "暂无后台操作",
                     FontSize = 11.5,
-                    Foreground = OperationMutedBrush
+                    Foreground = OperationMutedBrush,
+                    Margin = new Thickness(2, 2, 2, 0)
                 });
             }
         }
 
-        private FrameworkElement CreateOperationSectionHeader(string text)
+        /// <summary>分组标题：彩色圆点 + 同色标题 + 分隔线，失败分组右侧可挂「清除」按钮。</summary>
+        private FrameworkElement CreateOperationSectionHeader(string text, Brush color, bool showClear = false)
         {
-            return new TextBlock
+            Grid header = new Grid { Margin = new Thickness(0, 6, 0, 6) };
+            header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            StackPanel title = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            title.Children.Add(new Border
+            {
+                Width = 7,
+                Height = 7,
+                CornerRadius = new CornerRadius(3.5),
+                Background = color,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 0, 6, 0)
+            });
+            title.Children.Add(new TextBlock
             {
                 Text = text,
                 FontSize = 11,
                 FontWeight = FontWeights.SemiBold,
-                Foreground = OperationMutedBrush,
-                Margin = new Thickness(0, 2, 0, 4)
+                Foreground = color,
+                VerticalAlignment = VerticalAlignment.Center
+            });
+            header.Children.Add(title);
+
+            Border line = new Border
+            {
+                Height = 1,
+                Background = OperationDividerBrush,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(8, 0, 0, 0)
             };
+            Grid.SetColumn(line, 1);
+            header.Children.Add(line);
+
+            if (showClear)
+            {
+                Border clearButton = CreateClearFailuresButton();
+                Grid.SetColumn(clearButton, 2);
+                header.Children.Add(clearButton);
+            }
+
+            return header;
         }
 
-        private FrameworkElement CreateOperationRow(string title, string detail, string elapsed, Brush color, string error)
+        /// <summary>「清除」按钮：一键清掉所有失败记录，状态位立即回到空闲色。</summary>
+        private Border CreateClearFailuresButton()
         {
-            StackPanel panel = new StackPanel { Margin = new Thickness(0, 3, 0, 5) };
+            TextBlock label = new TextBlock
+            {
+                Text = "清除",
+                FontSize = 11,
+                Foreground = OperationMutedBrush
+            };
+
+            Border button = new Border
+            {
+                Background = OperationDividerBrush,
+                CornerRadius = new CornerRadius(4),
+                Padding = new Thickness(6, 1, 6, 1),
+                Cursor = Cursors.Hand,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(8, 0, 0, 0),
+                ToolTip = "清除所有失败记录",
+                Child = label
+            };
+
+            button.MouseEnter += (s, e) =>
+            {
+                button.Background = OperationFailedRowBackground;
+                label.Foreground = OperationFailedBrush;
+            };
+            button.MouseLeave += (s, e) =>
+            {
+                button.Background = OperationDividerBrush;
+                label.Foreground = OperationMutedBrush;
+            };
+            button.MouseLeftButtonUp += (s, e) =>
+            {
+                OperationHub.ClearFailures();
+                e.Handled = true;
+            };
+
+            return button;
+        }
+
+        /// <summary>单条记录：浅色底小卡片，底色区分运行中（蓝）与失败（红）。</summary>
+        private FrameworkElement CreateOperationRow(string title, string detail, string elapsed,
+            Brush color, Brush background, string error)
+        {
+            StackPanel content = new StackPanel();
 
             Grid header = new Grid();
             header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
+            // 不设 MaxWidth：Stretch + MaxWidth 会让受限宽度居中，看起来像缩进
             header.Children.Add(new TextBlock
             {
                 Text = title,
@@ -1078,7 +1185,7 @@ namespace AdbTools.Windows
                 FontWeight = FontWeights.SemiBold,
                 Foreground = color,
                 TextTrimming = TextTrimming.CharacterEllipsis,
-                MaxWidth = 220
+                HorizontalAlignment = HorizontalAlignment.Left
             });
 
             if (!string.IsNullOrEmpty(elapsed))
@@ -1095,35 +1202,42 @@ namespace AdbTools.Windows
                 header.Children.Add(elapsedText);
             }
 
-            panel.Children.Add(header);
+            content.Children.Add(header);
 
             if (!string.IsNullOrEmpty(detail))
             {
-                panel.Children.Add(new TextBlock
+                content.Children.Add(new TextBlock
                 {
                     Text = detail,
                     FontSize = 11.5,
                     Foreground = OperationMutedBrush,
-                    Margin = new Thickness(0, 2, 0, 0),
+                    Margin = new Thickness(0, 3, 0, 0),
                     TextWrapping = TextWrapping.Wrap,
-                    MaxWidth = 280
+                    HorizontalAlignment = HorizontalAlignment.Left
                 });
             }
 
             if (!string.IsNullOrEmpty(error))
             {
-                panel.Children.Add(new TextBlock
+                content.Children.Add(new TextBlock
                 {
                     Text = error,
                     FontSize = 11.5,
                     Foreground = OperationFailedBrush,
-                    Margin = new Thickness(0, 2, 0, 0),
+                    Margin = new Thickness(0, 3, 0, 0),
                     TextWrapping = TextWrapping.Wrap,
-                    MaxWidth = 280
+                    HorizontalAlignment = HorizontalAlignment.Left
                 });
             }
 
-            return panel;
+            return new Border
+            {
+                Background = background,
+                CornerRadius = new CornerRadius(6),
+                Padding = new Thickness(8, 6, 8, 6),
+                Margin = new Thickness(0, 0, 0, 5),
+                Child = content
+            };
         }
 
         private void StartOperationPopupTimer()
@@ -1205,6 +1319,9 @@ namespace AdbTools.Windows
 
         private void operationPopup_MouseEnter(object sender, MouseEventArgs e)
         {
+            // 鼠标真正进入弹窗看过内容，关闭后就算“已读”
+            operationPopupViewed = true;
+
             if (operationPopupHideTimer != null)
             {
                 operationPopupHideTimer.Stop();
@@ -1242,6 +1359,8 @@ namespace AdbTools.Windows
         /// </summary>
         private void operation_popup_Opened(object sender, EventArgs e)
         {
+            operationPopupViewed = false;
+
             FrameworkElement content = operation_popup.Child as FrameworkElement;
             if (content == null)
             {
@@ -1262,10 +1381,14 @@ namespace AdbTools.Windows
         {
             StopOperationPopupTimer();
 
-            // 只有点击查看才算“已读”；悬停预览不消耗未读红点
-            if (operationPopupPinned)
+            // 点开过、或鼠标真正进入弹窗看过内容，都算“已读”：
+            // 红点恢复成当前状态对应的颜色（运行中蓝、空闲绿）
+            bool viewed = operationPopupPinned || operationPopupViewed;
+            operationPopupPinned = false;
+            operationPopupViewed = false;
+
+            if (viewed)
             {
-                operationPopupPinned = false;
                 OperationHub.MarkFailuresRead();
             }
         }
@@ -1380,25 +1503,20 @@ namespace AdbTools.Windows
         /// <param name="actionName">操作名称，如“恢复默认DPI”</param>
         /// <param name="commandFactory">根据设备生成要执行的命令</param>
         /// <param name="failTip">失败提示的补充说明</param>
-        /// <param name="skipConfirm">为 true 时跳过二次确认（输入弹窗里已经确认过）</param>
-        private void ExecuteDeviceSetting(string actionName, Func<Device, string> commandFactory, string failTip,
-            bool skipConfirm = false)
+        private void ExecuteDeviceSetting(string actionName, Func<Device, string> commandFactory, string failTip)
         {
-            ExecuteDeviceSettings(actionName, d => new[] { commandFactory(d) }, failTip, skipConfirm);
+            ExecuteDeviceSettings(actionName, d => new[] { commandFactory(d) }, failTip);
         }
 
         /// <summary>对选中设备依次执行多条设置命令，全部完成才提示成功。</summary>
-        /// <param name="skipConfirm">为 true 时跳过二次确认（输入弹窗里已经确认过）</param>
-        private void ExecuteDeviceSettings(string actionName, Func<Device, string[]> commandsFactory, string failTip,
-            bool skipConfirm = false)
+        private void ExecuteDeviceSettings(string actionName, Func<Device, string[]> commandsFactory, string failTip)
         {
             Device device = GetSelectedDevice();
             if (device == null)
             {
                 return;
             }
-            if (!skipConfirm
-                && !Dialogs.Confirm($"确定要对设备【{device.ShowDeviceName}】执行【{actionName}】吗？", "提示", this, "确定", icon: MessageBoxImage.Question))
+            if (!Dialogs.Confirm($"确定要对设备【{device.ShowDeviceName}】执行【{actionName}】吗？", "提示", this, "确定", icon: MessageBoxImage.Question))
             {
                 return;
             }
@@ -1415,7 +1533,11 @@ namespace AdbTools.Windows
 
             // 结果统一在表头状态位提示，不再弹对话框打断操作
             CmdExecutor.ExecuteCommandAndReturnAsync(commandsFactory(device),
-                result => operation.Succeed(actionName + "成功"),
+                result =>
+                {
+                    operation.Succeed(actionName + "成功");
+                    RefreshOpenScreenInfo(device);
+                },
                 err =>
                 {
                     operation.Fail(actionName + "失败", "设备【" + device.ShowDeviceName + "】",
@@ -1468,11 +1590,9 @@ namespace AdbTools.Windows
             {
                 operation.Succeed();
 
-                ScreenSettingWindow dialog = new ScreenSettingWindow(device.ShowDeviceName, ParseScreenInfo(result))
-                {
-                    Owner = this
-                };
-                dialog.ShowDialog();
+                // 不依附主窗口：主窗口可以继续操作，窗口自己在任务栏可见
+                ScreenSettingWindow.ShowSingle(
+                    new ScreenSettingWindow(device.ShowDeviceName, ParseScreenInfo(result), device.DeviceMark));
             }, err =>
             {
                 operation.Fail("读取显示信息失败", device.ShowDeviceName, FirstLine(err));
@@ -1551,19 +1671,13 @@ namespace AdbTools.Windows
             ReadScreenValueAsync(device, "wm size", "分辨率", current =>
             {
                 ScreenSettingWindow dialog = new ScreenSettingWindow(
-                    ScreenSettingMode.Resolution, device.ShowDeviceName, current)
-                {
-                    Owner = this
-                };
+                    ScreenSettingMode.Resolution, device.ShowDeviceName, current, device.DeviceMark);
 
-                if (dialog.ShowDialog() != true)
-                {
-                    return;
-                }
+                // 非模态窗口：设备在打开时就固定下来，之后主窗口切换选中也不会影响这次设置
+                dialog.Confirmed += value => ApplyWmSetting(device, "设置分辨率", "wm size", value,
+                    "检查输入的宽高是否超出设备支持范围。");
 
-                ExecuteDeviceSettings("设置分辨率",
-                    d => new[] { $"{adbPath} -s {d.SerialArg} shell wm size {dialog.Result}" },
-                    "检查输入的宽高是否超出设备支持范围。", skipConfirm: true);
+                ScreenSettingWindow.ShowSingle(dialog);
             });
         }
 
@@ -1581,20 +1695,69 @@ namespace AdbTools.Windows
             ReadScreenValueAsync(device, "wm density", "DPI", current =>
             {
                 ScreenSettingWindow dialog = new ScreenSettingWindow(
-                    ScreenSettingMode.Density, device.ShowDeviceName, current)
-                {
-                    Owner = this
-                };
+                    ScreenSettingMode.Density, device.ShowDeviceName, current, device.DeviceMark);
 
-                if (dialog.ShowDialog() != true)
-                {
-                    return;
-                }
+                dialog.Confirmed += value => ApplyWmSetting(device, "设置 DPI", "wm density", value,
+                    "检查输入的 DPI 是否超出设备支持范围。");
 
-                ExecuteDeviceSettings("设置 DPI",
-                    d => new[] { $"{adbPath} -s {d.SerialArg} shell wm density {dialog.Result}" },
-                    "检查输入的 DPI 是否超出设备支持范围。", skipConfirm: true);
+                ScreenSettingWindow.ShowSingle(dialog);
             });
+        }
+
+        /// <summary>
+        /// 对指定设备执行 wm 设置命令（非模态窗口回调用）：设备在打开窗口时就固定下来，
+        /// 不依赖当前列表选中项，避免用户中途切换设备后设置错对象。
+        /// </summary>
+        private void ApplyWmSetting(Device device, string actionName, string wmField, string value, string failTip)
+        {
+            if (device == null || string.IsNullOrEmpty(value))
+            {
+                return;
+            }
+
+            OperationScope operation = OperationHub.Begin(actionName,
+                "正在对 " + device.ShowDeviceName + " 执行" + actionName,
+                device.ShowDeviceName, WmLockPrefix + device.DeviceMark);
+            if (operation == null)
+            {
+                ReportOperationBusy(actionName, device.ShowDeviceName, WmLockPrefix + device.DeviceMark, null);
+                return;
+            }
+
+            CmdExecutor.ExecuteCommandAndReturnAsync(
+                $"{adbPath} -s {device.SerialArg} shell {wmField} {value}",
+                result =>
+                {
+                    operation.Succeed(actionName + "成功");
+                    RefreshOpenScreenInfo(device);
+                },
+                err =>
+                {
+                    operation.Fail(actionName + "失败", device.ShowDeviceName, FirstLine(err) + "\r\n" + failTip);
+                    return true;
+                });
+        }
+
+        /// <summary>
+        /// 设置类命令成功后，刷新该设备已打开的「查看显示信息」窗口。
+        /// 没有打开就不查，避免多跑一条命令。
+        /// </summary>
+        private void RefreshOpenScreenInfo(Device device)
+        {
+            if (device == null)
+            {
+                return;
+            }
+
+            ScreenSettingWindow infoWindow = ScreenSettingWindow.FindOpenInfo(device.DeviceMark);
+            if (infoWindow == null)
+            {
+                return;
+            }
+
+            CmdExecutor.ExecuteCommandAndReturnAsync(
+                $"{adbPath} -s {device.SerialArg} shell \"wm size; echo @@; wm density\"",
+                result => infoWindow.UpdateInfo(ParseScreenInfo(result)));
         }
 
         /// <summary>Android 4.4（API 19）以下没有 wm 命令，提前拦住并提示。</summary>

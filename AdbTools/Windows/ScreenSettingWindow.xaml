@@ -7,8 +7,8 @@
         Title="显示设置" FontSize="13" Width="400"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         ResizeMode="NoResize" SizeToContent="Height"
-        WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
-        UseLayoutRounding="True" Loaded="Window_Loaded">
+        WindowStartupLocation="CenterScreen" ShowInTaskbar="True"
+        UseLayoutRounding="True" Loaded="Window_Loaded" PreviewKeyDown="Window_PreviewKeyDown">
 
     <!-- 外层留出 16px 给投影，否则阴影会被透明窗口边缘裁掉 -->
     <Grid Margin="16">
@@ -29,11 +29,14 @@
                 <Border Grid.Row="0" Background="#FFF1F3F6" CornerRadius="9,9,0,0"
                         BorderBrush="#FFE5E7EB" BorderThickness="0,0,0,1"
                         SnapsToDevicePixels="True">
-                    <Grid Margin="14,10,14,10" Background="Transparent"
+                    <Grid Margin="14,8,8,8" Background="Transparent"
                           MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
                         <TextBlock x:Name="titleText" FontSize="15" FontWeight="SemiBold"
                                    Foreground="#FF1F2937" VerticalAlignment="Center"
-                                   TextTrimming="CharacterEllipsis"/>
+                                   TextTrimming="CharacterEllipsis" Margin="0,0,32,0"/>
+                        <Button x:Name="closeButton" Content="✕" Style="{StaticResource WindowCloseButton}"
+                                HorizontalAlignment="Right" VerticalAlignment="Center"
+                                ToolTip="关闭" Click="closeButton_Click"/>
                     </Grid>
                 </Border>
 
