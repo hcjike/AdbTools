@@ -216,7 +216,9 @@ namespace AdbToolsInstaller
                         System.Windows.MessageBox.Show("安装完成！", "完成", MessageBoxButton.OK, MessageBoxImage.Information);
                         if (LaunchCheck.IsChecked == true)
                         {
-                            try { Process.Start(Path.Combine(path, InstallConsts.AppExe)); } catch { }
+                            // 必须以普通权限启动：安装程序是管理员进程，直接 Process.Start 会让主程序
+                            // 继承提升后的令牌，从而被 UIPI 拦住资源管理器的拖放，导致拖拽安装失效。
+                            StandardLaunch.Start(Path.Combine(path, InstallConsts.AppExe));
                         }
                         Close();
                     });
