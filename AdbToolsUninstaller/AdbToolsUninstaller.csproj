@@ -32,6 +32,7 @@
     <Compile Include="..\AdbToolsInstaller\App.xaml.cs"><Link>App.xaml.cs</Link></Compile>
     <Compile Include="..\AdbToolsInstaller\MainWindow.xaml.cs"><Link>MainWindow.xaml.cs</Link></Compile>
     <Compile Include="..\AdbToolsInstaller\InstallEngine.cs"><Link>InstallEngine.cs</Link></Compile>
+    <Compile Include="..\AdbToolsInstaller\StandardLaunch.cs"><Link>StandardLaunch.cs</Link></Compile>
   </ItemGroup>
   <ItemGroup>
     <Resource Include="..\AdbToolsInstaller\appicon.ico"><Link>appicon.ico</Link></Resource>
