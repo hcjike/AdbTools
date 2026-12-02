@@ -29,7 +29,7 @@
                 <TextBlock x:Name="StatusText" TextWrapping="Wrap" FontSize="13" Foreground="#374151" Margin="0,0,0,8"/>
                 <Border x:Name="DeleteConfigPanel" Background="#EEF4FF" BorderBrush="#D6E4FF" BorderThickness="1" CornerRadius="6" Padding="10,8" Margin="0,0,0,10" Visibility="Collapsed">
                     <CheckBox x:Name="DeleteConfigCheck" Content="同时删除用户配置" IsChecked="False"
-                              FontSize="13" FontWeight="SemiBold" Foreground="#1F2937" VerticalContentAlignment="Center"/>
+                              FontSize="13" FontWeight="SemiBold" VerticalContentAlignment="Center"/>
                 </Border>
                 <StackPanel x:Name="InstallPanel">
                     <TextBlock Text="安装目录" FontSize="12" Foreground="#6B7280" Margin="0,0,0,4"/>
@@ -45,7 +45,7 @@
                     </Grid>
                     <Border Background="#EEF4FF" BorderBrush="#D6E4FF" BorderThickness="1" CornerRadius="6" Padding="10,8" Margin="0,0,0,8">
                         <CheckBox x:Name="LaunchCheck" Content="安装完成后启动 Adb连接工具" IsChecked="True"
-                                  FontSize="13" FontWeight="SemiBold" Foreground="#1F2937"
+                                  FontSize="13" FontWeight="SemiBold"
                                   VerticalContentAlignment="Center"/>
                     </Border>
                 </StackPanel>

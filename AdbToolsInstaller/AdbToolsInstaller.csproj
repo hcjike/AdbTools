@@ -39,6 +39,7 @@
     <Compile Include="App.xaml.cs" />
     <Compile Include="MainWindow.xaml.cs" />
     <Compile Include="InstallEngine.cs" />
+    <Compile Include="StandardLaunch.cs" />
   </ItemGroup>
   <ItemGroup>
     <!-- 主程序运行文件压缩包，编译期嵌入为资源（LogicalName 须与 InstallEngine 中读取名一致） -->
