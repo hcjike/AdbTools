@@ -48,7 +48,11 @@ namespace AdbTools.Common
 
         public string Detail { get; set; }
 
+        /// <summary>界面展示的精简错误（首行 + 提示）。</summary>
         public string Error { get; set; }
+
+        /// <summary>完整错误输出（右键复制用，不直接展示，避免撑高详情面板）。</summary>
+        public string FullError { get; set; }
 
         public DateTime Time { get; set; }
 
@@ -232,9 +236,16 @@ namespace AdbTools.Common
             NotifyChanged();
         }
 
-        internal static void RecordFailure(string title, string detail, string error)
+        internal static void RecordFailure(string title, string detail, string error, string fullError = null)
         {
             string normalizedTitle = string.IsNullOrEmpty(title) ? "操作失败" : title;
+
+            // 完整输出仅在复制时使用，限制长度避免异常命令把大量输出留在内存里
+            const int maxFullErrorChars = 64 * 1024;
+            if (!string.IsNullOrEmpty(fullError) && fullError.Length > maxFullErrorChars)
+            {
+                fullError = fullError.Substring(0, maxFullErrorChars) + "\r\n...（输出过长，已截断）";
+            }
 
             // 同一条操作（同一标题 + 同一对象）反复失败只保留最新一条：
             // 例如同一个连接重试多次，列表里不会堆出多条一样的记录。
@@ -247,6 +258,7 @@ namespace AdbTools.Common
                 }
 
                 existing.Error = error;
+                existing.FullError = fullError;
                 existing.Time = DateTime.Now;
                 _failures.RemoveAt(i);
                 _failures.Add(existing);   // 移到末尾，保持“最新的在最后”
@@ -266,6 +278,7 @@ namespace AdbTools.Common
                 Title = normalizedTitle,
                 Detail = detail,
                 Error = error,
+                FullError = fullError,
                 Time = DateTime.Now
             });
 
@@ -453,8 +466,8 @@ namespace AdbTools.Common
             OperationHub.ShowSuccess(text);
         }
 
-        /// <summary>结束操作并记录失败（标题、明细、错误首行或完整原因）。</summary>
-        public void Fail(string title, string detail, string error)
+        /// <summary>结束操作并记录失败；fullError 为完整原始输出，供右键复制使用。</summary>
+        public void Fail(string title, string detail, string error, string fullError = null)
         {
             if (_closed)
             {
@@ -462,7 +475,7 @@ namespace AdbTools.Common
             }
             _closed = true;
             OperationHub.End(_operation);
-            OperationHub.RecordFailure(title, detail, error);
+            OperationHub.RecordFailure(title, detail, error, fullError);
         }
 
         /// <summary>兜底收尾：调用方漏写结果时也不会把状态位卡在“处理中”。</summary>

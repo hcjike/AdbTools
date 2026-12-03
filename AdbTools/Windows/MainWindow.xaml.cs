@@ -363,7 +363,7 @@ namespace AdbTools.Windows
             {
                 if (operation != null)
                 {
-                    operation.Fail("刷新设备列表失败", "adb devices -l", FirstLine(err));
+                    operation.Fail("刷新设备列表失败", "adb devices -l", FirstLine(err), err);
                 }
                 FinishRefresh(null);
                 return true;
@@ -614,7 +614,7 @@ namespace AdbTools.Windows
                 operation.Succeed("连接成功");
             }, err =>
             {
-                operation.Fail("设备连接失败", address, FirstLine(err) + "\r\n" + failTip);
+                operation.Fail("设备连接失败", address, FirstLine(err) + "\r\n" + failTip, err);
                 return true;
             });
         }
@@ -808,7 +808,7 @@ namespace AdbTools.Windows
                 operation.Succeed("已断开");
             }, err =>
             {
-                operation.Fail("断开设备失败", device.ShowDeviceName, FirstLine(err));
+                operation.Fail("断开设备失败", device.ShowDeviceName, FirstLine(err), err);
                 return true;
             });
         }
@@ -838,7 +838,7 @@ namespace AdbTools.Windows
                 operation.Succeed("已断开全部设备");
             }, err =>
             {
-                operation.Fail("断开所有设备失败", "adb disconnect", FirstLine(err));
+                operation.Fail("断开所有设备失败", "adb disconnect", FirstLine(err), err);
                 return true;
             });
         }
@@ -904,6 +904,9 @@ namespace AdbTools.Windows
 
         /// <summary>本次详情打开期间鼠标是否进入过弹窗（真正看到了内容才算“已读”）。</summary>
         private bool operationPopupViewed;
+
+        /// <summary>失败记录的右键菜单是否打开：打开期间不重建列表，避免菜单宿主被替换。</summary>
+        private bool operationFailureMenuOpen;
 
         private static Brush CreateOperationBrush(byte r, byte g, byte b)
         {
@@ -1023,7 +1026,7 @@ namespace AdbTools.Windows
             operationStatusText.Foreground = color;
             operationStatus.Background = background != null ? background : Brushes.Transparent;
 
-            if (operation_popup.IsOpen)
+            if (operation_popup.IsOpen && !operationFailureMenuOpen)
             {
                 BuildOperationPopup();
             }
@@ -1058,7 +1061,7 @@ namespace AdbTools.Windows
                     // 时间放到标题右侧，与运行中的耗时位置保持一致；明细行只留对象
                     operationPopupPanel.Children.Add(CreateOperationRow(
                         failure.Title, failure.Detail, failure.TimeText,
-                        OperationFailedBrush, OperationFailedRowBackground, failure.Error));
+                        OperationFailedBrush, OperationFailedRowBackground, failure.Error, failure));
                 }
             }
 
@@ -1167,9 +1170,9 @@ namespace AdbTools.Windows
             return button;
         }
 
-        /// <summary>单条记录：浅色底小卡片，底色区分运行中（蓝）与失败（红）。</summary>
+        /// <summary>单条记录：浅色底小卡片，底色区分运行中（蓝）与失败（红）。失败记录额外支持右键复制。</summary>
         private FrameworkElement CreateOperationRow(string title, string detail, string elapsed,
-            Brush color, Brush background, string error)
+            Brush color, Brush background, string error, OperationFailure failure = null)
         {
             StackPanel content = new StackPanel();
 
@@ -1230,7 +1233,7 @@ namespace AdbTools.Windows
                 });
             }
 
-            return new Border
+            Border row = new Border
             {
                 Background = background,
                 CornerRadius = new CornerRadius(6),
@@ -1238,6 +1241,76 @@ namespace AdbTools.Windows
                 Margin = new Thickness(0, 0, 0, 5),
                 Child = content
             };
+
+            if (failure != null)
+            {
+                row.ContextMenu = CreateFailureContextMenu(failure);
+                row.ToolTip = "右键复制错误信息";
+            }
+
+            return row;
+        }
+
+        /// <summary>失败记录的右键菜单：完整信息（含原始输出）或仅错误内容。</summary>
+        private ContextMenu CreateFailureContextMenu(OperationFailure failure)
+        {
+            string errorText = string.IsNullOrWhiteSpace(failure.FullError) ? failure.Error : failure.FullError;
+
+            ContextMenu menu = new ContextMenu();
+            // 菜单打开期间暂停每秒重建与自动收起，否则当前行会被替换、菜单被迫消失
+            menu.Opened += (s, e) =>
+            {
+                operationFailureMenuOpen = true;
+                StopOperationPopupTimer();
+                if (operationPopupHideTimer != null) operationPopupHideTimer.Stop();
+            };
+            menu.Closed += (s, e) =>
+            {
+                operationFailureMenuOpen = false;
+                if (!operation_popup.IsOpen) return;
+                BuildOperationPopup();
+                StartOperationPopupTimer();
+                StartOperationPopupHideTimer();
+            };
+
+            MenuItem copyAll = new MenuItem { Header = "复制完整信息" };
+            copyAll.Click += (s, e) => CopyTextToClipboard(BuildFailureCopyText(failure));
+            MenuItem copyError = new MenuItem { Header = "仅复制错误内容" };
+            copyError.Click += (s, e) => CopyTextToClipboard(errorText ?? string.Empty);
+            menu.Items.Add(copyAll);
+            menu.Items.Add(copyError);
+            return menu;
+        }
+
+        /// <summary>失败记录复制文本：标题、时间、操作对象与完整错误输出。</summary>
+        private static string BuildFailureCopyText(OperationFailure failure)
+        {
+            StringBuilder sb = new StringBuilder();
+            sb.AppendLine(failure.Title + "  " + failure.TimeText);
+            if (!string.IsNullOrWhiteSpace(failure.Detail))
+            {
+                sb.AppendLine("操作对象：" + failure.Detail);
+            }
+            string errorText = string.IsNullOrWhiteSpace(failure.FullError) ? failure.Error : failure.FullError;
+            if (!string.IsNullOrWhiteSpace(errorText))
+            {
+                sb.AppendLine("错误详情：");
+                sb.AppendLine(errorText.TrimEnd());
+            }
+            return sb.ToString().TrimEnd();
+        }
+
+        private static void CopyTextToClipboard(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return;
+            try
+            {
+                Clipboard.SetText(text);
+            }
+            catch
+            {
+                try { Clipboard.SetDataObject(text); } catch { }
+            }
         }
 
         private void StartOperationPopupTimer()
@@ -1380,6 +1453,7 @@ namespace AdbTools.Windows
         private void operation_popup_Closed(object sender, EventArgs e)
         {
             StopOperationPopupTimer();
+            operationFailureMenuOpen = false;
 
             // 点开过、或鼠标真正进入弹窗看过内容，都算“已读”：
             // 红点恢复成当前状态对应的颜色（运行中蓝、空闲绿）
@@ -1541,7 +1615,7 @@ namespace AdbTools.Windows
                 err =>
                 {
                     operation.Fail(actionName + "失败", "设备【" + device.ShowDeviceName + "】",
-                        FirstLine(err) + "\r\n" + failTip);
+                        FirstLine(err) + "\r\n" + failTip, err);
                     return true;
                 });
         }
@@ -1595,7 +1669,7 @@ namespace AdbTools.Windows
                     new ScreenSettingWindow(device.ShowDeviceName, ParseScreenInfo(result), device.DeviceMark));
             }, err =>
             {
-                operation.Fail("读取显示信息失败", device.ShowDeviceName, FirstLine(err));
+                operation.Fail("读取显示信息失败", device.ShowDeviceName, FirstLine(err), err);
                 return true;
             });
         }
@@ -1733,7 +1807,7 @@ namespace AdbTools.Windows
                 },
                 err =>
                 {
-                    operation.Fail(actionName + "失败", device.ShowDeviceName, FirstLine(err) + "\r\n" + failTip);
+                    operation.Fail(actionName + "失败", device.ShowDeviceName, FirstLine(err) + "\r\n" + failTip, err);
                     return true;
                 });
         }
@@ -1792,7 +1866,7 @@ namespace AdbTools.Windows
                 onLoaded(ParseScreenValue(result));
             }, err =>
             {
-                operation.Fail("读取" + label + "失败", device.ShowDeviceName, FirstLine(err));
+                operation.Fail("读取" + label + "失败", device.ShowDeviceName, FirstLine(err), err);
                 return true;
             });
         }
