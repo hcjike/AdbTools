@@ -34,9 +34,11 @@
                         <TextBlock x:Name="titleText" FontSize="15" FontWeight="SemiBold"
                                    Foreground="#FF1F2937" VerticalAlignment="Center"
                                    TextTrimming="CharacterEllipsis" Margin="0,0,32,0"/>
-                        <Button x:Name="closeButton" Content="✕" Style="{StaticResource WindowCloseButton}"
+                        <Button x:Name="closeButton" Style="{StaticResource WindowCloseButton}"
                                 HorizontalAlignment="Right" VerticalAlignment="Center"
-                                ToolTip="关闭" Click="closeButton_Click"/>
+                                ToolTip="关闭" Click="closeButton_Click">
+                            <Path Style="{StaticResource WindowIconClose}"/>
+                        </Button>
                     </Grid>
                 </Border>
 

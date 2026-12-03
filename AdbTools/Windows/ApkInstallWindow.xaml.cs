@@ -76,6 +76,10 @@ namespace AdbTools.Windows
         {
             InitializeComponent();
 
+            // 无边框窗口：标题栏可拖动，右侧关闭走正常关闭流程
+            CustomWindowHelper.EnableTitleBarDrag(this, titleBar);
+            CustomWindowHelper.EnableClose(this, windowCloseButton);
+
             _dropHintWatch = new DragHintWatchdog(this,
                 () => dropHintBorder.Visibility == Visibility.Visible, ResetDropHint);
 
@@ -83,6 +87,11 @@ namespace AdbTools.Windows
             _adbPath = adbPath;
             _deviceSdk = device == null ? 0 : device.SdkVersion;
             deviceText.Text = device == null ? string.Empty : device.ShowDeviceName;
+
+            // 界面标题与任务栏标题保持同一名称
+            Title = device == null || string.IsNullOrEmpty(device.ShowDeviceName)
+                ? "安装应用"
+                : "安装应用 - " + device.ShowDeviceName;
             UpdateDeviceSdkChip();
             AddPaths(paths);
 
@@ -945,7 +954,8 @@ namespace AdbTools.Windows
 
             if (_errorWindow == null || !_errorWindow.IsLoaded)
             {
-                _errorWindow = new InstallErrorWindow(failures);
+                _errorWindow = new InstallErrorWindow(failures,
+                    _device == null ? null : _device.ShowDeviceName);
                 _errorWindow.Closed += ErrorWindow_Closed;
                 _errorWindow.Show();
             }

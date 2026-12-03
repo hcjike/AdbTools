@@ -60,9 +60,11 @@
                           MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
                         <TextBlock Text="配对设备" FontSize="15" FontWeight="SemiBold"
                                    Foreground="#FF1F2937" VerticalAlignment="Center"/>
-                        <Button x:Name="closeButton" Content="✕" Style="{StaticResource WindowCloseButton}"
+                        <Button x:Name="closeButton" Style="{StaticResource WindowCloseButton}"
                                 HorizontalAlignment="Right" VerticalAlignment="Center"
-                                ToolTip="关闭" Click="closeButton_Click"/>
+                                ToolTip="关闭" Click="closeButton_Click">
+                            <Path Style="{StaticResource WindowIconClose}"/>
+                        </Button>
                     </Grid>
                 </Border>
 

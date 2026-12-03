@@ -82,6 +82,14 @@ namespace AdbTools.Windows
         {
             InitializeComponent();
 
+            // 无边框窗口：统一自绘圆角/阴影/边缘缩放，最大化限制在系统工作区
+            CustomWindowHelper.EnableCustomChrome(this, chromeRoot, chromeContent, titleBar,
+                enableResize: true, shadowMargin: 16, cornerRadius: 10);
+            CustomWindowHelper.EnableTitleBarDrag(this, titleBar);
+            CustomWindowHelper.EnableMinimize(this, windowMinButton);
+            CustomWindowHelper.EnableMaximize(this, windowMaxButton, maximizeIcon, restoreIcon);
+            CustomWindowHelper.EnableClose(this, windowCloseButton);
+
             _view = CollectionViewSource.GetDefaultView(_apps);
             _view.Filter = FilterApp;
             appList.ItemsSource = _view;
@@ -103,7 +111,10 @@ namespace AdbTools.Windows
         {
             if (DeviceInfo != null)
             {
-                Title = "应用列表 - " + DeviceInfo.ShowDeviceName;
+                string name = string.IsNullOrEmpty(DeviceInfo.ShowDeviceName)
+                    ? DeviceInfo.DeviceMark
+                    : DeviceInfo.ShowDeviceName;
+                Title = string.IsNullOrEmpty(name) ? "应用列表" : "应用列表 - " + name;
             }
 
             LoadApps();

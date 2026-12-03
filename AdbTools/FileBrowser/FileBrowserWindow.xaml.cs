@@ -161,6 +161,14 @@ namespace AdbTools.FileBrowser
         {
             InitializeComponent();
 
+            // 无边框窗口：统一自绘圆角/阴影/边缘缩放，最大化限制在系统工作区
+            CustomWindowHelper.EnableCustomChrome(this, chromeRoot, chromeContent, titleBar,
+                enableResize: true, shadowMargin: 16, cornerRadius: 10);
+            CustomWindowHelper.EnableTitleBarDrag(this, titleBar);
+            CustomWindowHelper.EnableMinimize(this, windowMinButton);
+            CustomWindowHelper.EnableMaximize(this, windowMaxButton, maximizeIcon, restoreIcon);
+            CustomWindowHelper.EnableClose(this, windowCloseButton);
+
             _actionTipTimer.Interval = TimeSpan.FromSeconds(5);
             _actionTipTimer.Tick += (s, e) =>
             {

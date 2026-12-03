@@ -118,6 +118,71 @@ namespace AdbTools.AccessInterface
         }
 
         /// <summary>
+        /// 检查更新（异步，结果必定回调）：有新版本走 onNewVersion，
+        /// 已是最新版本或检查失败走 onNoUpdate——参数为 null 表示确实已是最新版本，
+        /// 非空表示检查失败或该版本无法自动更新（原因文案）。
+        /// </summary>
+        public static void UpdateCheck(MainWindow mainWindow, Action<GithubReleases> onNewVersion,
+            Action<string> onNoUpdate)
+        {
+            Thread thread = new Thread(() =>
+            {
+                GithubReleases releases = null;
+                try
+                {
+                    releases = Request();
+                }
+                catch (Exception)
+                {
+                    // 网络异常等：走失败提示，不再静默
+                }
+
+                if (releases != null && !IsLatestVersion(releases.tag_name))
+                {
+                    bool hasInstaller = releases.Assets != null
+                        && releases.Assets.Any(a => IsInstallerAsset(a.Name));
+                    string message = hasInstaller ? null : "该版本未提供安装程序附件，无法自动更新。";
+                    Dispatch(mainWindow, () =>
+                    {
+                        if (hasInstaller)
+                        {
+                            onNewVersion?.Invoke(releases);
+                        }
+                        else
+                        {
+                            onNoUpdate?.Invoke(message);
+                        }
+                    });
+                    return;
+                }
+
+                string failure = releases == null ? "检查更新失败，请检查网络后重试。" : null;
+                Dispatch(mainWindow, () => onNoUpdate?.Invoke(failure));
+            })
+            {
+                IsBackground = true
+            };
+            thread.Start();
+        }
+
+        /// <summary>窗口已关闭时回调无处可去，直接丢弃，避免后台线程抛异常。</summary>
+        private static void Dispatch(MainWindow mainWindow, Action action)
+        {
+            if (mainWindow == null || action == null)
+            {
+                return;
+            }
+            try
+            {
+                mainWindow.Dispatcher.Invoke(action);
+            }
+            catch (Exception)
+            {
+                // 窗口已销毁，忽略
+            }
+        }
+
+        /// <summary>
         /// 判断版本号是否已是当前版本（兼容 “V1.2.3” 与 “1.2.3” 写法）
         /// </summary>
         private static bool IsLatestVersion(string tagName)

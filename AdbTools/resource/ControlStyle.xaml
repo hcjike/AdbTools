@@ -267,6 +267,65 @@
         </Setter>
     </Style>
 
+    <!-- 无边框窗口标题栏的最小化/最大化按钮：与关闭按钮同尺寸，悬停浅灰 -->
+    <Style x:Key="WindowMinButton" TargetType="{x:Type Button}">
+        <Setter Property="Width" Value="30"/>
+        <Setter Property="Height" Value="26"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="FontSize" Value="13"/>
+        <Setter Property="Foreground" Value="#FF6B7280"/>
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type Button}">
+                    <Border x:Name="bg" Background="{TemplateBinding Background}" CornerRadius="5" SnapsToDevicePixels="True">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="bg" Property="Background" Value="#FFE5E7EB"/>
+                            <Setter Property="Foreground" Value="#FF1F2937"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style x:Key="WindowMaxButton" TargetType="{x:Type Button}" BasedOn="{StaticResource WindowMinButton}"/>
+
+    <!--
+        无边框窗口标题栏图标：最小化 / 最大化 / 还原 / 关闭。
+        所有自绘窗口共用同一套几何与描边（12px 画布、2px 圆头描边），
+        颜色跟随所在按钮的 Foreground，深浅两套标题栏都能直接用。
+    -->
+    <Style x:Key="WindowIconPath" TargetType="{x:Type Path}">
+        <Setter Property="Stroke" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+        <Setter Property="StrokeThickness" Value="2"/>
+        <Setter Property="StrokeStartLineCap" Value="Round"/>
+        <Setter Property="StrokeEndLineCap" Value="Round"/>
+        <Setter Property="StrokeLineJoin" Value="Round"/>
+        <Setter Property="SnapsToDevicePixels" Value="True"/>
+    </Style>
+
+    <Style x:Key="WindowIconMinimize" TargetType="{x:Type Path}" BasedOn="{StaticResource WindowIconPath}">
+        <Setter Property="Data" Value="M0,1 L12,1"/>
+    </Style>
+
+    <Style x:Key="WindowIconMaximize" TargetType="{x:Type Path}" BasedOn="{StaticResource WindowIconPath}">
+        <Setter Property="Data" Value="M1,1 L11,1 L11,11 L1,11 Z"/>
+    </Style>
+
+    <!-- 还原：前窗完整方框 + 后窗只留可见的上/右两条边，避免互相压线 -->
+    <Style x:Key="WindowIconRestore" TargetType="{x:Type Path}" BasedOn="{StaticResource WindowIconPath}">
+        <Setter Property="Data" Value="M4,1 L11,1 L11,8 M1,4 L8,4 L8,11 L1,11 Z"/>
+    </Style>
+
+    <Style x:Key="WindowIconClose" TargetType="{x:Type Path}" BasedOn="{StaticResource WindowIconPath}">
+        <Setter Property="Data" Value="M1,1 L11,11 M11,1 L1,11"/>
+    </Style>
+
     <!--ComboBox-->
     <!--ComBoBox toggleButton样式-->
     <ControlTemplate x:Key="ComboBoxToggleButton" TargetType="{x:Type ToggleButton}">

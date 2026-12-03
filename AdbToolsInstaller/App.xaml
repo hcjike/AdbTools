@@ -63,6 +63,70 @@
             </Setter>
         </Style>
 
+        <!-- 无边框安装窗口标题栏按钮：白色图标，悬停半透明白；关闭悬停变红 -->
+        <Style x:Key="CaptionButton" TargetType="Button">
+            <Setter Property="Width" Value="30"/>
+            <Setter Property="Height" Value="24"/>
+            <Setter Property="Margin" Value="2,0,0,0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="bg" Background="{TemplateBinding Background}" CornerRadius="4" SnapsToDevicePixels="True">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="bg" Property="Background" Value="#33FFFFFF"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="CaptionCloseButton" TargetType="Button" BasedOn="{StaticResource CaptionButton}">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="bg" Background="{TemplateBinding Background}" CornerRadius="4" SnapsToDevicePixels="True">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="bg" Property="Background" Value="#FFE5484D"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!--
+            标题栏最小化/关闭图标：与主程序 resource/ControlStyle.xaml 的 WindowIcon* 完全一致
+            （12px 画布、2px 圆头描边），颜色跟随按钮 Foreground（这里是白色）。
+        -->
+        <Style x:Key="WindowIconPath" TargetType="{x:Type Path}">
+            <Setter Property="Stroke" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+            <Setter Property="StrokeThickness" Value="2"/>
+            <Setter Property="StrokeStartLineCap" Value="Round"/>
+            <Setter Property="StrokeEndLineCap" Value="Round"/>
+            <Setter Property="StrokeLineJoin" Value="Round"/>
+            <Setter Property="SnapsToDevicePixels" Value="True"/>
+        </Style>
+
+        <Style x:Key="WindowIconMinimize" TargetType="{x:Type Path}" BasedOn="{StaticResource WindowIconPath}">
+            <Setter Property="Data" Value="M0,1 L12,1"/>
+        </Style>
+
+        <Style x:Key="WindowIconClose" TargetType="{x:Type Path}" BasedOn="{StaticResource WindowIconPath}">
+            <Setter Property="Data" Value="M1,1 L11,11 M11,1 L1,11"/>
+        </Style>
+
         <!-- 全局复选框：圆角蓝勾，与主程序 resource/ControlStyle.xaml 中的全局 CheckBox 样式保持一致 -->
         <Style TargetType="{x:Type CheckBox}">
             <Setter Property="Foreground" Value="#FF1F2937"/>

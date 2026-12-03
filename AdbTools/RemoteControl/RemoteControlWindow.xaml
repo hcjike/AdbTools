@@ -6,20 +6,14 @@
         mc:Ignorable="d"
         x:ClassModifier="internal"
         Title="远程控制"
-        Width="500" Height="880" MinWidth="320" MinHeight="480"
+        Width="532" Height="912" MinWidth="472" MinHeight="512"
+        WindowStyle="None" AllowsTransparency="True" Background="Transparent" ResizeMode="CanResize"
         WindowStartupLocation="CenterScreen"
         Loaded="Window_Loaded"
         Closing="Window_Closing"
         Closed="Window_Closed"
         PreviewKeyDown="Window_PreviewKeyDown"
         PreviewMouseWheel="RemoteScreen_PreviewMouseWheel">
-    <!-- 背景用中心稍亮的径向渐变，让深色机身有明确轮廓，不再和背景糊在一起 -->
-    <Window.Background>
-        <RadialGradientBrush Center="0.5,0.42" GradientOrigin="0.5,0.42" RadiusX="0.78" RadiusY="0.78">
-            <GradientStop Color="#FF262631" Offset="0" />
-            <GradientStop Color="#FF09090C" Offset="1" />
-        </RadialGradientBrush>
-    </Window.Background>
     <Window.Resources>
         <!-- 分辨率下拉框的深色模板：扁平圆角、自绘箭头，与远程控制窗口配色一致 -->
         <ControlTemplate x:Key="ResolutionComboTemplate" TargetType="ComboBox">
@@ -96,6 +90,52 @@
                             </Trigger>
                             <Trigger Property="IsSelected" Value="True">
                                 <Setter TargetName="bd" Property="Background" Value="#FF2A9FFF" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- 标题栏窗口按钮：深色主题，悬停变浅灰，关闭悬停变红 -->
+        <Style x:Key="DarkWindowButton" TargetType="{x:Type Button}">
+            <Setter Property="Width" Value="30"/>
+            <Setter Property="Height" Value="24"/>
+            <Setter Property="Margin" Value="2,0,0,0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FontSize" Value="13"/>
+            <!-- 图标颜色比正文亮一档，配合 3px 描边在深色顶栏上更清楚 -->
+            <Setter Property="Foreground" Value="#FFD8D8E0"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="{x:Type Button}">
+                        <Border x:Name="bg" Background="{TemplateBinding Background}" CornerRadius="4" SnapsToDevicePixels="True">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="bg" Property="Background" Value="#FF2C2C35"/>
+                                <Setter Property="Foreground" Value="White"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="DarkWindowCloseButton" TargetType="{x:Type Button}" BasedOn="{StaticResource DarkWindowButton}">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="{x:Type Button}">
+                        <Border x:Name="bg" Background="{TemplateBinding Background}" CornerRadius="4" SnapsToDevicePixels="True">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="bg" Property="Background" Value="#FFE5484D"/>
+                                <Setter Property="Foreground" Value="White"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -244,6 +284,22 @@
         </Style>
     </Window.Resources>
 
+    <Grid>
+      <Grid x:Name="chromeRoot" Margin="16">
+        <!-- 投影层：用空 Border 单独承载 Effect，避免视频画面被栅格化 -->
+        <Border Background="#FF1B1B22" CornerRadius="10">
+            <Border.Effect>
+                <DropShadowEffect BlurRadius="22" ShadowDepth="0" Color="#FF000000" Opacity="0.45"/>
+            </Border.Effect>
+        </Border>
+        <Border x:Name="chromeContent" CornerRadius="10" BorderBrush="#FF3A3A44" BorderThickness="1">
+            <!-- 背景用中心稍亮的径向渐变，让深色机身有明确轮廓，不再和背景糊在一起 -->
+            <Border.Background>
+                <RadialGradientBrush Center="0.5,0.42" GradientOrigin="0.5,0.42" RadiusX="0.78" RadiusY="0.78">
+                    <GradientStop Color="#FF262631" Offset="0" />
+                    <GradientStop Color="#FF09090C" Offset="1" />
+                </RadialGradientBrush>
+            </Border.Background>
     <!-- 四行：状态栏 / 手机外框（占满剩余空间）/ 虚拟按键栏 / 隐藏输入框 -->
     <Grid x:Name="_root">
         <Grid.RowDefinitions>
@@ -253,16 +309,18 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <!-- 顶部：左侧只显示帧率，右侧是截屏 / 录制 / 1:1 与分辨率菜单。
+        <!-- 顶部：左侧只显示帧率，右侧是截屏 / 录制 / 1:1、分辨率菜单与窗口按钮。
              上下留白让这一栏与窗口边缘、画面区分开，不显得贴在一起 -->
-        <Grid x:Name="_topBar" Grid.Row="0" Height="28" Margin="6,2,6,2" Background="Transparent">
+        <Grid x:Name="_topBar" Grid.Row="0" Height="36" Margin="6,2,6,2" Background="Transparent">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
+            <!-- 左侧只显示帧率，不再显示窗口标题（设备信息已在任务栏标题里） -->
             <!-- 与运行时格式一致（只有帧率，分辨率映射在悬停提示里），避免首帧前闪一下别的文案 -->
             <TextBlock x:Name="_status" Grid.Column="0" Text="0 fps"
-                       Style="{StaticResource StatusTextStyle}" />
+                       Style="{StaticResource StatusTextStyle}"
+                       HorizontalAlignment="Left" VerticalAlignment="Center"/>
             <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center"
                         Margin="8,0,0,0">
                 <!-- 截屏：走设备端 screencap，按设备原始分辨率保存 PNG（与采集档位无关） -->
@@ -330,6 +388,21 @@
                           Template="{StaticResource ResolutionComboTemplate}"
                           ItemTemplate="{StaticResource ResolutionItemTemplate}"
                           ItemContainerStyle="{StaticResource ResolutionComboItemStyle}" />
+                <Border Width="1" Height="16" Background="#FF3F3F46" Margin="10,0,6,0"
+                        VerticalAlignment="Center"/>
+                <!-- 三个窗口按钮与其他窗口共用同一套图标几何（见 ControlStyle.xaml 的 WindowIcon*） -->
+                <Button x:Name="windowMinButton" Style="{StaticResource DarkWindowButton}" ToolTip="最小化">
+                    <Path Style="{StaticResource WindowIconMinimize}"/>
+                </Button>
+                <Button x:Name="windowMaxButton" Style="{StaticResource DarkWindowButton}" ToolTip="最大化">
+                    <Grid Width="12" Height="12">
+                        <Path x:Name="maximizeIcon" Style="{StaticResource WindowIconMaximize}"/>
+                        <Path x:Name="restoreIcon" Style="{StaticResource WindowIconRestore}" Visibility="Collapsed"/>
+                    </Grid>
+                </Button>
+                <Button x:Name="windowCloseButton" Style="{StaticResource DarkWindowCloseButton}" ToolTip="关闭">
+                    <Path Style="{StaticResource WindowIconClose}"/>
+                </Button>
             </StackPanel>
         </Grid>
 
@@ -477,5 +550,8 @@
         <!-- 隐藏的文本框负责接收键盘字符输入（WPF 文本输入需要可聚焦元素） -->
         <TextBox x:Name="_textSink" Grid.Row="3" Width="1" Height="1" Opacity="0"
                  IsTabStop="False" PreviewTextInput="TextSink_PreviewTextInput" />
+    </Grid>
+        </Border>
+      </Grid>
     </Grid>
 </Window>

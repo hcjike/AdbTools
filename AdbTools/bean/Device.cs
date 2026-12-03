@@ -244,7 +244,10 @@ namespace AdbTools.bean
             ConnectWay = IsWifiConnect ? "WiFi" : "USB";
             ConnectWayColor = IsWifiConnect ? WifiBrush : UsbBrush;
 
-            ShowDeviceName = DeviceMarkVisible ? $"{DeviceInfo} {ConnectWay} ({DeviceMark})".Trim() : $"{DeviceInfo} {ConnectWay}".Trim();
+            // 各部分之间用「·」连接：品牌型号 · 连接方式 (序列号)
+            ShowDeviceName = DeviceMarkVisible
+                ? $"{DeviceInfo} · {ConnectWay} ({DeviceMark})".Trim()
+                : $"{DeviceInfo} · {ConnectWay}".Trim();
             OnPropertyChanged(string.Empty);
         }
 

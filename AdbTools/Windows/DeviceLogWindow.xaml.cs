@@ -132,10 +132,18 @@ namespace AdbTools.Windows
         {
             InitializeComponent();
 
+            // 无边框窗口：统一自绘圆角/阴影/边缘缩放，最大化限制在系统工作区
+            CustomWindowHelper.EnableCustomChrome(this, chromeRoot, chromeContent, titleBar,
+                enableResize: true, shadowMargin: 16, cornerRadius: 10);
+            CustomWindowHelper.EnableTitleBarDrag(this, titleBar);
+            CustomWindowHelper.EnableMinimize(this, windowMinButton);
+            CustomWindowHelper.EnableMaximize(this, windowMaxButton, maximizeIcon, restoreIcon);
+            CustomWindowHelper.EnableClose(this, windowCloseButton);
+
             _adbPath = adbPath;
             _serial = serial;
             _deviceName = deviceName;
-            Title = "设备日志 - " + deviceName;
+            Title = string.IsNullOrEmpty(deviceName) ? "设备日志" : "设备日志 - " + deviceName;
 
             logList.ItemsSource = _visible;
 

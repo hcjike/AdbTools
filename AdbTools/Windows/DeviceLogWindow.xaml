@@ -4,8 +4,9 @@
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         mc:Ignorable="d"
-        Title="设备日志" Height="720" Width="1024" MinHeight="720" MinWidth="1024"
-        WindowStartupLocation="CenterScreen" Background="#FFF3F4F6" FontSize="13"
+        Title="设备日志" Height="752" Width="1056" MinHeight="552" MinWidth="852"
+        WindowStartupLocation="CenterScreen" Background="Transparent" FontSize="13"
+        WindowStyle="None" AllowsTransparency="True" ResizeMode="CanResize"
         UseLayoutRounding="True" SnapsToDevicePixels="True"
         TextOptions.TextFormattingMode="Display" TextOptions.TextRenderingMode="ClearType"
         Loaded="Window_Loaded" Closing="Window_Closing">
@@ -129,7 +130,60 @@
 
     </Window.Resources>
 
-    <Grid Margin="10">
+    <Grid>
+      <Grid x:Name="chromeRoot" Margin="16">
+        <!-- 投影层：用空 Border 单独承载 Effect，避免内容被栅格化 -->
+        <Border Background="White" CornerRadius="10">
+            <Border.Effect>
+                <DropShadowEffect BlurRadius="20" ShadowDepth="0" Color="#FF1F2937" Opacity="0.18"/>
+            </Border.Effect>
+        </Border>
+        <Border x:Name="chromeContent" Background="#FFF3F4F6" CornerRadius="10"
+                BorderBrush="#FFE5E7EB" BorderThickness="1">
+        <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="40"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <!-- 自绘标题栏：拖动窗口，双击切换最大化 -->
+        <Border x:Name="titleBar" Grid.Row="0" Background="#FFE9F2FC" CornerRadius="9,9,0,0"
+                BorderBrush="#FFD2E0F0" BorderThickness="0,0,0,1" Padding="12,0">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <Grid VerticalAlignment="Center">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <Border Grid.Column="0" Width="3" Height="14" CornerRadius="1.5"
+                            Background="#FF2A9FFF" Margin="0,0,8,0"/>
+                    <TextBlock Grid.Column="1" Text="{Binding Title, RelativeSource={RelativeSource AncestorType=Window}}"
+                               FontSize="15" FontWeight="SemiBold" Foreground="#FF1F2937"
+                               VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                </Grid>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button x:Name="windowMinButton" Style="{StaticResource WindowMinButton}" ToolTip="最小化">
+                        <Path Style="{StaticResource WindowIconMinimize}"/>
+                    </Button>
+                    <Button x:Name="windowMaxButton" Style="{StaticResource WindowMaxButton}" Margin="2,0,0,0" ToolTip="最大化">
+                        <Grid Width="12" Height="12">
+                            <Path x:Name="maximizeIcon" Style="{StaticResource WindowIconMaximize}"/>
+                            <Path x:Name="restoreIcon" Style="{StaticResource WindowIconRestore}" Visibility="Collapsed"/>
+                        </Grid>
+                    </Button>
+                    <Button x:Name="windowCloseButton" Style="{StaticResource WindowCloseButton}"
+                            Margin="2,0,0,0" ToolTip="关闭">
+                        <Path Style="{StaticResource WindowIconClose}"/>
+                    </Button>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <Grid Grid.Row="1" Margin="10">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
@@ -246,5 +300,9 @@
                 <Button Content="重连" Style="{StaticResource SuccessButton}" Click="Restart_Click"/>
             </StackPanel>
         </Grid>
+        </Grid>
+        </Grid>
+        </Border>
+      </Grid>
     </Grid>
 </Window>
