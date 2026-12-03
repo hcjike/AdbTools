@@ -256,6 +256,35 @@ namespace AdbTools.Common
             }
         }
 
+        /// <summary>
+        /// 过滤 adb 首次启动时输出到 stderr 的正常提示（不同版本文案略有差异）：
+        /// * daemon not running; starting now at tcp:5037
+        /// * daemon started successfully
+        /// 其余输出（含真正的错误、超时提示）原样保留，不影响失败判定。
+        /// </summary>
+        private static string FilterBenignAdbMessages(string err)
+        {
+            if (string.IsNullOrWhiteSpace(err)) return string.Empty;
+
+            StringBuilder remaining = null;
+            using (StringReader reader = new StringReader(err))
+            {
+                string line;
+                while ((line = reader.ReadLine()) != null)
+                {
+                    string text = line.Trim().TrimStart('*').Trim();
+                    if (text.StartsWith("daemon not running", StringComparison.OrdinalIgnoreCase) ||
+                        text.StartsWith("daemon started successfully", StringComparison.OrdinalIgnoreCase))
+                    {
+                        continue;
+                    }
+                    if (remaining == null) remaining = new StringBuilder();
+                    remaining.AppendLine(line);
+                }
+            }
+            return remaining == null ? string.Empty : remaining.ToString();
+        }
+
         /// <summary>把回调切回 UI 线程；应用正在退出时直接丢弃，避免抛异常。</summary>
         private static void NotifyUi(ExecuteResult executeResult, string result)
         {
@@ -265,10 +294,14 @@ namespace AdbTools.Common
         private static void NotifyUi(ExecuteResult executeResult, ExecuteErrResult errorResult,
             string result, string err)
         {
+            // adb 首次执行会自动拉起 daemon，启动提示走 stderr；先过滤这些正常提示，
+            // 避免没有 adb 环境的电脑首次打开程序时把命令误判为失败。
+            string meaningfulErr = FilterBenignAdbMessages(err);
+
             Action callback = () =>
             {
                 // 错误回调返回 true 表示已自行处理，不再触发成功回调
-                if (!string.IsNullOrWhiteSpace(err) && errorResult != null && errorResult(err))
+                if (!string.IsNullOrWhiteSpace(meaningfulErr) && errorResult != null && errorResult(meaningfulErr))
                 {
                     return;
                 }

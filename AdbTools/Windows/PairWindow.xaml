@@ -78,11 +78,10 @@
                         <!-- 配对码面板 -->
                         <StackPanel x:Name="codePanel" Visibility="Collapsed">
                             <!-- 说明：告诉用户地址与配对码从哪里获取，同时让两个面板高度更接近 -->
-                            <Border Background="#FFF1F6FF" BorderBrush="#FFDCE8FF" BorderThickness="1"
-                                    CornerRadius="6" Padding="10,8" Margin="0,0,0,12">
+                            <Border Background="#FFEFF6FF" CornerRadius="8" Padding="10,8" Margin="0,0,0,10">
                                 <TextBlock Text="在手机「无线调试 → 使用配对码配对设备」中查看配对地址与配对码"
-                                           TextWrapping="Wrap" FontSize="12.5" LineHeight="19"
-                                           Foreground="#FF1F2937"/>
+                                           TextWrapping="Wrap" TextAlignment="Center" Foreground="#FF1F2937"
+                                           FontWeight="Bold" FontSize="13"/>
                             </Border>
 
                             <StackPanel Margin="0,0,0,10">
