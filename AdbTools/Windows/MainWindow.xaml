@@ -1,11 +1,13 @@
-﻿<Window x:Class="AdbTools.Windows.MainWindow"
+<Window x:Class="AdbTools.Windows.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:local="clr-namespace:AdbTools.Windows" xmlns:customcontrol="clr-namespace:AdbTools.CustomControl"
         mc:Ignorable="d"
-        Title="Adb连接工具" Height="580" Width="460" MinHeight="580" MinWidth="460" FontSize="14" WindowStartupLocation="CenterScreen" Background="#FFF3F4F6" Loaded="Window_Loaded" Unloaded="Window_Unloaded" Closing="Window_Closing" ResizeMode="CanMinimize" >
+        Title="Adb连接工具" Height="580" Width="460" MinHeight="580" MinWidth="460" FontSize="14" WindowStartupLocation="CenterScreen"
+        WindowStyle="None" AllowsTransparency="True" Background="Transparent"
+        Loaded="Window_Loaded" Unloaded="Window_Unloaded" Closing="Window_Closing" ResizeMode="CanMinimize" >
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BooleanToVisibilityConverter"/>
         <ContextMenu x:Key="ListBoxItemContextMenu"  FontSize="13">
@@ -82,6 +84,36 @@
             </Setter>
         </Style>
 
+        <!--
+            下拉菜单卡片：菜单浮在窗口内容之上，白色卡片要和下面的白色窗口分开。
+            不描边，改用主题蓝的柔和投影把卡片“托”起来，与整体配色一致。
+        -->
+        <Style x:Key="PopupCardStyle" TargetType="{x:Type Border}">
+            <Setter Property="Background" Value="White"/>
+            <Setter Property="CornerRadius" Value="8"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="4"/>
+            <Setter Property="VerticalAlignment" Value="Top"/>
+            <Setter Property="Effect">
+                <Setter.Value>
+                    <!-- 取标题栏浅蓝（#FFE9F2FC）加深后的蓝灰色，白色卡片在白底窗口上也能看出边界 -->
+                    <DropShadowEffect BlurRadius="26" ShadowDepth="0"
+                                      Color="#FF7E9BB8" Opacity="0.45"/>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- 右侧浮出的二级菜单卡片：圆角略小，投影稍轻，与主卡片区分层级 -->
+        <Style x:Key="PopupSubCardStyle" TargetType="{x:Type Border}" BasedOn="{StaticResource PopupCardStyle}">
+            <Setter Property="CornerRadius" Value="6"/>
+            <Setter Property="Effect">
+                <Setter.Value>
+                    <DropShadowEffect BlurRadius="18" ShadowDepth="0"
+                                      Color="#FF7E9BB8" Opacity="0.40"/>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
         <!-- 下拉弹窗内的复选框（圆角蓝勾，无悬停背景） -->
         <Style x:Key="PopupCheckBoxStyle" TargetType="{x:Type CheckBox}">
             <Setter Property="Foreground" Value="Black"/>
@@ -138,6 +170,16 @@
     </Window.InputBindings>
 
     <Grid>
+      <Grid Margin="16">
+        <!-- 投影层：用空 Border 单独承载 Effect，避免整个内容被栅格化导致文字发虚 -->
+        <Border Background="White" CornerRadius="10">
+            <Border.Effect>
+                <DropShadowEffect BlurRadius="20" ShadowDepth="0" Color="#FF1F2937" Opacity="0.18"/>
+            </Border.Effect>
+        </Border>
+        <Border Background="#FFF3F4F6" CornerRadius="10" BorderBrush="#FFE5E7EB" BorderThickness="1"
+                ClipToBounds="True">
+        <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="34"/>
             <RowDefinition Height="Auto"/>
@@ -145,27 +187,28 @@
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
-        <!-- 顶部菜单栏（白色通栏） -->
-        <Grid  Grid.Row="0"  x:Name="menuHeader" Background="White">
+        <!-- 顶部菜单栏（浅蓝灰通栏，兼作无边框窗口的标题栏，与白色内容区区分开） -->
+        <Border Grid.Row="0" Background="#FFE9F2FC" CornerRadius="9,9,0,0" SnapsToDevicePixels="True">
+        <Grid x:Name="menuHeader" Background="Transparent">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
             <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                <Button x:Name="setup" Content="设置" Cursor="Hand" Style="{StaticResource MenuButtonStyle}" Margin="14,0,0,0" Click="setup_Click"/>
-                <!-- VerticalOffset=5：让菜单顶边正好落在顶部通栏的分割线上 -->
-                <Popup x:Name="setup_popup" Placement="Bottom" PlacementTarget="{Binding ElementName=setup}" StaysOpen="False" HorizontalOffset="0" VerticalOffset="5" AllowsTransparency="True" PopupAnimation="Fade" Closed="setup_popup_Closed">
+                <Image Source="/icon.ico" Width="20" Height="20" Margin="14,0,6,0"
+                       VerticalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality"
+                       ToolTip="Adb连接工具"/>
+                <Button x:Name="setup" Content="设置" Cursor="Hand" Style="{StaticResource MenuButtonStyle}" Margin="0" Click="setup_Click"/>
+                <!-- 阴影是四周扩散的光晕：Grid 四边留白给投影，Left/Top 的留白用偏移抵消，卡片仍与按钮对齐 -->
+                <Popup x:Name="setup_popup" Placement="Bottom" PlacementTarget="{Binding ElementName=setup}" StaysOpen="False" HorizontalOffset="-12" VerticalOffset="6" AllowsTransparency="True" PopupAnimation="Fade" Closed="setup_popup_Closed">
                     <!-- 外层Grid留出阴影空间，避免投影被弹窗边缘裁剪 -->
-                    <Grid Margin="0,0,14,14">
+                    <Grid Margin="12,8,16,16">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto"/>
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
                         <!-- 设置主菜单卡片（展开选项中不改变自身尺寸） -->
-                        <Border x:Name="setupMainCard" Grid.Column="0" VerticalAlignment="Top" Background="White" Padding="4" CornerRadius="0,0,8,8" BorderBrush="#FFD5D9DF" BorderThickness="0,1,1,1">
-                            <Border.Effect>
-                                <DropShadowEffect BlurRadius="16" ShadowDepth="0" Color="#FF1F2937" Opacity="0.24"/>
-                            </Border.Effect>
+                        <Border x:Name="setupMainCard" Grid.Column="0" Style="{StaticResource PopupCardStyle}">
                             <StackPanel>
                                 <!-- 置顶显示：悬停展开二级菜单，单选启用/关闭 -->
                                 <Button x:Name="topmostBtn" Style="{StaticResource PopupButtonStyle}" ToolTip="窗口是否始终显示在最前" MouseEnter="topmostBtn_MouseEnter" MouseLeave="optionItem_MouseLeave">
@@ -214,10 +257,8 @@
                             </StackPanel>
                         </Border>
                         <!-- 置顶显示二级菜单：单选，对号表示当前状态 -->
-                        <Border x:Name="topmostColumn" Grid.Column="1" VerticalAlignment="Top" Visibility="Collapsed" Margin="4,39,0,0" Padding="4" Background="White" CornerRadius="6" BorderBrush="#FFD5D9DF" BorderThickness="1">
-                            <Border.Effect>
-                                <DropShadowEffect BlurRadius="14" ShadowDepth="0" Color="#FF1F2937" Opacity="0.24"/>
-                            </Border.Effect>
+                        <Border x:Name="topmostColumn" Grid.Column="1" Visibility="Collapsed" Margin="4,39,0,0"
+                                Style="{StaticResource PopupSubCardStyle}">
                             <Border MouseEnter="optionColumn_MouseEnter" MouseLeave="optionItem_MouseLeave">
                                 <StackPanel MinWidth="126">
                                     <Button x:Name="topmostOnItem" Tag="on" Style="{StaticResource PopupButtonStyle}" ToolTip="窗口始终显示在其它窗口之上" Click="topmostMode_Click">
@@ -244,10 +285,8 @@
                             </Border>
                         </Border>
                         <!-- 右侧浮动选项卡片：与主菜单分离，主菜单不会被撑开 -->
-                        <Border x:Name="refreshIntervalColumn" Grid.Column="1" VerticalAlignment="Top" Visibility="Collapsed" Margin="4,39,0,0" Padding="4" Background="White" CornerRadius="6" BorderBrush="#FFD5D9DF" BorderThickness="1">
-                            <Border.Effect>
-                                <DropShadowEffect BlurRadius="14" ShadowDepth="0" Color="#FF1F2937" Opacity="0.24"/>
-                            </Border.Effect>
+                        <Border x:Name="refreshIntervalColumn" Grid.Column="1" Visibility="Collapsed" Margin="4,39,0,0"
+                                Style="{StaticResource PopupSubCardStyle}">
                             <Border MouseEnter="optionColumn_MouseEnter" MouseLeave="optionItem_MouseLeave">
                                 <StackPanel x:Name="refreshIntervalPanel" MinWidth="96">
                                     <!-- 每项第一格是对号，当前生效的间隔打勾（与通知、关闭窗口时两级菜单保持一致） -->
@@ -335,10 +374,8 @@
                             </Border>
                         </Border>
                         <!-- 通知二级菜单：多选，点一次切换一次并立即保存 -->
-                        <Border x:Name="notifyColumn" Grid.Column="1" VerticalAlignment="Top" Visibility="Collapsed" Margin="4,39,0,0" Padding="4" Background="White" CornerRadius="6" BorderBrush="#FFD5D9DF" BorderThickness="1">
-                            <Border.Effect>
-                                <DropShadowEffect BlurRadius="14" ShadowDepth="0" Color="#FF1F2937" Opacity="0.24"/>
-                            </Border.Effect>
+                        <Border x:Name="notifyColumn" Grid.Column="1" Visibility="Collapsed" Margin="4,39,0,0"
+                                Style="{StaticResource PopupSubCardStyle}">
                             <Border MouseEnter="optionColumn_MouseEnter" MouseLeave="optionItem_MouseLeave">
                                 <StackPanel MinWidth="126">
                                     <Button x:Name="notifyDeviceItem" Tag="device" Style="{StaticResource PopupButtonStyle}" ToolTip="设备上线、离线时提示。&#10;依赖设备列表刷新：手动刷新（F5）或开启「定时刷新」时才会发现变化。" Click="notifyOption_Click">
@@ -385,10 +422,8 @@
                             </Border>
                         </Border>
                         <!-- 关闭窗口时二级菜单：单选 -->
-                        <Border x:Name="exitColumn" Grid.Column="1" VerticalAlignment="Top" Visibility="Collapsed" Margin="4,39,0,0" Padding="4" Background="White" CornerRadius="6" BorderBrush="#FFD5D9DF" BorderThickness="1">
-                            <Border.Effect>
-                                <DropShadowEffect BlurRadius="14" ShadowDepth="0" Color="#FF1F2937" Opacity="0.24"/>
-                            </Border.Effect>
+                        <Border x:Name="exitColumn" Grid.Column="1" Visibility="Collapsed" Margin="4,39,0,0"
+                                Style="{StaticResource PopupSubCardStyle}">
                             <Border MouseEnter="optionColumn_MouseEnter" MouseLeave="optionItem_MouseLeave">
                                 <StackPanel MinWidth="126">
                                     <Button x:Name="exitToTrayItem" Tag="tray" Style="{StaticResource PopupButtonStyle}" ToolTip="点窗口的 × 时收起到系统托盘，程序继续在后台运行。" Click="exitMode_Click">
@@ -418,18 +453,15 @@
                 </Popup>
 
                 <Button x:Name="about" Content="关于" Cursor="Hand" Style="{StaticResource MenuButtonStyle}" Margin="6,0,0,0" Click="about_Click"/>
-                <!-- VerticalOffset=5：让菜单顶边正好落在顶部通栏的分割线上 -->
-                <Popup x:Name="about_popup" Placement="Bottom" PlacementTarget="{Binding ElementName=about}" StaysOpen="False" HorizontalOffset="0" VerticalOffset="5" AllowsTransparency="True" PopupAnimation="Fade" Closed="about_popup_Closed">
-                    <Grid Margin="0,0,14,14">
+                <!-- 阴影是四周扩散的光晕：Grid 四边留白给投影，Left/Top 的留白用偏移抵消，卡片仍与按钮对齐 -->
+                <Popup x:Name="about_popup" Placement="Bottom" PlacementTarget="{Binding ElementName=about}" StaysOpen="False" HorizontalOffset="-12" VerticalOffset="6" AllowsTransparency="True" PopupAnimation="Fade" Closed="about_popup_Closed">
+                    <Grid Margin="12,8,16,16">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto"/>
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
                         <!-- 关于主菜单卡片（右侧展开仓库入口时不改变自身尺寸） -->
-                        <Border Grid.Column="0" VerticalAlignment="Top" Background="White" Padding="4" CornerRadius="0,0,8,8" BorderBrush="#FFD5D9DF" BorderThickness="0,1,1,1">
-                            <Border.Effect>
-                                <DropShadowEffect BlurRadius="16" ShadowDepth="0" Color="#FF1F2937" Opacity="0.24"/>
-                            </Border.Effect>
+                        <Border Grid.Column="0" Style="{StaticResource PopupCardStyle}">
                             <StackPanel>
                                 <!-- 开源仓库：鼠标划过即在右侧展开 GitHub / 镜像仓库入口 -->
                                 <Button x:Name="repoMenuBtn" Style="{StaticResource PopupButtonStyle}" MouseEnter="repoMenu_MouseEnter" MouseLeave="repoMenu_MouseLeave">
@@ -442,15 +474,23 @@
                                         <TextBlock Grid.Column="1" Text="›" FontSize="15" Margin="10,0,0,0" Foreground="#FF9CA3AF" VerticalAlignment="Center"/>
                                     </Grid>
                                 </Button>
-                                <Button x:Name="cheackUpdate" Content="检查更新" Style="{StaticResource PopupButtonStyle}" Margin="0,2,0,0" Click="cheackUpdate_Click"/>
+                                <!-- 版本信息：鼠标划过即在右侧展开「当前版本信息 / 检查更新」 -->
+                                <Button x:Name="versionMenuBtn" Style="{StaticResource PopupButtonStyle}" Margin="0,2,0,0" MouseEnter="versionMenu_MouseEnter" MouseLeave="versionMenu_MouseLeave">
+                                    <Grid MinWidth="96">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="版本信息" VerticalAlignment="Center"/>
+                                        <TextBlock Grid.Column="1" Text="›" FontSize="15" Margin="10,0,0,0" Foreground="#FF9CA3AF" VerticalAlignment="Center"/>
+                                    </Grid>
+                                </Button>
                                 <Button x:Name="openConfigDirItem" Content="打开配置文件夹" Style="{StaticResource PopupButtonStyle}" Margin="0,2,0,0" Click="openConfigDirItem_Click"/>
                             </StackPanel>
                         </Border>
                         <!-- 右侧浮动的仓库入口卡片：与主菜单分离，主菜单不会被撑开 -->
-                        <Border x:Name="repoMenuColumn" Grid.Column="1" VerticalAlignment="Top" Visibility="Collapsed" Margin="4,4,0,0" Padding="4" Background="White" CornerRadius="6" BorderBrush="#FFD5D9DF" BorderThickness="1">
-                            <Border.Effect>
-                                <DropShadowEffect BlurRadius="14" ShadowDepth="0" Color="#FF1F2937" Opacity="0.24"/>
-                            </Border.Effect>
+                        <Border x:Name="repoMenuColumn" Grid.Column="1" Visibility="Collapsed" Margin="4,4,0,0"
+                                Style="{StaticResource PopupSubCardStyle}">
                             <Border MouseEnter="repoMenu_MouseEnter" MouseLeave="repoMenu_MouseLeave">
                                 <StackPanel MinWidth="150">
                                     <Button x:Name="repoGithubItem" Content="GitHub 仓库" Style="{StaticResource PopupButtonStyle}" Click="projectAddress_Click"/>
@@ -458,19 +498,47 @@
                                 </StackPanel>
                             </Border>
                         </Border>
+                        <!-- 右侧浮动的版本信息卡片：与仓库卡片同一位置，两者互斥显示 -->
+                        <Border x:Name="versionMenuColumn" Grid.Column="1" Visibility="Collapsed" Margin="4,4,0,0"
+                                Style="{StaticResource PopupSubCardStyle}">
+                            <Border MouseEnter="versionMenu_MouseEnter" MouseLeave="versionMenu_MouseLeave">
+                                <StackPanel MinWidth="150">
+                                    <!-- 当前版本直接显示在菜单里，不需要再弹窗查看 -->
+                                    <Border Padding="10,7">
+                                        <TextBlock x:Name="currentVersionText" Text="当前版本" FontSize="12.5"
+                                                   FontWeight="SemiBold" Foreground="#FF2A9FFF"
+                                                   TextTrimming="CharacterEllipsis"/>
+                                    </Border>
+                                    <!-- 版本信息与操作项之间的分隔线 -->
+                                    <Rectangle Height="1" Fill="#FFE5E7EB" Margin="10,2,10,4"
+                                               SnapsToDevicePixels="True"/>
+                                    <Button x:Name="cheackUpdate" Content="检查更新" Style="{StaticResource PopupButtonStyle}" Click="cheackUpdate_Click"/>
+                                </StackPanel>
+                            </Border>
+                        </Border>
                     </Grid>
                 </Popup>
             </StackPanel>
 
-            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,14,0">
+            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,8,0">
                 <Image x:Name="updateVersion" Visibility="Collapsed" Source="/resource/imgs/new_version.png" VerticalAlignment="Center" Width="22" Height="22" Cursor="Hand" MouseDown="updateVersion_MouseDown" />
                 <!-- 下载进度：仅下载更新时显示在升级图标右侧，平时隐藏 -->
                 <TextBlock x:Name="updateDownloadPercentText" Visibility="Collapsed" VerticalAlignment="Center" Margin="6,0,0,0"
                            FontSize="12" Foreground="#FF2A9FFF" Text="0%"/>
+                <!-- 无边框窗口按钮：主窗口固定尺寸，只保留最小化与关闭 -->
+                <Button x:Name="windowMinButton" Style="{StaticResource WindowMinButton}"
+                        Margin="6,0,0,0" ToolTip="最小化">
+                    <Path Style="{StaticResource WindowIconMinimize}"/>
+                </Button>
+                <Button x:Name="windowCloseButton" Style="{StaticResource WindowCloseButton}"
+                        Margin="2,0,0,0" ToolTip="关闭">
+                    <Path Style="{StaticResource WindowIconClose}"/>
+                </Button>
             </StackPanel>
             <!-- 底部分隔线 -->
             <Rectangle Grid.ColumnSpan="2" Height="1" Fill="#FFE5E7EB" VerticalAlignment="Bottom" IsHitTestVisible="False" SnapsToDevicePixels="True"/>
         </Grid>
+        </Border>
 
         <!-- 连接区卡片 -->
         <Border Grid.Row="1" Margin="0,0,0,1" Background="White" CornerRadius="0" BorderBrush="#FFE5E7EB" BorderThickness="0" Padding="12,10">
@@ -627,7 +695,8 @@
         </Grid>
 
         <!-- 底部状态栏：左下角显示已连接数量，右下角显示后台操作状态 -->
-        <Grid Grid.Row="3" Height="28" Background="White">
+        <Border Grid.Row="3" Height="28" Background="White" CornerRadius="0,0,9,9" SnapsToDevicePixels="True">
+        <Grid Background="Transparent">
             <!-- 与列表之间的分隔线 -->
             <Rectangle Height="1" Fill="#FFE5E7EB" VerticalAlignment="Top" IsHitTestVisible="False" SnapsToDevicePixels="True"/>
             <Grid Margin="12,0">
@@ -694,6 +763,9 @@
                 </Popup>
             </Grid>
         </Grid>
-
+        </Border>
+        </Grid>
+        </Border>
+      </Grid>
     </Grid>
 </Window>

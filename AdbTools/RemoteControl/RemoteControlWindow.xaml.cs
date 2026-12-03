@@ -14,6 +14,8 @@ using System.Windows.Interop;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 
+using AdbTools.Common;
+
 namespace AdbTools.RemoteControl
 {
     /// <summary>
@@ -240,6 +242,12 @@ namespace AdbTools.RemoteControl
         /// 旋转或分辨率变化后要按新画面重算，不能沿用另一个方向（往往还没记录）的尺寸。
         /// </summary>
         private bool _pixelFit;
+
+        /// <summary>自绘窗口固定占用的外框尺寸：透明阴影留白 + 内容边框，1:1 计算时需要补齐。</summary>
+        private readonly double _chromeShadowInsetWidth;
+        private readonly double _chromeShadowInsetHeight;
+        private readonly double _chromeBorderInsetWidth;
+        private readonly double _chromeBorderInsetHeight;
 
         private IVideoStream _stream;
         private H264DecoderMft _decoder;
@@ -487,12 +495,27 @@ namespace AdbTools.RemoteControl
             // 先加载 XAML，生成界面元素与 x:Name 字段
             InitializeComponent();
 
+            // 记录自绘外框的固定留白（阴影 16 + 内容边框 1），1:1 计算和贴屏模式都要用到
+            _chromeShadowInsetWidth = chromeRoot.Margin.Left + chromeRoot.Margin.Right;
+            _chromeShadowInsetHeight = chromeRoot.Margin.Top + chromeRoot.Margin.Bottom;
+            _chromeBorderInsetWidth = chromeContent.BorderThickness.Left + chromeContent.BorderThickness.Right;
+            _chromeBorderInsetHeight = chromeContent.BorderThickness.Top + chromeContent.BorderThickness.Bottom;
+
+            // 无边框窗口：统一自绘圆角/阴影/边缘缩放，视频内容按圆角裁剪
+            CustomWindowHelper.EnableCustomChrome(this, chromeRoot, chromeContent, null,
+                enableResize: true, shadowMargin: 16, cornerRadius: 10, clipTarget: _root);
+            CustomWindowHelper.EnableTitleBarDrag(this, _topBar);
+            CustomWindowHelper.EnableMinimize(this, windowMinButton);
+            CustomWindowHelper.EnableMaximize(this, windowMaxButton, maximizeIcon, restoreIcon);
+            CustomWindowHelper.EnableClose(this, windowCloseButton);
+
             var ctorWatch = System.Diagnostics.Stopwatch.StartNew();
             _adbPath = adbPath;
             _serial = serial;
             _deviceKey = AppDeviceKey.Normalize(
                 string.IsNullOrEmpty(deviceKey) ? serial : deviceKey);
             _deviceName = string.IsNullOrEmpty(deviceName) ? null : deviceName.Trim();
+            UpdateWindowTitle();
             LogToFile("=== 打开远程控制: adb=" + adbPath + " serial=" + serial + " size=" + size
                 + " 设备名=" + (_deviceName ?? "（待查询）") + " ===");
 
@@ -503,7 +526,6 @@ namespace AdbTools.RemoteControl
             LoadSavedSize();
             // 分辨率查询放到后台线程（见 StartCaptureAsync），这里不做阻塞的 adb 调用
 
-            Title = "远程控制 - " + serial;
             // 窗口尺寸、深色背景与四行布局（状态栏 / 手机外框 / 虚拟按键栏 / 隐藏输入框）
             // 均已声明在 RemoteControlWindow.xaml 中。
 
@@ -683,6 +705,7 @@ namespace AdbTools.RemoteControl
                 if (string.IsNullOrEmpty(_deviceName))
                 {
                     _deviceName = QueryDeviceName();
+                    Dispatcher.BeginInvoke(new Action(UpdateWindowTitle));
                 }
 
                 // 启动时设备可能已经是横屏，按实际方向取尺寸，避免先用竖屏尺寸再纠正
@@ -1696,6 +1719,13 @@ namespace AdbTools.RemoteControl
         /// 查询设备名称（品牌 + 型号），用于截屏/录屏目录，与设备日志保持同一套命名。
         /// 失败返回 null，调用方退回序列号。
         /// </summary>
+        /// <summary>窗口标题与界面标题统一为“远程控制 - 设备名”，未取到设备名时退回序列号。</summary>
+        private void UpdateWindowTitle()
+        {
+            string name = string.IsNullOrEmpty(_deviceName) ? _serial : _deviceName;
+            Title = "远程控制 - " + name;
+        }
+
         private string QueryDeviceName()
         {
             string output = RunAdbShell("getprop ro.product.brand; getprop ro.product.model");
@@ -1899,19 +1929,34 @@ namespace AdbTools.RemoteControl
             {
                 Rect workArea = SystemParameters.WorkArea;
 
-                // 尺寸先夹到工作区：窗口比屏幕还大时，怎么摆都会超出
-                double width = Math.Min(Math.Max(MinWidth, saved.Value.Width), Math.Max(MinWidth, workArea.Width));
-                double height = Math.Min(Math.Max(MinHeight, saved.Value.Height), Math.Max(MinHeight, workArea.Height));
+                // 缓存里存的是窗口外框尺寸。接近工作区时按“贴屏”恢复：
+                // 去掉阴影留白，避免内容因为外圈透明阴影而缩进一圈。
+                bool screenFill = saved.Value.Width >= workArea.Width - _chromeShadowInsetWidth
+                    || saved.Value.Height >= workArea.Height - _chromeShadowInsetHeight;
+                CustomWindowHelper.SetChromeInsetEnabled(this, !screenFill);
+
+                double insetWidth = screenFill ? 0 : _chromeShadowInsetWidth;
+                double insetHeight = screenFill ? 0 : _chromeShadowInsetHeight;
+
+                // 外框允许比工作区大一圈阴影：这样可见内容仍能严丝合缝贴住屏幕边缘
+                double width = Math.Min(Math.Max(MinWidth, saved.Value.Width),
+                    Math.Max(MinWidth, workArea.Width + insetWidth));
+                double height = Math.Min(Math.Max(MinHeight, saved.Value.Height),
+                    Math.Max(MinHeight, workArea.Height + insetHeight));
 
                 Width = width;
                 Height = height;
 
-                // 不恢复上次的位置（换显示器后旧坐标会跑到屏幕外），一律居中
-                Left = workArea.Left + Math.Max(0, (workArea.Width - width) / 2);
-                Top = workArea.Top + Math.Max(0, (workArea.Height - height) / 2);
+                // 不恢复上次的位置（换显示器后旧坐标会跑到屏幕外），按“可见内容”居中
+                double contentWidth = Math.Max(0, width - insetWidth);
+                double contentHeight = Math.Max(0, height - insetHeight);
+                Left = workArea.Left - insetWidth / 2
+                    + Math.Max(0, (workArea.Width - contentWidth) / 2);
+                Top = workArea.Top - insetHeight / 2
+                    + Math.Max(0, (workArea.Height - contentHeight) / 2);
 
-                LogToFile(string.Format("沿用用户调整的窗口尺寸: {0:F0}x{1:F0}（{2}，已居中）",
-                    Width, Height, landscape ? "横屏" : "竖屏"));
+                LogToFile(string.Format("沿用用户调整的窗口尺寸: {0:F0}x{1:F0}（{2}，已居中，贴屏 {3}）",
+                    Width, Height, landscape ? "横屏" : "竖屏", screenFill));
             }
             else
             {
@@ -2005,14 +2050,31 @@ namespace AdbTools.RemoteControl
                 }
             }
 
-            double targetWidth = clientWidth + Math.Max(0, chromeWidth);
-            double targetHeight = clientHeight + Math.Max(0, chromeHeight);
+            // 自绘无边框窗口的透明阴影留白 + 内容边框不属于画面内容，
+            // 计算 1:1 时要把它们补进窗口外框；放不下时则去掉阴影留白让内容贴住屏幕。
+            double contentTargetWidth = clientWidth + Math.Max(0, chromeWidth) + _chromeBorderInsetWidth;
+            double contentTargetHeight = clientHeight + Math.Max(0, chromeHeight) + _chromeBorderInsetHeight;
+            double fullTargetWidth = contentTargetWidth + _chromeShadowInsetWidth;
+            double fullTargetHeight = contentTargetHeight + _chromeShadowInsetHeight;
 
             Rect workArea = SystemParameters.WorkArea;
             double scale = 1.0;
-            if (targetWidth > workArea.Width || targetHeight > workArea.Height)
+            double targetWidth;
+            double targetHeight;
+            bool screenLimited = fullTargetWidth > workArea.Width || fullTargetHeight > workArea.Height;
+            if (screenLimited)
             {
-                scale = Math.Min(workArea.Width / targetWidth, workArea.Height / targetHeight);
+                // 屏幕放不下：去掉阴影留白和圆角，让内容尽量贴满工作区，不再四周额外留白
+                CustomWindowHelper.SetChromeInsetEnabled(this, false);
+                scale = Math.Min(workArea.Width / contentTargetWidth, workArea.Height / contentTargetHeight);
+                targetWidth = contentTargetWidth;
+                targetHeight = contentTargetHeight;
+            }
+            else
+            {
+                CustomWindowHelper.SetChromeInsetEnabled(this, true);
+                targetWidth = fullTargetWidth;
+                targetHeight = fullTargetHeight;
             }
 
             double finalWidth = Math.Max(MinWidth, Math.Round(targetWidth * scale));
@@ -2057,10 +2119,11 @@ namespace AdbTools.RemoteControl
 
             LogToFile(string.Format(
                 "1:1 调整：画面 {0}x{1}，客户区目标 {2:F1}x{3:F1}，边框 {4:F1}x{5:F1}，"
-                + "目标窗口 {6:F1}x{7:F1}，缩放 {8:P0}，最终 {9:F0}x{10:F0}，实际比例 {11}%",
+                + "阴影留白 {6:F1}x{7:F1}，目标窗口 {8:F1}x{9:F1}，缩放 {10:P0}，"
+                + "最终 {11:F0}x{12:F0}，实际比例 {13}%，贴屏 {14}",
                 (int)pixelWidth, (int)pixelHeight, clientWidth, clientHeight,
-                chromeWidth, chromeHeight, targetWidth, targetHeight, scale,
-                finalWidth, finalHeight, percent));
+                chromeWidth, chromeHeight, _chromeShadowInsetWidth, _chromeShadowInsetHeight,
+                targetWidth, targetHeight, scale, finalWidth, finalHeight, percent, screenLimited));
         }
 
         /// <summary>在画面底部显示一条操作提示，几秒后自动隐藏。</summary>
@@ -3097,6 +3160,7 @@ namespace AdbTools.RemoteControl
                     {
                         _deviceName = queried;
                         folder = queried;
+                        Dispatcher.BeginInvoke(new Action(UpdateWindowTitle));
                     }
                 }
 

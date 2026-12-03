@@ -4,7 +4,9 @@ using System.IO;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Forms;
+using System.Windows.Input;
 using System.Windows.Interop;
+using System.Windows.Media;
 using System.Windows.Threading;
 
 namespace AdbToolsInstaller
@@ -20,6 +22,53 @@ namespace AdbToolsInstaller
             InitializeComponent();
             if (uninstallMode) SetupUninstallMode();
             else LoadState();
+        }
+
+        /// <summary>无边框窗口：顶部蓝色标题区按住可拖动窗口。</summary>
+        private void TitleBar_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            if (e.ButtonState != MouseButtonState.Pressed || IsInteractiveSource(e.OriginalSource))
+            {
+                return;
+            }
+
+            try
+            {
+                DragMove();
+            }
+            catch (InvalidOperationException)
+            {
+                // 鼠标已提前松开时 DragMove 会抛异常，忽略即可
+            }
+        }
+
+        private static bool IsInteractiveSource(object source)
+        {
+            DependencyObject current = source as DependencyObject;
+            while (current != null)
+            {
+                if (current is System.Windows.Controls.Button ||
+                    current is System.Windows.Controls.TextBox ||
+                    current is System.Windows.Controls.ComboBox ||
+                    current is System.Windows.Controls.CheckBox)
+                {
+                    return true;
+                }
+
+                Visual visual = current as Visual;
+                current = visual != null ? VisualTreeHelper.GetParent(visual) : LogicalTreeHelper.GetParent(current);
+            }
+            return false;
+        }
+
+        private void Minimize_Click(object sender, RoutedEventArgs e)
+        {
+            WindowState = WindowState.Minimized;
+        }
+
+        private void CloseCaption_Click(object sender, RoutedEventArgs e)
+        {
+            Close();
         }
 
         private void SetupUninstallMode()

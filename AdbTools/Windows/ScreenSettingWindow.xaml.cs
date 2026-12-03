@@ -78,7 +78,8 @@ namespace AdbTools.Windows
             _currentValue = currentValue;
             _deviceKey = deviceKey;
 
-            Title = mode == ScreenSettingMode.Resolution ? "设置分辨率" : "设置 DPI";
+            string baseTitle = mode == ScreenSettingMode.Resolution ? "设置分辨率" : "设置 DPI";
+            Title = string.IsNullOrEmpty(deviceName) ? baseTitle : baseTitle + " - " + deviceName;
         }
 
         /// <summary>查看显示信息：只读展示，不提供输入。</summary>
@@ -91,7 +92,7 @@ namespace AdbTools.Windows
             _info = info;
             _deviceKey = deviceKey;
 
-            Title = "显示信息";
+            Title = string.IsNullOrEmpty(deviceName) ? "显示信息" : "显示信息 - " + deviceName;
         }
 
         /// <summary>用户确认后的输入结果：分辨率形如 <c>1080x1920</c>，DPI 为纯数字。</summary>
@@ -267,7 +268,9 @@ namespace AdbTools.Windows
 
         private void Window_Loaded(object sender, RoutedEventArgs e)
         {
-            titleText.Text = Title;
+            // 可见标题只显示用途：设备信息已在窗口内容里展示，标题里再拼一次会被截断
+            titleText.Text = _mode == ScreenSettingMode.Resolution ? "设置分辨率"
+                : _mode == ScreenSettingMode.Density ? "设置 DPI" : "显示信息";
 
             switch (_mode)
             {

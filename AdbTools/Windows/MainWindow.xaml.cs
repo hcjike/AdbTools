@@ -61,11 +61,14 @@ namespace AdbTools.Windows
         /// <summary>定时刷新选项的延迟收起计时器（避免鼠标经过间隙时误收起）</summary>
         private DispatcherTimer hideIntervalTimer;
 
-        /// <summary>关于菜单中仓库入口卡片的延迟收起计时器</summary>
-        private DispatcherTimer hideRepoMenuTimer;
+        /// <summary>关于菜单中二级菜单卡片（开源仓库 / 版本信息）的延迟收起计时器</summary>
+        private DispatcherTimer hideAboutMenuTimer;
 
         /// <summary>是否正在后台下载更新（避免重复触发下载）</summary>
         private bool updateDownloading;
+
+        /// <summary>是否正在请求发布信息（避免连点重复发起检查更新）</summary>
+        private bool updateChecking;
 
         /// <summary>更新包下载进度（百分比）</summary>
         private int updateDownloadPercent;
@@ -79,6 +82,11 @@ namespace AdbTools.Windows
         public MainWindow()
         {
             InitializeComponent();
+
+            // 无边框窗口：顶部菜单栏兼作标题栏，空白处可拖动窗口
+            CustomWindowHelper.EnableTitleBarDrag(this, menuHeader);
+            CustomWindowHelper.EnableMinimize(this, windowMinButton);
+            CustomWindowHelper.EnableClose(this, windowCloseButton);
 
             dragHintWatch = new DragHintWatchdog(this, () => dragOverlayGrid != null, HideDragOverlay);
 
@@ -139,6 +147,8 @@ namespace AdbTools.Windows
         private void Window_Loaded(object sender, RoutedEventArgs e)
         {
             this.Title = $"{this.Title} V{App.Version}";
+            // 关于 → 版本信息：当前版本直接显示在菜单里
+            currentVersionText.Text = "当前版本 V" + App.Version;
 
             // adb相关资源文件
             string adbFilePath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "adb.exe");
@@ -192,9 +202,9 @@ namespace AdbTools.Windows
             hideIntervalTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(180) };
             hideIntervalTimer.Tick += hideIntervalTimer_Tick;
 
-            // 关于菜单中仓库入口卡片的延迟收起计时器
-            hideRepoMenuTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(180) };
-            hideRepoMenuTimer.Tick += hideRepoMenuTimer_Tick;
+            // 关于菜单中二级菜单卡片的延迟收起计时器
+            hideAboutMenuTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(180) };
+            hideAboutMenuTimer.Tick += hideAboutMenuTimer_Tick;
 
             // 表头状态位详情弹窗的延迟收起计时器
             operationPopupHideTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(220) };
@@ -1547,12 +1557,12 @@ namespace AdbTools.Windows
             DisconnectAllDevices();
         }
 
-        /// <summary>托盘菜单：检查更新，发现新版本时弹更新窗口。</summary>
+        /// <summary>托盘菜单：检查更新，发现新版本时弹更新窗口，已是最新版本时提示。</summary>
         internal void TrayCheckUpdate()
         {
             // 更新窗口以主窗口为 Owner，先把主窗口显示出来，避免对话框挂在隐藏窗口上
             App.ShowMainWindow();
-            RequestJson.UpdateCheck(this, githubReleases => UpdateVersion(githubReleases));
+            CheckUpdateForUser();
         }
 
         #endregion
@@ -2081,11 +2091,54 @@ namespace AdbTools.Windows
 
         private void updateVersion_MouseDown(object sender, MouseButtonEventArgs e)
         {
-            if (e.LeftButton == MouseButtonState.Pressed)
+            if (e.LeftButton != MouseButtonState.Pressed)
             {
-                GithubReleases githubReleases = (GithubReleases)updateVersion.Tag;
-                UpdateVersion(githubReleases);
+                return;
             }
+            // 点击时重新请求一次：缓存里的版本可能已经过时
+            CheckUpdateForUser();
+        }
+
+        /// <summary>
+        /// 用户主动检查更新：有新版本才弹更新窗口；
+        /// 服务端已没有新版本时提示并隐藏标题栏的升级图标，检查失败则只提示。
+        /// 标题栏升级图标、关于菜单、托盘菜单共用。
+        /// </summary>
+        private void CheckUpdateForUser()
+        {
+            if (updateChecking || updateDownloading)
+            {
+                return;
+            }
+            updateChecking = true;
+
+            RequestJson.UpdateCheck(this,
+                githubReleases =>
+                {
+                    updateChecking = false;
+                    UpdateVersion(githubReleases);
+                },
+                message =>
+                {
+                    updateChecking = false;
+                    if (message == null)
+                    {
+                        // 已是最新版本：升级图标失去意义，直接隐藏
+                        HideUpdateIcon();
+                        Dialogs.Show("当前已是最新版本 V" + App.Version + "。", "检查更新",
+                            MessageBoxImage.Information, this);
+                        return;
+                    }
+                    Dialogs.Show(message, "检查更新", MessageBoxImage.Warning, this);
+                });
+        }
+
+        /// <summary>隐藏标题栏的升级图标，并清掉缓存的版本信息与提示。</summary>
+        private void HideUpdateIcon()
+        {
+            updateVersion.Visibility = Visibility.Collapsed;
+            updateVersion.Tag = null;
+            updateVersion.ToolTip = null;
         }
 
         /// <summary>在升级图标右侧显示下载百分比（从下载进度回调线程切回 UI 线程）。</summary>
@@ -2219,46 +2272,67 @@ namespace AdbTools.Windows
 
         private void about_Click(object sender, RoutedEventArgs e)
         {
-            // 每次打开都回到默认状态：右侧仓库入口收起
-            HideRepoMenuColumn();
+            // 每次打开都回到默认状态：右侧二级菜单收起
+            HideAboutSubMenu();
             about_popup.IsOpen = true;
         }
 
-        /// <summary>关闭关于菜单时收起右侧仓库入口，下次打开回到默认状态</summary>
+        /// <summary>关闭关于菜单时收起右侧二级菜单，下次打开回到默认状态</summary>
         private void about_popup_Closed(object sender, EventArgs e)
         {
-            HideRepoMenuColumn();
+            HideAboutSubMenu();
         }
 
-        /// <summary>鼠标进入「开源仓库」项或右侧仓库卡片时展开仓库入口</summary>
+        /// <summary>鼠标进入「开源仓库」项或右侧仓库卡片时展开仓库入口（与版本信息互斥）</summary>
         private void repoMenu_MouseEnter(object sender, MouseEventArgs e)
         {
-            hideRepoMenuTimer?.Stop();
+            hideAboutMenuTimer?.Stop();
+            versionMenuColumn.Visibility = Visibility.Collapsed;
             repoMenuColumn.Visibility = Visibility.Visible;
+        }
+
+        /// <summary>鼠标进入「版本信息」项或右侧版本卡片时展开版本入口（与开源仓库互斥）</summary>
+        private void versionMenu_MouseEnter(object sender, MouseEventArgs e)
+        {
+            hideAboutMenuTimer?.Stop();
+            repoMenuColumn.Visibility = Visibility.Collapsed;
+            versionMenuColumn.Visibility = Visibility.Visible;
         }
 
         /// <summary>鼠标离开时延迟判断，避免在菜单与卡片之间的间隙被误收起</summary>
         private void repoMenu_MouseLeave(object sender, MouseEventArgs e)
         {
-            hideRepoMenuTimer?.Stop();
-            hideRepoMenuTimer?.Start();
+            ScheduleHideAboutSubMenu();
         }
 
-        /// <summary>延迟收起：鼠标已不在菜单项和仓库卡片上时才真正收起</summary>
-        private void hideRepoMenuTimer_Tick(object sender, EventArgs e)
+        private void versionMenu_MouseLeave(object sender, MouseEventArgs e)
         {
-            hideRepoMenuTimer.Stop();
-            if (!repoMenuBtn.IsMouseOver && !repoMenuColumn.IsMouseOver)
+            ScheduleHideAboutSubMenu();
+        }
+
+        private void ScheduleHideAboutSubMenu()
+        {
+            hideAboutMenuTimer?.Stop();
+            hideAboutMenuTimer?.Start();
+        }
+
+        /// <summary>延迟收起：鼠标已不在任何二级菜单项和对应卡片上时才真正收起</summary>
+        private void hideAboutMenuTimer_Tick(object sender, EventArgs e)
+        {
+            hideAboutMenuTimer.Stop();
+            if (!repoMenuBtn.IsMouseOver && !repoMenuColumn.IsMouseOver
+                && !versionMenuBtn.IsMouseOver && !versionMenuColumn.IsMouseOver)
             {
-                HideRepoMenuColumn();
+                HideAboutSubMenu();
             }
         }
 
-        /// <summary>收起右侧的仓库入口卡片</summary>
-        private void HideRepoMenuColumn()
+        /// <summary>收起右侧的二级菜单卡片（开源仓库 / 版本信息）</summary>
+        private void HideAboutSubMenu()
         {
-            hideRepoMenuTimer?.Stop();
+            hideAboutMenuTimer?.Stop();
             repoMenuColumn.Visibility = Visibility.Collapsed;
+            versionMenuColumn.Visibility = Visibility.Collapsed;
         }
 
         private void projectAddress_Click(object sender, RoutedEventArgs e)
@@ -2277,10 +2351,7 @@ namespace AdbTools.Windows
         private void cheackUpdate_Click(object sender, RoutedEventArgs e)
         {
             about_popup.IsOpen = false;
-            RequestJson.UpdateCheck(this, githubReleases =>
-            {
-                UpdateVersion(githubReleases);
-            });
+            CheckUpdateForUser();
         }
 
         #endregion

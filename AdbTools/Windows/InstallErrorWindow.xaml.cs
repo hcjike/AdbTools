@@ -6,6 +6,7 @@ using System.Text;
 using System.Windows;
 
 using AdbTools;
+using AdbTools.Common;
 
 namespace AdbTools.Windows
 {
@@ -14,9 +15,18 @@ namespace AdbTools.Windows
     {
         private readonly ApkInstallItem[] _items;
 
-        public InstallErrorWindow(IEnumerable<ApkInstallItem> items)
+        public InstallErrorWindow(IEnumerable<ApkInstallItem> items, string deviceName = null)
         {
             InitializeComponent();
+
+            // 无边框窗口：顶部失败卡片兼作标题栏，右侧关闭走正常关闭流程
+            CustomWindowHelper.EnableTitleBarDrag(this, titleBar);
+            CustomWindowHelper.EnableClose(this, windowCloseButton);
+
+            // 界面标题与任务栏标题保持同一名称
+            Title = string.IsNullOrEmpty(deviceName)
+                ? "安装失败详情"
+                : "安装失败详情 - " + deviceName;
 
             _items = items == null ? new ApkInstallItem[0] : items.ToArray();
             errorList.ItemsSource = _items;

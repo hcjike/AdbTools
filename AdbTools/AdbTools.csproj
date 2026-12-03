@@ -237,6 +237,7 @@
     <Compile Include="bean\GithubReleasesAssets.cs" />
     <Compile Include="bean\GithubReleases.cs" />
     <Compile Include="Common\CmdExecutor.cs" />
+    <Compile Include="Common\CustomWindowHelper.cs" />
     <Compile Include="Common\LogCollector.cs" />
     <Compile Include="Windows\DeviceLogWindow.xaml.cs">
       <DependentUpon>DeviceLogWindow.xaml</DependentUpon>
