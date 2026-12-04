@@ -246,8 +246,15 @@ namespace AdbTools.Windows
         {
             base.OnSourceInitialized(e);
 
-            // 第二个实例通过广播消息唤出已经完全隐藏到托盘的主窗口
-            HwndSource source = PresentationSource.FromVisual(this) as HwndSource;
+            // 第二个实例通过消息唤出已隐藏的主窗口。静默启动时窗口由 EnsureHandle
+            // 创建、从未显示，PresentationSource.FromVisual 在这条路径上可能返回 null，
+            // 因此优先按 HWND 直接取 HwndSource，保证消息钩子一定装上。
+            IntPtr hwnd = new WindowInteropHelper(this).Handle;
+            HwndSource source = hwnd != IntPtr.Zero ? HwndSource.FromHwnd(hwnd) : null;
+            if (source == null)
+            {
+                source = PresentationSource.FromVisual(this) as HwndSource;
+            }
             if (source != null)
             {
                 source.AddHook(WndProc);
