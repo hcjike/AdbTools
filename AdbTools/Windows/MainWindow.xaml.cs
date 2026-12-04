@@ -79,6 +79,9 @@ namespace AdbTools.Windows
         /// <summary>设备列表是否已完成首次刷新：首次刷新只建立基线，不弹“设备已连接”通知。</summary>
         private bool deviceListInitialized;
 
+        /// <summary>后台首轮刷新是否已发出：静默启动与首次显示窗口共用同一轮，避免重复。</summary>
+        private bool backgroundWorkStarted;
+
         public MainWindow()
         {
             InitializeComponent();
@@ -113,6 +116,10 @@ namespace AdbTools.Windows
 
             // 表头状态位是后台操作的观察者：操作清单变化时刷新显示
             OperationHub.Changed += OperationHub_Changed;
+
+            // 数据绑定与配置恢复不依赖窗口显示：放构造末尾，
+            // 静默启动（从不 Show）时这些状态同样已就绪
+            InitializeWindowState();
         }
 
         private void CommandF5_Executed(object sender, ExecutedRoutedEventArgs e)
@@ -144,45 +151,19 @@ namespace AdbTools.Windows
             }
         }
 
-        private void Window_Loaded(object sender, RoutedEventArgs e)
+        /// <summary>
+        /// 数据绑定与配置恢复：完全不依赖窗口已经显示，
+        /// 放在构造末尾执行，静默启动（从不 Show）时这些状态同样已经就绪。
+        /// </summary>
+        private void InitializeWindowState()
         {
             this.Title = $"{this.Title} V{App.Version}";
             // 关于 → 版本信息：当前版本直接显示在菜单里
             currentVersionText.Text = "当前版本 V" + App.Version;
 
-            // adb相关资源文件
-            string adbFilePath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "adb.exe");
-            string adbDll1 = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "AdbWinApi.dll");
-            string adbDll2 = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "AdbWinUsbApi.dll");
-            if (!File.Exists(adbFilePath) || !File.Exists(adbDll1) || !File.Exists(adbDll2))
-            {
-                // 程序自身可能无法正常创建自绘窗口，这里保留系统对话框
-                MessageBox.Show("adb工具集丢失，无法运行！", "提示", MessageBoxButton.OK, MessageBoxImage.Error);
-                Environment.Exit(0);
-                return;
-            }
-
-            // 配置文件中未设置代理时，将默认代理写入配置
-            if (!Globals.AppSettings.IS_GITHUB_PROXY)
-            {
-                Globals.AppSettings.GITHUB_PROXY = Globals.AppSettings.GITHUB_PROXY;
-            }
-
-            RequestJson.UpdateCheck(this, updateVersion);
-
-            adbPath = $"\"{adbFilePath}\"";
-
-            // adb 31.0.2+ 默认禁用 mDNS 发现，而扫码配对依赖 mDNS 发现手机广播的配对服务。
-            // 仅设置环境变量（仅影响本进程之后启动的 adb server，不触碰已在运行的可用 server，避免破坏原环境）。
-            // 旧版 adb 忽略此变量，安全。
-            try
-            {
-                Environment.SetEnvironmentVariable("ADB_MDNS_OPENSCREEN", "1");
-            }
-            catch
-            {
-                // 设置失败不影响其它功能
-            }
+            // adb 路径与工具集校验已在 App 启动阶段完成（见 App.InitializeRuntimeResources），
+            // 这里只沿用结果，避免同一项检查分散在多处
+            adbPath = $"\"{App.AdbExecutablePath}\"";
 
             deviceAddress.Text = Globals.AppSettings.LAST_DEVICE_ADDRESS;
             deviceAddress.ItemsSource = deviceAddressHistory;
@@ -191,7 +172,7 @@ namespace AdbTools.Windows
             deviceList.ItemsSource = deviceAddressList;
             UpdateDeviceCountText();
 
-            // 右下角状态位常驻：加载时先同步一次空闲态
+            // 右下角状态位常驻：初始化时先同步一次空闲态
             RefreshOperationStatus();
 
             // 定时刷新计时器：恢复上次设置的间隔（配置缺失或非法时默认关闭）
@@ -219,12 +200,34 @@ namespace AdbTools.Windows
             Topmost = Globals.AppSettings.WINDOW_TOPMOST;
             UpdateTopmostUi();
 
-            // 托盘图标：关闭窗口后继续后台运行，右键菜单提供常用操作与退出入口。
-            // 放到首帧渲染之后再创建，避免它的初始化（图标解码、菜单构建）拖慢窗口出现。
-            Dispatcher.BeginInvoke(new Action(App.InitializeTray), DispatcherPriority.ApplicationIdle);
-            App.UpdateTrayStatus(deviceAddressList.Count);
+            // 静默启动与“直接退出”互斥：启动时也校正一次，
+            // 避免配置被手工改过时出现“静默启动却点 × 就退出”的不一致
+            UpdateExitModeUi();
+        }
+
+        /// <summary>
+        /// 后台启动首轮设备刷新。由 App 在启动流程里调用一次：
+        /// 正常启动时窗口已显示，静默启动时窗口从不显示，但刷新同样要跑。
+        /// 加过标记，避免之后首次从托盘唤出窗口（Loaded 再触发）时重复刷新。
+        /// </summary>
+        internal void StartBackgroundWork()
+        {
+            if (backgroundWorkStarted) return;
+            backgroundWorkStarted = true;
 
             Timer_Tick(null, null);
+        }
+
+        private void Window_Loaded(object sender, RoutedEventArgs e)
+        {
+            // 开机静默启动：开机瞬间不联网检查更新，也不在后台弹更新提示；
+            // 等用户从托盘唤起窗口后，仍可通过「关于 → 检查更新」手动检查
+            if (!App.StartSilent)
+            {
+                RequestJson.UpdateCheck(this, updateVersion);
+            }
+
+            StartBackgroundWork();
 
             // 调试入口：命令行带 --remote=<序列号> 时直接打开远程控制窗口
             foreach (string arg in Environment.GetCommandLineArgs())
@@ -237,6 +240,7 @@ namespace AdbTools.Windows
                 }
             }
         }
+
 
         protected override void OnSourceInitialized(EventArgs e)
         {
@@ -430,11 +434,13 @@ namespace AdbTools.Windows
             int index = 0;
             List<string> deviceMarks = new List<string>();
 
-            // 记下刷新前的设备，用于判断谁上线/下线
+            // 记下刷新前的设备，用于判断谁上线/下线；
+            // 存设备名（品牌型号）而不是 ShowDeviceName：后者的“型号 · 连接方式 (序列号)”
+            // 是给列表卡片用的拼接文本，放进通知里会显示成一串连接符
             Dictionary<string, string> beforeNames = new Dictionary<string, string>(StringComparer.Ordinal);
             foreach (Device exist in deviceAddressList)
             {
-                beforeNames[exist.DeviceMark] = exist.ShowDeviceName;
+                beforeNames[exist.DeviceMark] = exist.DeviceInfo;
             }
 
             foreach (string line in content.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
@@ -549,14 +555,19 @@ namespace AdbTools.Windows
                 {
                     if (beforeNames.ContainsKey(mark)) continue;
 
-                    Device device = deviceAddressList.FirstOrDefault(d => d.DeviceMark == mark);
-                    string name = device != null ? device.DeviceInfo : mark;
-                    App.Notify("设备已连接\r\n" + name + "\r\n" + mark);
+                    // 品牌是 devices -l 之后再用 getprop 异步补的：刷新瞬间往往只有
+                    // "23043RP34C" 这种型号代号，稍等取全名再提示
+                    NotifyDeviceConnected(mark);
                 }
             }
 
-            // 全部设备一起消失多半是 adb 服务重启或刷新时的瞬时状态，不弹断线提示，避免刷屏误报
-            if (afterMarks.Count == 0) return;
+            // 全部设备一起消失可能是 adb 服务重启/刷新瞬间的临时状态：
+            // 先复核一次再决定是否提示（只连一台设备时，否则断开永远收不到提示）
+            if (afterMarks.Count == 0)
+            {
+                VerifyAllDevicesDisconnected(beforeNames, notifyDevice, notifyRemote);
+                return;
+            }
 
             foreach (KeyValuePair<string, string> pair in beforeNames)
             {
@@ -581,6 +592,104 @@ namespace AdbTools.Windows
                     App.Notify("设备已断开\r\n" + name + "\r\n" + pair.Key);
                 }
             }
+        }
+
+        /// <summary>
+        /// 设备上线提示：品牌型号由 getprop 异步补全，刷新瞬间只有 devices -l 里的型号代号
+        /// （如 23043RP34C）。稍等再取名，让通知里显示“品牌 型号”，与列表第一行一致。
+        /// </summary>
+        private void NotifyDeviceConnected(string mark)
+        {
+            if (string.IsNullOrEmpty(mark)) return;
+
+            const int maxAttempts = 3;      // 最多等 3 秒，取不到品牌也照实提示，不能一直拖着
+            int attempts = 0;
+
+            DispatcherTimer timer = null;
+            timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1000) };
+            timer.Tick += (s, e) =>
+            {
+                attempts++;
+
+                // 等待期间设备又掉线：不再提示“已连接”（断开提示会另行处理）
+                Device device = deviceAddressList.FirstOrDefault(d => d.DeviceMark == mark);
+                if (device == null)
+                {
+                    timer.Stop();
+                    return;
+                }
+
+                // getprop 还没回来：再等一轮，避免通知里只剩型号代号
+                if (string.IsNullOrWhiteSpace(device.DeviceBrand) && attempts < maxAttempts) return;
+
+                timer.Stop();
+                string name = string.IsNullOrWhiteSpace(device.DeviceInfo) ? mark : device.DeviceInfo;
+                App.Notify("设备已连接\r\n" + name + "\r\n" + mark);
+            };
+            timer.Start();
+        }
+
+        /// <summary>
+        /// 全部设备同时消失时的复核：延迟一小会儿再查一次 adb devices，
+        /// 第二次仍然没有任何就绪设备才补发断线提示。
+        /// 这样既能覆盖“只连一台设备，断开后列表清空”的场景（原来被整段跳过），
+        /// 又不会把 adb 服务重启的瞬时空列表当成断线刷屏。
+        /// </summary>
+        private void VerifyAllDevicesDisconnected(Dictionary<string, string> beforeNames,
+            bool notifyDevice, bool notifyRemote)
+        {
+            if (beforeNames == null || beforeNames.Count == 0) return;
+
+            DispatcherTimer timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1500) };
+            timer.Tick += (s, e) =>
+            {
+                timer.Stop();
+
+                CmdExecutor.ExecuteCommandAndReturnAsync($"{adbPath} devices", content =>
+                {
+                    // 复核时设备已经回来（adb 服务重启等瞬时状态）：不提示，交给正常刷新
+                    if (HasReadyDeviceLine(content)) return;
+
+                    foreach (KeyValuePair<string, string> pair in beforeNames)
+                    {
+                        string name = string.IsNullOrEmpty(pair.Value) ? pair.Key : pair.Value;
+
+                        if (notifyRemote && RemoteControlWindow.IsOpenFor(pair.Key))
+                        {
+                            App.Notify("远程控制已断开\r\n" + name + "\r\n设备连接已中断",
+                                BalloonIcon.Error);
+                        }
+                        else if (notifyDevice)
+                        {
+                            App.Notify("设备已断开\r\n" + name + "\r\n" + pair.Key);
+                        }
+                    }
+                }, err => false);
+            };
+            timer.Start();
+        }
+
+        /// <summary>adb devices 输出里是否至少有一台就绪（状态为 device）的设备。</summary>
+        private static bool HasReadyDeviceLine(string content)
+        {
+            if (string.IsNullOrWhiteSpace(content)) return false;
+
+            foreach (string raw in content.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                string[] parts = raw.Trim().Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
+
+                // 从行尾剥掉 "key:value" 附加字段，剩下的最后一个是状态
+                int end = parts.Length - 1;
+                while (end >= 0 && parts[end].IndexOf(':') > 0)
+                {
+                    end--;
+                }
+
+                if (end < 1) continue;
+                if (string.Equals(parts[end], "device", StringComparison.Ordinal)) return true;
+            }
+
+            return false;
         }
 
         private void connectDevice_Click(object sender, RoutedEventArgs e)
@@ -1539,6 +1648,12 @@ namespace AdbTools.Windows
             OpenShell(device);
         }
 
+        /// <summary>托盘菜单：打开指定设备的实时日志窗口。</summary>
+        internal void TrayOpenRealtimeLog(Device device)
+        {
+            OpenRealtimeLog(device);
+        }
+
         internal void TrayOpenFileBrowser(Device device)
         {
             if (device == null) return;
@@ -1944,11 +2059,14 @@ namespace AdbTools.Windows
 
         private void logcatItem_Click(object sender, RoutedEventArgs e)
         {
-            Device device = GetSelectedDevice();
-            if (device == null)
-            {
-                return;
-            }
+            OpenRealtimeLog(GetSelectedDevice());
+        }
+
+        /// <summary>打开指定设备的实时日志窗口（主界面右键菜单与托盘菜单共用）。</summary>
+        internal void OpenRealtimeLog(Device device)
+        {
+            if (device == null) return;
+
             // SerialArg 已带引号，这里必须传原始序列号，否则会变成 ""序列号"" 导致 adb 找不到设备
             new DeviceLogWindow(adbPath, device.DeviceMark, device.DeviceInfo).Show();
         }
@@ -2393,6 +2511,9 @@ namespace AdbTools.Windows
                 case "pair":
                     Globals.AppSettings.NOTIFY_PAIR_RESULT = !Globals.AppSettings.NOTIFY_PAIR_RESULT;
                     break;
+                case "silentStart":
+                    Globals.AppSettings.NOTIFY_SILENT_START = !Globals.AppSettings.NOTIFY_SILENT_START;
+                    break;
             }
             UpdateNotifyUi();
         }
@@ -2403,11 +2524,81 @@ namespace AdbTools.Windows
             Button item = sender as Button;
             if (item == null) return;
 
-            Globals.AppSettings.CLOSE_TO_TRAY = string.Equals(item.Tag as string, "tray", StringComparison.Ordinal);
+            bool toTray = string.Equals(item.Tag as string, "tray", StringComparison.Ordinal);
+            if (!toTray && AutoStartManager.GetMode() == AutoStartMode.Silent)
+            {
+                // 兜底：静默启动下该按钮已禁用，这里防止状态刚变化时仍能点进来
+                Dialogs.Show("已开启静默启动：程序需要在开机后常驻托盘。\r\n" +
+                    "请先在「开机启动」里改为关闭或开机启动，再选择直接退出。",
+                    "关闭方式不可修改", MessageBoxImage.Information, this, topmostWhenOwnerless: true);
+                UpdateExitModeUi();
+                return;
+            }
+
+            Globals.AppSettings.CLOSE_TO_TRAY = toTray;
             UpdateExitModeUi();
 
             HideOptionColumns();
             setup_popup.IsOpen = false;
+        }
+
+        /// <summary>
+        /// 开机启动：单选，写当前用户注册表 Run 项（关闭 = 删除该值），选完即收起菜单。
+        /// 不需要管理员权限：写 HKCU 属于当前用户自己的权限范围。
+        /// </summary>
+        private void autoStartMode_Click(object sender, RoutedEventArgs e)
+        {
+            Button item = sender as Button;
+            if (item == null) return;
+
+            AutoStartMode mode = ParseAutoStartTag(item.Tag as string);
+            if (!AutoStartManager.SetMode(mode, out string error))
+            {
+                // 写注册表失败（组策略禁用启动项 / 安全软件拦截）：明确告知，避免用户以为已生效
+                Dialogs.Show("开机启动设置失败：" + error, "设置未生效",
+                    MessageBoxImage.Warning, this, topmostWhenOwnerless: true);
+                UpdateAutoStartUi();
+                return;
+            }
+
+            // 静默启动要求程序常驻托盘：原本是“直接退出”的自动改为“最小化到托盘”
+            bool exitModeChanged = false;
+            if (mode == AutoStartMode.Silent && !Globals.AppSettings.CLOSE_TO_TRAY)
+            {
+                Globals.AppSettings.CLOSE_TO_TRAY = true;
+                exitModeChanged = true;
+            }
+
+            UpdateAutoStartUi();
+            UpdateExitModeUi();
+
+            if (exitModeChanged)
+            {
+                App.Notify("已开启静默启动，关闭方式已自动改为“最小化到托盘”。");
+            }
+
+            HideOptionColumns();
+            setup_popup.IsOpen = false;
+        }
+
+        /// <summary>把菜单项的 Tag 转成开机启动状态</summary>
+        private static AutoStartMode ParseAutoStartTag(string tag)
+        {
+            switch (tag)
+            {
+                case "normal": return AutoStartMode.Normal;
+                case "silent": return AutoStartMode.Silent;
+                default: return AutoStartMode.Disabled;
+            }
+        }
+
+        /// <summary>同步「开机启动」的对号：以注册表实际值为准（单选）</summary>
+        private void UpdateAutoStartUi()
+        {
+            AutoStartMode mode = AutoStartManager.GetMode();
+            autoStartOffCheck.Visibility = mode == AutoStartMode.Disabled ? Visibility.Visible : Visibility.Collapsed;
+            autoStartNormalCheck.Visibility = mode == AutoStartMode.Normal ? Visibility.Visible : Visibility.Collapsed;
+            autoStartSilentCheck.Visibility = mode == AutoStartMode.Silent ? Visibility.Visible : Visibility.Collapsed;
         }
 
         /// <summary>同步通知选项的对号。</summary>
@@ -2417,14 +2608,32 @@ namespace AdbTools.Windows
             notifyInstallCheck.Visibility = Globals.AppSettings.NOTIFY_INSTALL_RESULT ? Visibility.Visible : Visibility.Collapsed;
             notifyRemoteCheck.Visibility = Globals.AppSettings.NOTIFY_REMOTE_DISCONNECT ? Visibility.Visible : Visibility.Collapsed;
             notifyPairCheck.Visibility = Globals.AppSettings.NOTIFY_PAIR_RESULT ? Visibility.Visible : Visibility.Collapsed;
+            notifySilentStartCheck.Visibility = Globals.AppSettings.NOTIFY_SILENT_START ? Visibility.Visible : Visibility.Collapsed;
         }
 
-        /// <summary>同步“关闭窗口时”的对号（单选）。</summary>
+        /// <summary>
+        /// 同步“关闭窗口时”的对号（单选）。
+        /// 静默启动要求程序常驻托盘，此时禁用“直接退出”，
+        /// 并把配置里残留的“直接退出”纠正为“最小化到托盘”。
+        /// </summary>
         private void UpdateExitModeUi()
         {
+            bool silentAutoStart = AutoStartManager.GetMode() == AutoStartMode.Silent;
+            if (silentAutoStart && !Globals.AppSettings.CLOSE_TO_TRAY)
+            {
+                // 静默启动与直接退出互斥：以常驻托盘为准（手工改过配置也会被纠正）
+                Globals.AppSettings.CLOSE_TO_TRAY = true;
+            }
+
             bool toTray = Globals.AppSettings.CLOSE_TO_TRAY;
             exitToTrayCheck.Visibility = toTray ? Visibility.Visible : Visibility.Collapsed;
             exitDirectCheck.Visibility = toTray ? Visibility.Collapsed : Visibility.Visible;
+
+            // 禁用的选项要能说明原因（ToolTipService.ShowOnDisabled 已在 XAML 打开）
+            exitDirectItem.IsEnabled = !silentAutoStart;
+            exitDirectItem.ToolTip = silentAutoStart
+                ? "已开启静默启动，程序需要常驻托盘。\r\n请先在「开机启动」里改为关闭或开机启动，再选择直接退出。"
+                : "点窗口的 × 时先确认，然后关闭所有窗口并退出程序。";
         }
 
         /// <summary>置顶显示：单选，选完即收起菜单</summary>
@@ -2480,6 +2689,17 @@ namespace AdbTools.Windows
             ShowOptionColumn(exitColumn, exitModeBtn);
         }
 
+        /// <summary>
+        /// 鼠标进入「开机启动」：展开三态单选二级菜单。
+        /// 状态不存配置，每次展开都直接读当前用户注册表 Run 项（微秒级，不会卡顿），
+        /// 因此用户在任务管理器里手动启停过启动项之后，这里显示的对号也是真实的。
+        /// </summary>
+        private void autoStartBtn_MouseEnter(object sender, MouseEventArgs e)
+        {
+            UpdateAutoStartUi();
+            ShowOptionColumn(autoStartColumn, autoStartBtn);
+        }
+
         /// <summary>鼠标进入已展开的二级菜单：取消收起</summary>
         private void optionColumn_MouseEnter(object sender, MouseEventArgs e)
         {
@@ -2502,6 +2722,7 @@ namespace AdbTools.Windows
             if (refreshIntervalColumn != column) refreshIntervalColumn.Visibility = Visibility.Collapsed;
             if (notifyColumn != column) notifyColumn.Visibility = Visibility.Collapsed;
             if (exitColumn != column) exitColumn.Visibility = Visibility.Collapsed;
+            if (autoStartColumn != column) autoStartColumn.Visibility = Visibility.Collapsed;
 
             AlignOptionColumn(column, anchor);
             column.Visibility = Visibility.Visible;
@@ -2544,6 +2765,7 @@ namespace AdbTools.Windows
             refreshIntervalColumn.Visibility = Visibility.Collapsed;
             notifyColumn.Visibility = Visibility.Collapsed;
             exitColumn.Visibility = Visibility.Collapsed;
+            autoStartColumn.Visibility = Visibility.Collapsed;
             _activeOptionColumn = null;
             _activeOptionAnchor = null;
         }

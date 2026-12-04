@@ -23,6 +23,7 @@ namespace AdbTools.Tray
         private readonly MenuItem _apkInstallMenuItem;
         private readonly MenuItem _fileMenuItem;
         private readonly MenuItem _shellMenuItem;
+        private readonly MenuItem _realtimeLogMenuItem;
         private readonly MenuItem _disconnectMenuItem;
         private readonly MenuItem _refreshIntervalMenuItem;
         private readonly List<MenuItem> _refreshIntervalItems = new List<MenuItem>();
@@ -36,6 +37,7 @@ namespace AdbTools.Tray
             _apkInstallMenuItem = new MenuItem { Header = "安装应用" };
             _fileMenuItem = new MenuItem { Header = "文件管理" };
             _shellMenuItem = new MenuItem { Header = "Shell 窗口" };
+            _realtimeLogMenuItem = new MenuItem { Header = "实时日志" };
             _disconnectMenuItem = new MenuItem { Header = "断开设备" };
 
             // 定时刷新子菜单：与主界面设置共用同一配置，展开时同步勾选
@@ -56,6 +58,7 @@ namespace AdbTools.Tray
             _apkInstallMenuItem.Items.Add(new MenuItem { Header = "（暂无已连接设备）", IsEnabled = false });
             _fileMenuItem.Items.Add(new MenuItem { Header = "（暂无已连接设备）", IsEnabled = false });
             _shellMenuItem.Items.Add(new MenuItem { Header = "（暂无已连接设备）", IsEnabled = false });
+            _realtimeLogMenuItem.Items.Add(new MenuItem { Header = "（暂无已连接设备）", IsEnabled = false });
             _disconnectMenuItem.Items.Add(new MenuItem { Header = "（暂无已连接设备）", IsEnabled = false });
 
             // 设备子菜单在展开时才填充，保证内容始终与当前设备列表一致
@@ -64,6 +67,7 @@ namespace AdbTools.Tray
             _apkInstallMenuItem.SubmenuOpened += (s, e) => FillDeviceMenu(_apkInstallMenuItem, OpenApkInstallDevice);
             _fileMenuItem.SubmenuOpened += (s, e) => FillDeviceMenu(_fileMenuItem, OpenFileBrowserDevice);
             _shellMenuItem.SubmenuOpened += (s, e) => FillDeviceMenu(_shellMenuItem, OpenShellDevice);
+            _realtimeLogMenuItem.SubmenuOpened += (s, e) => FillDeviceMenu(_realtimeLogMenuItem, OpenRealtimeLogDevice);
             _disconnectMenuItem.SubmenuOpened += (s, e) => FillDeviceMenu(_disconnectMenuItem, DisconnectDevice);
 
             ContextMenu menu = new ContextMenu();
@@ -78,6 +82,7 @@ namespace AdbTools.Tray
             menu.Items.Add(_appListMenuItem);
             menu.Items.Add(_fileMenuItem);
             menu.Items.Add(_shellMenuItem);
+            menu.Items.Add(_realtimeLogMenuItem);
             menu.Items.Add(new Separator());
             menu.Items.Add(_disconnectMenuItem);
             menu.Items.Add(CreateItem("断开全部设备", (s, e) => App.MainWindowInstance?.TrayDisconnectAll()));
@@ -174,6 +179,11 @@ namespace AdbTools.Tray
         private static void OpenShellDevice(Device device)
         {
             App.MainWindowInstance?.TrayOpenShell(device);
+        }
+
+        private static void OpenRealtimeLogDevice(Device device)
+        {
+            App.MainWindowInstance?.TrayOpenRealtimeLog(device);
         }
 
         private static void OpenFileBrowserDevice(Device device)

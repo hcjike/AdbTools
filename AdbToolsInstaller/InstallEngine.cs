@@ -54,6 +54,10 @@ namespace AdbToolsInstaller
         public const string OldProductDisplayName = "AdbTools";
         // 用户配置目录名（位于 %APPDATA% 下，内含 AdbTools.config）
         public const string ConfigFolderName = "AdbTools";
+        // 开机启动项：程序自己写在当前用户 Run 项下（不需要管理员权限），卸载时一并清理，
+        // 避免留下指向已删除 exe 的启动项
+        public const string RunKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
+        public const string RunValueName = "AdbTools";
     }
 
     internal static class InstallEngine
@@ -678,6 +682,17 @@ namespace AdbToolsInstaller
 
             log("正在移除快捷方式...");
             RemoveShortcuts();
+
+            // 开机启动项属于当前用户：卸载时一并移除（写入时不需要管理员，删除同理）
+            try
+            {
+                using (RegistryKey run = Registry.CurrentUser.OpenSubKey(InstallConsts.RunKeyPath, writable: true))
+                {
+                    run?.DeleteValue(InstallConsts.RunValueName, false);
+                }
+            }
+            catch { }
+
             tracker.Step(2);
 
             if (!string.IsNullOrEmpty(path) && Directory.Exists(path))

@@ -1,11 +1,13 @@
 using System;
 using System.Diagnostics;
+using System.IO;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Interop;
 using System.Windows.Threading;
 using AdbTools.Notify;
 using AdbTools.RemoteControl;
@@ -56,6 +58,18 @@ namespace AdbTools
 
         /// <summary>已确认退出：主窗口关闭时不再隐藏到托盘。</summary>
         internal static bool ExitRequested { get; private set; }
+
+        /// <summary>
+        /// 本次是否以「开机静默启动」方式运行（命令行带 --silent）：
+        /// 不显示主窗口，只在系统托盘里后台运行。
+        /// </summary>
+        internal static bool StartSilent { get; private set; }
+
+        /// <summary>
+        /// adb.exe 的完整路径。建窗前已完成存在性校验，主窗口与各子窗口统一取这里，
+        /// 避免多处拼接路径不一致。
+        /// </summary>
+        internal static string AdbExecutablePath { get; private set; }
 
         /// <summary>当前主窗口实例（可能已隐藏到托盘）。</summary>
         internal static MainWindow MainWindowInstance => Current?.MainWindow as MainWindow;
@@ -115,6 +129,118 @@ namespace AdbTools
             AppDomain.CurrentDomain.UnhandledException += CurrentDomain_UnhandledException;
             //Task线程内未捕获异常处理事件
             TaskScheduler.UnobservedTaskException += TaskScheduler_UnobservedTaskException;
+
+            StartSilent = HasCommandLineArgument(AutoStartManager.SilentArgument);
+
+            // 程序级基础资源：与窗口无关，放在建窗之前完成，
+            // 这样静默启动（不弹主窗口）时同样可靠；缺资源则直接退出，不再进窗口
+            if (!InitializeRuntimeResources())
+            {
+                Shutdown(1);
+                return;
+            }
+
+            // 主窗口不再由 StartupUri 创建：这里统一创建，
+            // 是否显示由静默标志决定
+            AdbTools.Windows.MainWindow main = new AdbTools.Windows.MainWindow();
+            MainWindow = main;
+
+            if (StartSilent)
+            {
+                // 静默启动不显示窗口，但必须先把窗口句柄建出来：
+                // 1) 第二个实例靠广播消息唤出主窗口，没有 HWND 就收不到消息；
+                // 2) 子窗口/对话框以主窗口为宿主时也要求句柄已存在。
+                // EnsureHandle 只创建句柄，不会显示窗口。
+                new WindowInteropHelper(main).EnsureHandle();
+                main.StartBackgroundWork();
+            }
+            else
+            {
+                main.Show();
+            }
+
+            // 托盘图标：关闭窗口后继续后台运行，右键菜单提供常用操作与退出入口。
+            // 放到首帧渲染之后再创建，避免图标解码与菜单构建拖慢窗口出现（静默启动同样需要）
+            Dispatcher.BeginInvoke(new Action(InitializeTray), DispatcherPriority.ApplicationIdle);
+
+            // 静默启动提示：排在托盘创建之后执行（同优先级按入队顺序），
+            // 这样 Toast 不可用时还能退回托盘气泡
+            if (StartSilent)
+            {
+                Dispatcher.BeginInvoke(new Action(NotifySilentStarted), DispatcherPriority.ApplicationIdle);
+            }
+        }
+
+        /// <summary>
+        /// 静默启动后告知用户程序已在后台运行。
+        /// 由设置里的「消息提醒 → 静默启动」控制（默认开启）；手动启动不会走到这里。
+        /// </summary>
+        private static void NotifySilentStarted()
+        {
+            if (!Globals.AppSettings.NOTIFY_SILENT_START) return;
+
+            Notify("已在后台启动\r\nAdb连接工具正在系统托盘运行，点击托盘图标可打开主窗口。");
+        }
+
+        /// <summary>命令行里是否带指定参数（不区分大小写）</summary>
+        private static bool HasCommandLineArgument(string argument)
+        {
+            foreach (string arg in Environment.GetCommandLineArgs())
+            {
+                if (string.Equals(arg, argument, StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// 程序级基础资源初始化：只做与窗口无关的准备，建窗前调用，
+        /// 返回 false 表示缺少必需资源，调用方应直接退出。
+        /// </summary>
+        private static bool InitializeRuntimeResources()
+        {
+            // adb 工具集是全部功能的前提：缺任何一个都无法运行
+            string adbExe = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "adb.exe");
+            string adbDll1 = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "AdbWinApi.dll");
+            string adbDll2 = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "AdbWinUsbApi.dll");
+            if (!File.Exists(adbExe) || !File.Exists(adbDll1) || !File.Exists(adbDll2))
+            {
+                // 开机静默启动时不能弹框挡住桌面：只落日志，由调用方静默退出
+                if (StartSilent)
+                {
+                    AppExceptionLog.WriteMessage("启动检查", "adb工具集丢失，静默启动退出");
+                }
+                else
+                {
+                    // 此时主窗口还没创建，也未必能自绘窗口，保留系统对话框
+                    MessageBox.Show("adb工具集丢失，无法运行！", "提示", MessageBoxButton.OK, MessageBoxImage.Error);
+                }
+                return false;
+            }
+
+            AdbExecutablePath = adbExe;
+
+            // adb 31.0.2+ 默认禁用 mDNS 发现，而扫码配对依赖 mDNS 发现手机广播的配对服务。
+            // 仅设置环境变量（只影响本进程之后启动的 adb server，不触碰已在运行的 server）。
+            // 旧版 adb 忽略此变量，安全。
+            try
+            {
+                Environment.SetEnvironmentVariable("ADB_MDNS_OPENSCREEN", "1");
+            }
+            catch
+            {
+                // 设置失败不影响其它功能
+            }
+
+            // 配置文件中未设置代理时，将默认代理写入配置（首次启动即固定下来）
+            if (!Globals.AppSettings.IS_GITHUB_PROXY)
+            {
+                Globals.AppSettings.GITHUB_PROXY = Globals.AppSettings.GITHUB_PROXY;
+            }
+
+            return true;
         }
 
         private void HandleRunningInstance(Process instance)
@@ -153,8 +279,10 @@ namespace AdbTools
         internal static void ShowMainWindow()
         {
             MainWindow main = MainWindowInstance;
-            // 窗口已被关闭（直接退出模式下关闭瞬间）时不再尝试显示，避免调用已关闭窗口的 Show
-            if (main == null || !main.IsLoaded) return;
+
+            // 静默启动时窗口只创建了句柄、从未显示，IsLoaded 为 false 属于正常情况，
+            // 这里不能再用 IsLoaded 过滤；窗口已关闭时 Show 会抛异常，下面统一兜住
+            if (main == null) return;
 
             try
             {

@@ -215,6 +215,7 @@
       <SubType>Code</SubType>
     </Compile>
     <Compile Include="Common\AppExceptionLog.cs" />
+    <Compile Include="Common\AutoStartManager.cs" />
     <Compile Include="AppManagement\ApkInfoReader.cs" />
     <Compile Include="AppManagement\ApkIconMemoryReader.cs" />
     <Compile Include="Common\ApkDropHelper.cs" />
