@@ -2536,7 +2536,7 @@ namespace AdbTools.Windows
             {
                 // 兜底：静默启动下该按钮已禁用，这里防止状态刚变化时仍能点进来
                 Dialogs.Show("已开启静默启动：程序需要在开机后常驻托盘。\r\n" +
-                    "请先在「开机启动」里改为关闭或开机启动，再选择直接退出。",
+                    "请先在「启动方式」里改为不自动启动或正常启动，再选择直接退出。",
                     "关闭方式不可修改", MessageBoxImage.Information, this, topmostWhenOwnerless: true);
                 UpdateExitModeUi();
                 return;
@@ -2550,7 +2550,7 @@ namespace AdbTools.Windows
         }
 
         /// <summary>
-        /// 开机启动：单选，写当前用户注册表 Run 项（关闭 = 删除该值），选完即收起菜单。
+        /// 启动方式：单选，写当前用户注册表 Run 项（不自动启动 = 删除该值），选完即收起菜单。
         /// 不需要管理员权限：写 HKCU 属于当前用户自己的权限范围。
         /// </summary>
         private void autoStartMode_Click(object sender, RoutedEventArgs e)
@@ -2599,7 +2599,7 @@ namespace AdbTools.Windows
             }
         }
 
-        /// <summary>同步「开机启动」的对号：以注册表实际值为准（单选）</summary>
+        /// <summary>同步「启动方式」的对号：以注册表实际值为准（单选）</summary>
         private void UpdateAutoStartUi()
         {
             AutoStartMode mode = AutoStartManager.GetMode();
@@ -2639,7 +2639,7 @@ namespace AdbTools.Windows
             // 禁用的选项要能说明原因（ToolTipService.ShowOnDisabled 已在 XAML 打开）
             exitDirectItem.IsEnabled = !silentAutoStart;
             exitDirectItem.ToolTip = silentAutoStart
-                ? "已开启静默启动，程序需要常驻托盘。\r\n请先在「开机启动」里改为关闭或开机启动，再选择直接退出。"
+                ? "已开启静默启动，程序需要常驻托盘。\r\n请先在「启动方式」里改为不自动启动或正常启动，再选择直接退出。"
                 : "点窗口的 × 时先确认，然后关闭所有窗口并退出程序。";
         }
 
@@ -2697,7 +2697,7 @@ namespace AdbTools.Windows
         }
 
         /// <summary>
-        /// 鼠标进入「开机启动」：展开三态单选二级菜单。
+        /// 鼠标进入「启动方式」：展开三态单选二级菜单。
         /// 状态不存配置，每次展开都直接读当前用户注册表 Run 项（微秒级，不会卡顿），
         /// 因此用户在任务管理器里手动启停过启动项之后，这里显示的对号也是真实的。
         /// </summary>

@@ -34,8 +34,8 @@ namespace AdbTools.Common
 
         /// <summary>
         /// 读取当前的开机启动状态；注册表里没有该项时视为关闭。
-        /// 值存在但指向的不是当前 exe（程序被挪过目录）时顺手按当前路径重写，
-        /// 否则会出现“菜单显示已开启、开机却起不来”。
+        /// 这里只读不写：值存在但指向的不是当前 exe（程序被挪过目录、重装到别处）时，
+        /// 一律按未开启处理，启动过程不擅自修改用户的注册表。
         /// </summary>
         public static AutoStartMode GetMode()
         {
@@ -55,17 +55,16 @@ namespace AdbTools.Common
 
             if (string.IsNullOrWhiteSpace(command)) return AutoStartMode.Disabled;
 
-            AutoStartMode mode = command.IndexOf(SilentArgument, StringComparison.OrdinalIgnoreCase) >= 0
-                ? AutoStartMode.Silent
-                : AutoStartMode.Normal;
-
+            // 启动项指向的不是当前程序时视为未开启：可能是程序被挪过目录或重装到别处。
+            // 只做判断、不回写，程序启动与菜单展开都不修改注册表。
             if (!string.Equals(ExtractExecutablePath(command), ExecutablePath, StringComparison.OrdinalIgnoreCase))
             {
-                // 自愈：路径过期就重写；写失败不影响菜单显示真实状态
-                SetMode(mode, out _);
+                return AutoStartMode.Disabled;
             }
 
-            return mode;
+            return command.IndexOf(SilentArgument, StringComparison.OrdinalIgnoreCase) >= 0
+                ? AutoStartMode.Silent
+                : AutoStartMode.Normal;
         }
 
         /// <summary>
