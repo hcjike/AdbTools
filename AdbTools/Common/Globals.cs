@@ -311,6 +311,7 @@ namespace AdbTools.Common
             private static string _NOTIFY_INSTALL_RESULT;
             private static string _NOTIFY_REMOTE_DISCONNECT;
             private static string _NOTIFY_PAIR_RESULT;
+            private static string _NOTIFY_SILENT_START;
             private static string _FILE_SORT_KEY;
             private static string _FILE_SORT_ASC;
             private static string _LOG_WRAP_LINES;
@@ -425,6 +426,16 @@ namespace AdbTools.Common
             {
                 get => GetBool(ref _NOTIFY_PAIR_RESULT, "NOTIFY_PAIR_RESULT", true);
                 set => SetValue("NOTIFY_PAIR_RESULT", value ? "true" : "false", v => _NOTIFY_PAIR_RESULT = v);
+            }
+
+            /// <summary>
+            /// 以「静默启动」方式开机自动运行时，是否发系统通知告知程序已在后台运行（默认开启）。
+            /// 手动启动（不带 --silent）时不提示。
+            /// </summary>
+            public static bool NOTIFY_SILENT_START
+            {
+                get => GetBool(ref _NOTIFY_SILENT_START, "NOTIFY_SILENT_START", true);
+                set => SetValue("NOTIFY_SILENT_START", value ? "true" : "false", v => _NOTIFY_SILENT_START = v);
             }
 
             /// <summary>

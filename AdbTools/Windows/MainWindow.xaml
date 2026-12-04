@@ -78,6 +78,12 @@
                                 <Setter TargetName="bg" Property="Background" Value="#FFEFF6FF"/>
                                 <Setter Property="Foreground" Value="#FF2A9FFF"/>
                             </Trigger>
+                            <!-- 不可用的选项（如静默启动下的“直接退出”）：灰字、不显示悬停高亮 -->
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="bg" Property="Background" Value="Transparent"/>
+                                <Setter Property="Foreground" Value="#FFB0B7C3"/>
+                                <Setter Property="Cursor" Value="Arrow"/>
+                            </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
@@ -254,6 +260,17 @@
                                         <TextBlock Grid.Column="1" Text="›" FontSize="15" Margin="10,0,0,0" Foreground="#FF9CA3AF" VerticalAlignment="Center"/>
                                     </Grid>
                                 </Button>
+                                <!-- 启动方式：鼠标划过展开二级菜单，单选（状态每次展开时读注册表） -->
+                                <Button x:Name="autoStartBtn" Style="{StaticResource PopupButtonStyle}" Margin="0,2,0,0" ToolTip="设置登录 Windows 后是否自动运行本程序，以及启动时是否显示主窗口" MouseEnter="autoStartBtn_MouseEnter" MouseLeave="optionItem_MouseLeave">
+                                    <Grid MinWidth="96">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="启动方式" VerticalAlignment="Center"/>
+                                        <TextBlock Grid.Column="1" Text="›" FontSize="15" Margin="10,0,0,0" Foreground="#FF9CA3AF" VerticalAlignment="Center"/>
+                                    </Grid>
+                                </Button>
                             </StackPanel>
                         </Border>
                         <!-- 置顶显示二级菜单：单选，对号表示当前状态 -->
@@ -418,6 +435,16 @@
                                             <TextBlock Grid.Column="1" Text="配对结果" VerticalAlignment="Center"/>
                                         </Grid>
                                     </Button>
+                                    <Button x:Name="notifySilentStartItem" Tag="silentStart" Style="{StaticResource PopupButtonStyle}" Margin="0,1,0,0" ToolTip="以「静默启动」方式开机自动运行时，用系统通知告知程序已在后台运行。&#10;手动打开程序时不会提示。" Click="notifyOption_Click">
+                                        <Grid MinWidth="126">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="16"/>
+                                                <ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock x:Name="notifySilentStartCheck" Text="✓" Foreground="#FF2A9FFF" Visibility="Collapsed"/>
+                                            <TextBlock Grid.Column="1" Text="静默启动" VerticalAlignment="Center"/>
+                                        </Grid>
+                                    </Button>
                                 </StackPanel>
                             </Border>
                         </Border>
@@ -436,7 +463,7 @@
                                             <TextBlock Grid.Column="1" Text="最小化到托盘" VerticalAlignment="Center"/>
                                         </Grid>
                                     </Button>
-                                    <Button x:Name="exitDirectItem" Tag="exit" Style="{StaticResource PopupButtonStyle}" Margin="0,1,0,0" ToolTip="点窗口的 × 时先确认，然后关闭所有窗口并退出程序。" Click="exitMode_Click">
+                                    <Button x:Name="exitDirectItem" Tag="exit" Style="{StaticResource PopupButtonStyle}" Margin="0,1,0,0" ToolTip="点窗口的 × 时先确认，然后关闭所有窗口并退出程序。" ToolTipService.ShowOnDisabled="True" Click="exitMode_Click">
                                         <Grid MinWidth="126">
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="16"/>
@@ -444,6 +471,44 @@
                                             </Grid.ColumnDefinitions>
                                             <TextBlock x:Name="exitDirectCheck" Text="✓" Foreground="#FF2A9FFF" Visibility="Collapsed"/>
                                             <TextBlock Grid.Column="1" Text="直接退出程序" VerticalAlignment="Center"/>
+                                        </Grid>
+                                    </Button>
+                                </StackPanel>
+                            </Border>
+                        </Border>
+                        <!-- 启动方式二级菜单：单选，对号表示注册表里的实际状态 -->
+                        <Border x:Name="autoStartColumn" Grid.Column="1" Visibility="Collapsed" Margin="4,39,0,0"
+                                Style="{StaticResource PopupSubCardStyle}">
+                            <Border MouseEnter="optionColumn_MouseEnter" MouseLeave="optionItem_MouseLeave">
+                                <StackPanel MinWidth="126">
+                                    <Button x:Name="autoStartOffItem" Tag="disabled" Style="{StaticResource PopupButtonStyle}" ToolTip="登录 Windows 后不自动运行，需要时手动打开本程序" Click="autoStartMode_Click">
+                                        <Grid MinWidth="126">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="16"/>
+                                                <ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock x:Name="autoStartOffCheck" Text="✓" Foreground="#FF2A9FFF" Visibility="Collapsed"/>
+                                            <TextBlock Grid.Column="1" Text="不自动启动" VerticalAlignment="Center"/>
+                                        </Grid>
+                                    </Button>
+                                    <Button x:Name="autoStartNormalItem" Tag="normal" Style="{StaticResource PopupButtonStyle}" Margin="0,1,0,0" ToolTip="登录 Windows 后自动运行并显示主窗口，打开即可使用" Click="autoStartMode_Click">
+                                        <Grid MinWidth="126">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="16"/>
+                                                <ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock x:Name="autoStartNormalCheck" Text="✓" Foreground="#FF2A9FFF" Visibility="Collapsed"/>
+                                            <TextBlock Grid.Column="1" Text="正常启动" VerticalAlignment="Center"/>
+                                        </Grid>
+                                    </Button>
+                                    <Button x:Name="autoStartSilentItem" Tag="silent" Style="{StaticResource PopupButtonStyle}" Margin="0,1,0,0" ToolTip="登录 Windows 后自动运行但不显示主窗口，仅驻留系统托盘后台&#10;适合配合「定时刷新」自动刷新设备列表" Click="autoStartMode_Click">
+                                        <Grid MinWidth="126">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="16"/>
+                                                <ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock x:Name="autoStartSilentCheck" Text="✓" Foreground="#FF2A9FFF" Visibility="Collapsed"/>
+                                            <TextBlock Grid.Column="1" Text="静默启动" VerticalAlignment="Center"/>
                                         </Grid>
                                     </Button>
                                 </StackPanel>

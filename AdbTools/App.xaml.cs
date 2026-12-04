@@ -1,11 +1,14 @@
 using System;
 using System.Diagnostics;
+using System.IO;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Interop;
 using System.Windows.Threading;
 using AdbTools.Notify;
 using AdbTools.RemoteControl;
@@ -25,11 +28,18 @@ namespace AdbTools
         [DllImport("User32.dll")]
         private static extern bool ShowWindowAsync(System.IntPtr hWnd, int cmdShow);
         [DllImport("User32.dll")]
+        private static extern bool ShowWindow(IntPtr hWnd, int cmdShow);
+        [DllImport("User32.dll")]
         private static extern bool SetForegroundWindow(System.IntPtr hWnd);
         [DllImport("User32.dll", CharSet = CharSet.Unicode)]
         private static extern int RegisterWindowMessage(string message);
         [DllImport("User32.dll")]
         private static extern bool PostMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
+        [DllImport("User32.dll")]
+        private static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);
+        private delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
+        [DllImport("User32.dll")]
+        private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint processId);
         [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
         private static extern int SetCurrentProcessExplicitAppUserModelID(string appId);
 
@@ -51,11 +61,35 @@ namespace AdbTools
         /// <summary>第二个实例用它通知已运行实例“把主窗口显示出来”。</summary>
         internal static int ShowMainWindowMessage { get; private set; }
 
+        /// <summary>
+        /// 跨进程唤出主窗口的命名事件。不依赖窗口消息：
+        /// 静默启动的主窗口只建了句柄、从未显示，可能收不到广播，内核事件更可靠。
+        /// </summary>
+        private const string ShowMainWindowEventName = "AdbTools.ShowMainWindow.IPC";
+
+        /// <summary>第一个实例持有的唤出事件（退出时释放）。</summary>
+        private static EventWaitHandle showMainWindowEvent;
+
+        /// <summary>在线程池上等待唤出事件的注册句柄。</summary>
+        private static RegisteredWaitHandle showMainWindowWait;
+
         /// <summary>系统托盘图标；程序启动后创建，退出时释放。</summary>
         internal static TrayIconHost TrayIcon { get; private set; }
 
         /// <summary>已确认退出：主窗口关闭时不再隐藏到托盘。</summary>
         internal static bool ExitRequested { get; private set; }
+
+        /// <summary>
+        /// 本次是否以「开机静默启动」方式运行（命令行带 --silent）：
+        /// 不显示主窗口，只在系统托盘里后台运行。
+        /// </summary>
+        internal static bool StartSilent { get; private set; }
+
+        /// <summary>
+        /// adb.exe 的完整路径。建窗前已完成存在性校验，主窗口与各子窗口统一取这里，
+        /// 避免多处拼接路径不一致。
+        /// </summary>
+        internal static string AdbExecutablePath { get; private set; }
 
         /// <summary>当前主窗口实例（可能已隐藏到托盘）。</summary>
         internal static MainWindow MainWindowInstance => Current?.MainWindow as MainWindow;
@@ -94,6 +128,9 @@ namespace AdbTools
             Process current = Process.GetCurrentProcess();
             Process[] processes = Process.GetProcessesByName(current.ProcessName);
             Process running = Array.Find(processes, p => p.Id != current.Id);
+            AppExceptionLog.WriteMessage("单实例",
+                "启动检查：同名进程 " + processes.Length + " 个，已有实例=" + (running != null ? running.Id.ToString() : "无"));
+
             if (running != null)
             {
                 HandleRunningInstance(running);
@@ -115,15 +152,219 @@ namespace AdbTools
             AppDomain.CurrentDomain.UnhandledException += CurrentDomain_UnhandledException;
             //Task线程内未捕获异常处理事件
             TaskScheduler.UnobservedTaskException += TaskScheduler_UnobservedTaskException;
+
+            StartSilent = HasCommandLineArgument(AutoStartManager.SilentArgument);
+
+            // 程序级基础资源：与窗口无关，放在建窗之前完成，
+            // 这样静默启动（不弹主窗口）时同样可靠；缺资源则直接退出，不再进窗口
+            if (!InitializeRuntimeResources())
+            {
+                Shutdown(1);
+                return;
+            }
+
+            // 主窗口不再由 StartupUri 创建：这里统一创建，
+            // 是否显示由静默标志决定
+            AdbTools.Windows.MainWindow main = new AdbTools.Windows.MainWindow();
+            MainWindow = main;
+
+            if (StartSilent)
+            {
+                // 静默启动不显示窗口，但必须先把窗口句柄建出来：
+                // 1) 第二个实例靠广播消息唤出主窗口，没有 HWND 就收不到消息；
+                // 2) 子窗口/对话框以主窗口为宿主时也要求句柄已存在。
+                // EnsureHandle 只创建句柄，不会显示窗口。
+                new WindowInteropHelper(main).EnsureHandle();
+                main.StartBackgroundWork();
+            }
+            else
+            {
+                main.Show();
+            }
+
+            // 窗口已创建，再注册唤出监听：保证事件到达时 MainWindow 一定存在，
+            // 后续双击带 --silent 的快捷方式时由第二个实例 Set 它。
+            StartShowMainWindowListener();
+
+            // 托盘图标：关闭窗口后继续后台运行，右键菜单提供常用操作与退出入口。
+            // 放到首帧渲染之后再创建，避免图标解码与菜单构建拖慢窗口出现（静默启动同样需要）
+            Dispatcher.BeginInvoke(new Action(InitializeTray), DispatcherPriority.ApplicationIdle);
+
+            // 静默启动提示：排在托盘创建之后执行（同优先级按入队顺序），
+            // 这样 Toast 不可用时还能退回托盘气泡
+            if (StartSilent)
+            {
+                Dispatcher.BeginInvoke(new Action(NotifySilentStarted), DispatcherPriority.ApplicationIdle);
+            }
+        }
+
+        /// <summary>
+        /// 静默启动后告知用户程序已在后台运行。
+        /// 由设置里的「消息提醒 → 静默启动」控制（默认开启）；手动启动不会走到这里。
+        /// </summary>
+        private static void NotifySilentStarted()
+        {
+            if (!Globals.AppSettings.NOTIFY_SILENT_START) return;
+
+            Notify("已在后台启动\r\nAdb连接工具正在系统托盘运行，点击托盘图标可打开主窗口。");
+        }
+
+        /// <summary>命令行里是否带指定参数（不区分大小写）</summary>
+        private static bool HasCommandLineArgument(string argument)
+        {
+            foreach (string arg in Environment.GetCommandLineArgs())
+            {
+                if (string.Equals(arg, argument, StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// 程序级基础资源初始化：只做与窗口无关的准备，建窗前调用，
+        /// 返回 false 表示缺少必需资源，调用方应直接退出。
+        /// </summary>
+        private static bool InitializeRuntimeResources()
+        {
+            // adb 工具集是全部功能的前提：缺任何一个都无法运行
+            string adbExe = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "adb.exe");
+            string adbDll1 = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "AdbWinApi.dll");
+            string adbDll2 = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "AdbWinUsbApi.dll");
+            if (!File.Exists(adbExe) || !File.Exists(adbDll1) || !File.Exists(adbDll2))
+            {
+                // 开机静默启动时不能弹框挡住桌面：只落日志，由调用方静默退出
+                if (StartSilent)
+                {
+                    AppExceptionLog.WriteMessage("启动检查", "adb工具集丢失，静默启动退出");
+                }
+                else
+                {
+                    // 此时主窗口还没创建，也未必能自绘窗口，保留系统对话框
+                    MessageBox.Show("adb工具集丢失，无法运行！", "提示", MessageBoxButton.OK, MessageBoxImage.Error);
+                }
+                return false;
+            }
+
+            AdbExecutablePath = adbExe;
+
+            // adb 31.0.2+ 默认禁用 mDNS 发现，而扫码配对依赖 mDNS 发现手机广播的配对服务。
+            // 仅设置环境变量（只影响本进程之后启动的 adb server，不触碰已在运行的 server）。
+            // 旧版 adb 忽略此变量，安全。
+            try
+            {
+                Environment.SetEnvironmentVariable("ADB_MDNS_OPENSCREEN", "1");
+            }
+            catch
+            {
+                // 设置失败不影响其它功能
+            }
+
+            // 配置文件中未设置代理时，将默认代理写入配置（首次启动即固定下来）
+            if (!Globals.AppSettings.IS_GITHUB_PROXY)
+            {
+                Globals.AppSettings.GITHUB_PROXY = Globals.AppSettings.GITHUB_PROXY;
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        /// 第一个实例注册唤出监听：第二个实例 Set 命名事件后，本实例在线程池
+        /// 收到信号，再切回 UI 线程把主窗口显示出来。
+        /// </summary>
+        private static void StartShowMainWindowListener()
+        {
+            try
+            {
+                // 第一个实例负责创建；createdNew 为 false 说明句柄已存在，直接复用
+                showMainWindowEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ShowMainWindowEventName);
+                showMainWindowWait = ThreadPool.RegisterWaitForSingleObject(
+                    showMainWindowEvent,
+                    (state, timedOut) =>
+                    {
+                        if (timedOut) return;
+                        AppExceptionLog.WriteMessage("单实例", "收到唤出主窗口事件");
+                        Application app = Current;
+                        if (app != null)
+                        {
+                            app.Dispatcher.BeginInvoke(new Action(ShowMainWindow));
+                        }
+                    },
+                    null,
+                    Timeout.Infinite,
+                    false);
+                AppExceptionLog.WriteMessage("单实例", "唤出事件监听已注册");
+            }
+            catch (Exception ex)
+            {
+                AppExceptionLog.Write("单实例", ex);
+            }
+        }
+
+        /// <summary>释放唤出事件监听（退出时调用）。</summary>
+        private static void StopShowMainWindowListener()
+        {
+            try { showMainWindowWait?.Unregister(null); } catch { }
+            showMainWindowWait = null;
+            try { showMainWindowEvent?.Dispose(); } catch { }
+            showMainWindowEvent = null;
+        }
+
+        /// <summary>
+        /// 第二个实例通知已运行实例显示主窗口。命名事件全程走内核对象，
+        /// 不受“创建后一直隐藏的窗口收不到广播”这一限制。成功返回 true。
+        /// </summary>
+        private static bool SignalShowMainWindow()
+        {
+            try
+            {
+                using (EventWaitHandle target = EventWaitHandle.OpenExisting(ShowMainWindowEventName))
+                {
+                    target.Set();
+                    return true;
+                }
+            }
+            catch
+            {
+                return false;
+            }
         }
 
         private void HandleRunningInstance(Process instance)
         {
-            // 已运行实例可能把主窗口隐藏到托盘，此时 MainWindowHandle 可能为 0，
-            // 先广播消息让它自己把窗口显示出来（隐藏的窗口也能收到广播）
+            // 首选命名事件：与窗口消息无关，静默启动的隐藏窗口同样能被唤醒
+            bool signalled = SignalShowMainWindow();
+            AppExceptionLog.WriteMessage("单实例", "通知已运行实例唤出主窗口，命名事件=" + signalled);
+
+            int targetPid = 0;
+            try { targetPid = instance.Id; } catch { }
+
+            // 静默启动时主窗口只 EnsureHandle 建了句柄、从未 Show 过：
+            // 这类"创建后一直隐藏"的窗口不会进入 HWND_BROADCAST 的投递目标，
+            // 光靠广播会石沉大海，必须按进程 ID 枚举它的顶层窗口（含隐藏窗口）直接投递。
+            if (targetPid != 0)
+            {
+                try
+                {
+                    EnumWindows((hwnd, _) =>
+                    {
+                        uint pid;
+                        GetWindowThreadProcessId(hwnd, out pid);
+                        if (pid == targetPid)
+                        {
+                            PostMessage(hwnd, ShowMainWindowMessage, IntPtr.Zero, IntPtr.Zero);
+                        }
+                        return true;
+                    }, IntPtr.Zero);
+                }
+                catch { }
+            }
+
+            // 广播 + 句柄兜底保留：兼容窗口曾显示过（收到过广播）的旧实例
             try { PostMessage(HwndBroadcast, ShowMainWindowMessage, IntPtr.Zero, IntPtr.Zero); } catch { }
 
-            // 旧版本或广播失败时仍用窗口句柄兜底
             try
             {
                 if (instance.MainWindowHandle != IntPtr.Zero)
@@ -153,8 +394,17 @@ namespace AdbTools
         internal static void ShowMainWindow()
         {
             MainWindow main = MainWindowInstance;
-            // 窗口已被关闭（直接退出模式下关闭瞬间）时不再尝试显示，避免调用已关闭窗口的 Show
-            if (main == null || !main.IsLoaded) return;
+
+            // 静默启动时窗口只创建了句柄、从未显示，IsLoaded 为 false 属于正常情况，
+            // 这里不能再用 IsLoaded 过滤；窗口已关闭时 Show 会抛异常，下面统一兜住
+            if (main == null) return;
+
+            // 通知回调可能来自后台线程，UI 操作必须回到主窗口的 Dispatcher
+            if (!main.Dispatcher.CheckAccess())
+            {
+                main.Dispatcher.BeginInvoke(new Action(ShowMainWindow));
+                return;
+            }
 
             try
             {
@@ -162,15 +412,35 @@ namespace AdbTools
                 {
                     main.WindowState = WindowState.Normal;
                 }
-                if (!main.IsVisible)
+
+                // 无条件 Show：Show 对已显示窗口是幂等的；静默启动时窗口只有句柄，
+                // 必须真正显示，不能再用 IsVisible 判断跳过。
+                main.Show();
+
+                // Win32 兜底：SW_SHOW 能把「只有句柄、从未显示」的隐藏窗口显示出来；
+                // SW_RESTORE 只对最小化窗口有效，对隐藏窗口无效，所以这里用 SW_SHOW。
+                IntPtr hwnd = new WindowInteropHelper(main).Handle;
+                if (hwnd != IntPtr.Zero)
                 {
-                    main.Show();
+                    ShowWindow(hwnd, 5); // SW_SHOW
+                    SetForegroundWindow(hwnd);
                 }
+
                 main.Activate();
+
+                // 与 PairWindow / ScreenSettingWindow 一致的强提醒手法：
+                // 从后台唤出时进程不在前台，Activate 可能只闪任务栏；置顶切换一次
+                // 把窗口压到最上层，再恢复用户原来的置顶设置。
+                bool topmost = main.Topmost;
+                main.Topmost = true;
+                main.Topmost = false;
+                main.Topmost = topmost;
+                main.Focus();
             }
-            catch
+            catch (Exception ex)
             {
-                // 窗口正在关闭等异常情况忽略
+                // 窗口正在关闭等异常情况忽略，但要留痕便于排查
+                AppExceptionLog.Write("唤出主窗口", ex);
             }
         }
 
@@ -282,6 +552,8 @@ namespace AdbTools
 
         protected override void OnExit(ExitEventArgs e)
         {
+            StopShowMainWindowListener();
+
             // Environment.Exit 会跳过终结器，托盘图标必须先自行释放，否则任务栏会残留
             TrayIconHost tray = TrayIcon;
             TrayIcon = null;
