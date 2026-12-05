@@ -1403,8 +1403,10 @@ namespace AdbTools.Windows
             };
 
             MenuItem copyAll = new MenuItem { Header = "复制完整信息" };
+            MenuIcon.SetIcon(copyAll, "IconCopy");
             copyAll.Click += (s, e) => CopyTextToClipboard(BuildFailureCopyText(failure));
             MenuItem copyError = new MenuItem { Header = "仅复制错误内容" };
+            MenuIcon.SetIcon(copyError, "IconCopy");
             copyError.Click += (s, e) => CopyTextToClipboard(errorText ?? string.Empty);
             menu.Items.Add(copyAll);
             menu.Items.Add(copyError);
@@ -2510,7 +2512,7 @@ namespace AdbTools.Windows
             {
                 // 兜底：静默启动下该按钮已禁用，这里防止状态刚变化时仍能点进来
                 Dialogs.Show("已开启静默启动：程序需要在开机后常驻托盘。\r\n" +
-                    "请先在「启动方式」里改为不自动启动或正常启动，再选择直接退出。",
+                    "请先在「开机自启」里改为不自动启动或正常启动，再选择直接退出。",
                     "关闭方式不可修改", MessageBoxImage.Information, this, topmostWhenOwnerless: true);
                 UpdateExitModeUi();
                 return;
@@ -2524,7 +2526,7 @@ namespace AdbTools.Windows
         }
 
         /// <summary>
-        /// 启动方式：单选，写当前用户注册表 Run 项（不自动启动 = 删除该值），选完即收起菜单。
+        /// 开机自启：单选，写当前用户注册表 Run 项（不自动启动 = 删除该值），选完即收起菜单。
         /// 不需要管理员权限：写 HKCU 属于当前用户自己的权限范围。
         /// </summary>
         private void autoStartMode_Click(object sender, RoutedEventArgs e)
@@ -2573,23 +2575,23 @@ namespace AdbTools.Windows
             }
         }
 
-        /// <summary>同步「启动方式」的对号：以注册表实际值为准（单选）</summary>
+        /// <summary>同步「开机自启」的对号：以注册表实际值为准（单选）</summary>
         private void UpdateAutoStartUi()
         {
             AutoStartMode mode = AutoStartManager.GetMode();
-            autoStartOffCheck.Visibility = mode == AutoStartMode.Disabled ? Visibility.Visible : Visibility.Collapsed;
-            autoStartNormalCheck.Visibility = mode == AutoStartMode.Normal ? Visibility.Visible : Visibility.Collapsed;
-            autoStartSilentCheck.Visibility = mode == AutoStartMode.Silent ? Visibility.Visible : Visibility.Collapsed;
+            MenuIcon.SetChecked(autoStartOffItem, mode == AutoStartMode.Disabled);
+            MenuIcon.SetChecked(autoStartNormalItem, mode == AutoStartMode.Normal);
+            MenuIcon.SetChecked(autoStartSilentItem, mode == AutoStartMode.Silent);
         }
 
         /// <summary>同步通知选项的对号。</summary>
         private void UpdateNotifyUi()
         {
-            notifyDeviceCheck.Visibility = Globals.AppSettings.NOTIFY_DEVICE_CHANGE ? Visibility.Visible : Visibility.Collapsed;
-            notifyInstallCheck.Visibility = Globals.AppSettings.NOTIFY_INSTALL_RESULT ? Visibility.Visible : Visibility.Collapsed;
-            notifyRemoteCheck.Visibility = Globals.AppSettings.NOTIFY_REMOTE_DISCONNECT ? Visibility.Visible : Visibility.Collapsed;
-            notifyPairCheck.Visibility = Globals.AppSettings.NOTIFY_PAIR_RESULT ? Visibility.Visible : Visibility.Collapsed;
-            notifySilentStartCheck.Visibility = Globals.AppSettings.NOTIFY_SILENT_START ? Visibility.Visible : Visibility.Collapsed;
+            MenuIcon.SetChecked(notifyDeviceItem, Globals.AppSettings.NOTIFY_DEVICE_CHANGE);
+            MenuIcon.SetChecked(notifyInstallItem, Globals.AppSettings.NOTIFY_INSTALL_RESULT);
+            MenuIcon.SetChecked(notifyRemoteItem, Globals.AppSettings.NOTIFY_REMOTE_DISCONNECT);
+            MenuIcon.SetChecked(notifyPairItem, Globals.AppSettings.NOTIFY_PAIR_RESULT);
+            MenuIcon.SetChecked(notifySilentStartItem, Globals.AppSettings.NOTIFY_SILENT_START);
         }
 
         /// <summary>
@@ -2607,13 +2609,13 @@ namespace AdbTools.Windows
             }
 
             bool toTray = Globals.AppSettings.CLOSE_TO_TRAY;
-            exitToTrayCheck.Visibility = toTray ? Visibility.Visible : Visibility.Collapsed;
-            exitDirectCheck.Visibility = toTray ? Visibility.Collapsed : Visibility.Visible;
+            MenuIcon.SetChecked(exitToTrayItem, toTray);
+            MenuIcon.SetChecked(exitDirectItem, !toTray);
 
             // 禁用的选项要能说明原因（ToolTipService.ShowOnDisabled 已在 XAML 打开）
             exitDirectItem.IsEnabled = !silentAutoStart;
             exitDirectItem.ToolTip = silentAutoStart
-                ? "已开启静默启动，程序需要常驻托盘。\r\n请先在「启动方式」里改为不自动启动或正常启动，再选择直接退出。"
+                ? "已开启静默启动，程序需要常驻托盘。\r\n请先在「开机自启」里改为不自动启动或正常启动，再选择直接退出。"
                 : "点窗口的 × 时先确认，然后关闭所有窗口并退出程序。";
         }
 
@@ -2634,12 +2636,12 @@ namespace AdbTools.Windows
         /// <summary>同步「置顶显示」二级菜单的对号（单选）</summary>
         private void UpdateTopmostUi()
         {
-            topmostOnCheck.Visibility = this.Topmost ? Visibility.Visible : Visibility.Collapsed;
-            topmostOffCheck.Visibility = this.Topmost ? Visibility.Collapsed : Visibility.Visible;
+            MenuIcon.SetChecked(topmostOnItem, this.Topmost);
+            MenuIcon.SetChecked(topmostOffItem, !this.Topmost);
         }
 
         /// <summary>当前展开的二级菜单及其对应的主菜单项</summary>
-        private Border _activeOptionColumn;
+        private FrameworkElement _activeOptionColumn;
         private FrameworkElement _activeOptionAnchor;
 
         /// <summary>鼠标进入「置顶显示」：展开单选二级菜单</summary>
@@ -2671,7 +2673,7 @@ namespace AdbTools.Windows
         }
 
         /// <summary>
-        /// 鼠标进入「启动方式」：展开三态单选二级菜单。
+        /// 鼠标进入「开机自启」：展开三态单选二级菜单。
         /// 状态不存配置，每次展开都直接读当前用户注册表 Run 项（微秒级，不会卡顿），
         /// 因此用户在任务管理器里手动启停过启动项之后，这里显示的对号也是真实的。
         /// </summary>
@@ -2695,7 +2697,7 @@ namespace AdbTools.Windows
         }
 
         /// <summary>展开指定二级菜单，并把它的顶边对齐到对应的主菜单项</summary>
-        private void ShowOptionColumn(Border column, FrameworkElement anchor)
+        private void ShowOptionColumn(FrameworkElement column, FrameworkElement anchor)
         {
             hideIntervalTimer?.Stop();
 
@@ -2712,7 +2714,7 @@ namespace AdbTools.Windows
         }
 
         /// <summary>二级菜单顶边与主菜单项顶边对齐（按实际布局算，不写死像素偏移）</summary>
-        private void AlignOptionColumn(Border column, FrameworkElement anchor)
+        private void AlignOptionColumn(FrameworkElement column, FrameworkElement anchor)
         {
             try
             {
@@ -2730,7 +2732,7 @@ namespace AdbTools.Windows
         {
             hideIntervalTimer.Stop();
 
-            Border column = _activeOptionColumn;
+            FrameworkElement column = _activeOptionColumn;
             FrameworkElement anchor = _activeOptionAnchor;
             if (column != null && column.IsMouseOver) return;
             if (anchor != null && anchor.IsMouseOver) return;
@@ -2811,13 +2813,7 @@ namespace AdbTools.Windows
                 int seconds;
                 if (!int.TryParse(item.Tag.ToString(), out seconds)) continue;
 
-                Grid content = item.Content as Grid;
-                if (content == null || content.Children.Count == 0) continue;
-
-                TextBlock check = content.Children[0] as TextBlock;
-                if (check == null) continue;
-
-                check.Visibility = seconds == refreshIntervalSeconds ? Visibility.Visible : Visibility.Collapsed;
+                MenuIcon.SetChecked(item, seconds == refreshIntervalSeconds);
             }
         }
         #endregion

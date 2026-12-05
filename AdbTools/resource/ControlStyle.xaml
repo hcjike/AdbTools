@@ -1,6 +1,7 @@
 ﻿<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-                    xmlns:common="clr-namespace:AdbTools.Common" >
+                    xmlns:common="clr-namespace:AdbTools.Common"
+                    xmlns:customcontrol="clr-namespace:AdbTools.CustomControl" >
 
     <Style x:Key="UserButtonStyle" TargetType="{x:Type Button}">
         <Setter Property="Cursor" Value="Hand" />
@@ -55,20 +56,148 @@
     </Style>
 
 
-    <!--菜单项：圆角悬停高亮 + 子菜单弹窗（带投影）-->
+    <!--
+        ===================================================================
+        菜单图标几何（16×16 画布、线性描边、不填色）。
+        这里只存几何数据，粗细与颜色由下面的 MenuIconPath 统一定义，
+        所以同一份图标放在菜单项、右键菜单、下拉按钮里粗细与风格完全一致。
+        图标颜色跟随控件 Foreground：悬停变蓝时图标自动变蓝。
+        ===================================================================
+    -->
+    <!-- 通用：设置（齿轮）、关于 -->
+    <PathGeometry x:Key="IconGear" Figures="M3.4,8 A4.6,4.6 0 0 1 12.6,8 A4.6,4.6 0 0 1 3.4,8 M5.4,8 A2.6,2.6 0 0 1 10.6,8 A2.6,2.6 0 0 1 5.4,8 M12.6,8 L14.4,8 M11.25,11.25 L12.53,12.53 M8,12.6 L8,14.4 M4.75,11.25 L3.47,12.53 M3.4,8 L1.6,8 M4.75,4.75 L3.47,3.47 M8,3.4 L8,1.6 M11.25,4.75 L12.53,3.47"/>
+    <PathGeometry x:Key="IconSliders" Figures="M2.5,5 L13.5,5 M2.5,11 L13.5,11 M5.7,2.6 L5.7,7.4 M10.3,8.6 L10.3,13.4"/>
+    <PathGeometry x:Key="IconInfo" Figures="M1.5,8 A6.5,6.5 0 0 1 14.5,8 A6.5,6.5 0 0 1 1.5,8 M7.6,4.8 L8.4,4.8 M8,7.4 L8,11.6"/>
+    <!-- 首页设置菜单 -->
+    <PathGeometry x:Key="IconPin" Figures="M8,13.6 L8,5.2 M4.4,8.6 L8,5 L11.6,8.6 M2.6,2.6 L13.4,2.6"/>
+    <PathGeometry x:Key="IconClock" Figures="M1.5,8 A6.5,6.5 0 0 1 14.5,8 A6.5,6.5 0 0 1 1.5,8 M8,4.4 L8,8.4 L10.8,9.8"/>
+    <PathGeometry x:Key="IconBell" Figures="M3.5,11.4 L4.6,9.9 L4.6,6.9 A3.4,3.4 0 0 1 11.4,6.9 L11.4,9.9 L12.5,11.4 Z M6.4,13.4 A1.6,1.6 0 0 0 9.6,13.4"/>
+    <PathGeometry x:Key="IconWindowClose" Figures="M2.5,3 L13.5,3 L13.5,13 L2.5,13 Z M2.5,6 L13.5,6 M6.2,8.6 L9.8,12.2 M9.8,8.6 L6.2,12.2"/>
+    <PathGeometry x:Key="IconPlay" Figures="M1.5,8 A6.5,6.5 0 0 1 14.5,8 A6.5,6.5 0 0 1 1.5,8 M6.6,5.2 L11,8 L6.6,10.8 Z"/>
+    <PathGeometry x:Key="IconCode" Figures="M5.8,4.8 L2.6,8 L5.8,11.2 M10.2,4.8 L13.4,8 L10.2,11.2"/>
+    <PathGeometry x:Key="IconGlobe" Figures="M1.5,8 A6.5,6.5 0 0 1 14.5,8 A6.5,6.5 0 0 1 1.5,8 M1.5,8 L14.5,8 M8,1.5 A3.2,6.5 0 0 1 8,14.5 M8,1.5 A3.2,6.5 0 0 0 8,14.5"/>
+    <!-- 文件夹 / 文件 / 传输 -->
+    <PathGeometry x:Key="IconFolder" Figures="M2,12.6 L2,4.4 L6.2,4.4 L7.6,6.2 L14,6.2 L14,12.6 Z"/>
+    <PathGeometry x:Key="IconFolderOpen" Figures="M2,12.6 L2,4.4 L6.2,4.4 L7.6,6.2 L12.4,6.2 L12.4,8.2 M2,12.6 L4.4,7.6 L15,7.6 L12.6,12.6 Z"/>
+    <PathGeometry x:Key="IconFolderPlus" Figures="M2,12.6 L2,4.4 L6.2,4.4 L7.6,6.2 L14,6.2 L14,12.6 Z M8,8.4 L8,11.6 M6.4,10 L9.6,10"/>
+    <PathGeometry x:Key="IconFolderUp" Figures="M2,12.6 L2,4.4 L6.2,4.4 L7.6,6.2 L14,6.2 L14,12.6 Z M8,11.8 L8,8.2 M6.5,9.7 L8,8.2 L9.5,9.7"/>
+    <PathGeometry x:Key="IconDownload" Figures="M8,2.4 L8,10.2 M4.6,6.8 L8,10.2 L11.4,6.8 M2.6,13.4 L13.4,13.4"/>
+    <PathGeometry x:Key="IconUpload" Figures="M8,10.6 L8,2.8 M4.6,6.2 L8,2.8 L11.4,6.2 M2.6,13.4 L13.4,13.4"/>
+    <PathGeometry x:Key="IconOpenExternal" Figures="M9.4,2.6 L13.4,2.6 L13.4,6.6 M13.4,2.6 L8,8 M6.2,2.6 L2.6,2.6 L2.6,13.4 L13.4,13.4 L13.4,9.8"/>
+    <PathGeometry x:Key="IconDoc" Figures="M4,1.8 L9.4,1.8 L12,4.4 L12,14.2 L4,14.2 Z M6.2,8 L9.8,8 M6.2,10.6 L9.8,10.6"/>
+    <!-- 上传文件：文档 + 向上箭头，按文件管理器工具栏按钮的图形比例绘制（工具栏是实心，这里用描边） -->
+    <PathGeometry x:Key="IconFileUpload" Figures="M2.7,1.4 L9.3,1.4 L13.3,5.4 L13.3,14.6 L2.7,14.6 Z M8,6 L5.3,8.7 L7,8.7 L7,11.6 L9,11.6 L9,8.7 L10.7,8.7 Z"/>
+    <PathGeometry x:Key="IconPencil" Figures="M2.6,13.4 L6.2,12.6 L13.4,5.4 L10.6,2.6 L3.4,9.8 Z M9.8,3.4 L12.6,6.2"/>
+    <PathGeometry x:Key="IconTrash" Figures="M2.8,4.4 L13.2,4.4 M6.4,4.4 L6.4,2.4 L9.6,2.4 L9.6,4.4 M4.4,4.4 L5.4,13.6 L10.6,13.6 L11.6,4.4 M6.9,6.9 L7.2,11.1 M9.1,6.9 L8.8,11.1"/>
+    <PathGeometry x:Key="IconTrashAll" Figures="M2.8,3.6 L13.2,3.6 M6.4,3.6 L6.4,1.8 L9.6,1.8 L9.6,3.6 M4.4,3.6 L5.3,11.4 L10.7,11.4 L11.6,3.6 M2.4,13.8 L13.6,13.8"/>
+    <PathGeometry x:Key="IconEraser" Figures="M6.2,12.4 L2.6,8.8 L9,2.4 L12.6,6 Z M4.8,14.6 L13.4,14.6"/>
+    <PathGeometry x:Key="IconCopy" Figures="M5.4,5.4 L13.2,5.4 L13.2,13.2 L5.4,13.2 Z M3,10.6 L3,2.8 L10.8,2.8"/>
+    <PathGeometry x:Key="IconSearch" Figures="M7.2,2.6 A4.6,4.6 0 0 1 7.2,11.8 A4.6,4.6 0 0 1 7.2,2.6 M10.6,10.6 L14,14"/>
+    <PathGeometry x:Key="IconList" Figures="M2.6,4.4 L13.4,4.4 M2.6,8 L13.4,8 M2.6,11.6 L13.4,11.6"/>
+    <PathGeometry x:Key="IconRefresh" Figures="M10.6,3.5 A5.2,5.2 0 1 1 5.4,3.5 M5.4,3.5 L5.4,6.1 M5.4,3.5 L2.8,3.5"/>
+    <!-- 设备相关 -->
+    <PathGeometry x:Key="IconRemote" Figures="M3.5,2 L12.5,7.4 L8.6,8.2 L10.6,12.6 L8.8,13.4 L6.7,9.1 L3.5,11.6 Z"/>
+    <PathGeometry x:Key="IconApps" Figures="M2.6,2.6 L7,2.6 L7,7 L2.6,7 Z M9,2.6 L13.4,2.6 L13.4,7 L9,7 Z M2.6,9 L7,9 L7,13.4 L2.6,13.4 Z M9,9 L13.4,9 L13.4,13.4 L9,13.4 Z"/>
+    <PathGeometry x:Key="IconTerminal" Figures="M1.8,3 L14.2,3 L14.2,13 L1.8,13 Z M4.6,6.4 L6.8,8.4 L4.6,10.4 M8.6,10.8 L11.4,10.8"/>
+    <PathGeometry x:Key="IconPulse" Figures="M1.6,8 L4.4,8 L6,4.2 L9,11.8 L10.6,8 L14.4,8"/>
+    <PathGeometry x:Key="IconBug" Figures="M5.6,5.4 L10.4,5.4 L10.4,9.6 A2.4,2.4 0 0 1 5.6,9.6 Z M6.6,3.4 L7.6,5.4 M9.4,3.4 L8.4,5.4 M2.8,7.2 L5.6,7.2 M2.8,10.4 L5.6,10.4 M10.4,7.2 L13.2,7.2 M10.4,10.4 L13.2,10.4"/>
+    <PathGeometry x:Key="IconWarning" Figures="M8,2.2 L14.4,13.6 L1.6,13.6 Z M8,6.2 L8,9.6 M7.7,11.4 L8.3,11.4"/>
+    <PathGeometry x:Key="IconPackage" Figures="M8,1.6 L14,4.6 L14,11.4 L8,14.4 L2,11.4 L2,4.6 Z M2,4.6 L8,7.6 L14,4.6 M8,7.6 L8,14.4"/>
+    <PathGeometry x:Key="IconMonitor" Figures="M2,3.4 L14,3.4 L14,10.6 L2,10.6 Z M5.6,13.4 L10.4,13.4 M8,10.6 L8,13.4"/>
+    <PathGeometry x:Key="IconReset" Figures="M4,4.2 L4,8.6 A3.6,3.6 0 0 0 11.2,8.6 L11.2,4.2 M4,4.2 L1.8,6.4 M4,4.2 L6.2,6.4"/>
+    <!-- 百分比（DPI 缩放比例） -->
+    <PathGeometry x:Key="IconPercent" Figures="M4.4,4.2 A1.5,1.5 0 0 1 4.4,7.2 A1.5,1.5 0 0 1 4.4,4.2 M11.6,8.8 A1.5,1.5 0 0 1 11.6,11.8 A1.5,1.5 0 0 1 11.6,8.8 M11.6,3.8 L4.4,12.2"/>
+    <!-- 整体恢复（分辨率 + DPI 一起）：圆形外框 + 内部回转箭头 -->
+    <PathGeometry x:Key="IconRestoreAll" Figures="M2.6,8 A5.4,5.4 0 0 1 13.4,8 A5.4,5.4 0 0 1 2.6,8 M5.8,5.4 L5.8,8.6 A2.2,2.2 0 0 0 10.2,8.6 L10.2,5.4 M5.8,5.4 L4.4,6.8 M5.8,5.4 L7.2,6.8"/>
+    <PathGeometry x:Key="IconPower" Figures="M8,2.2 L8,7.8 M4.4,4.4 A5.2,5.2 0 1 0 11.6,4.4"/>
+    <PathGeometry x:Key="IconCircleX" Figures="M1.5,8 A6.5,6.5 0 0 1 14.5,8 A6.5,6.5 0 0 1 1.5,8 M5.6,5.6 L10.4,10.4 M10.4,5.6 L5.6,10.4"/>
+    <PathGeometry x:Key="IconStop" Figures="M1.5,8 A6.5,6.5 0 0 1 14.5,8 A6.5,6.5 0 0 1 1.5,8 M5.8,5.8 L10.2,5.8 L10.2,10.2 L5.8,10.2 Z"/>
+    <PathGeometry x:Key="IconPhone" Figures="M5.4,1.8 L10.6,1.8 L10.6,14.2 L5.4,14.2 Z M7.2,12.2 L8.8,12.2"/>
+    <PathGeometry x:Key="IconWifi" Figures="M2.4,6.6 A8,8 0 0 1 13.6,6.6 M4.7,9.3 A5,5 0 0 1 11.3,9.3 M6.9,11.7 A2,2 0 0 1 9.1,11.7 M7.8,13.4 L8.2,13.4"/>
+    <PathGeometry x:Key="IconExit" Figures="M9.4,2.6 L13.4,2.6 L13.4,13.4 L9.4,13.4 M2.6,8 L10.2,8 M7.6,5.4 L10.2,8 L7.6,10.6"/>
+    <!-- 最小化到托盘：窗口 + 底部横线 -->
+    <PathGeometry x:Key="IconMinimize" Figures="M2.5,2.5 L13.5,2.5 L13.5,13.5 L2.5,13.5 Z M6,10.2 L10,10.2"/>
+    <!-- 普通窗口（正常显示界面） -->
+    <PathGeometry x:Key="IconWindow" Figures="M2.5,3 L13.5,3 L13.5,13 L2.5,13 Z M2.5,6 L13.5,6"/>
+    <!-- 禁止（不自动启动）：圆 + 斜杠 -->
+    <PathGeometry x:Key="IconBan" Figures="M1.5,8 A6.5,6.5 0 0 1 14.5,8 A6.5,6.5 0 0 1 1.5,8 M3.6,3.6 L12.4,12.4"/>
+
+    <!-- 图标列可见性：没设图标的项整列收起 -->
+    <common:MenuIconVisibilityConverter x:Key="MenuIconVisibility"/>
+    <!-- 对号列可见性：未勾选时保留占位，保证同组图标对齐 -->
+    <common:MenuIconCheckVisibilityConverter x:Key="MenuIconCheckVisibility"/>
+
+    <!-- 菜单图标画笔（用在菜单项 / 下拉按钮的模板里）：几何与颜色都取自模板所属控件 -->
+    <Style x:Key="MenuIconPath" TargetType="{x:Type Path}">
+        <Setter Property="Width" Value="16"/>
+        <Setter Property="Height" Value="16"/>
+        <Setter Property="Stretch" Value="None"/>
+        <Setter Property="Fill" Value="Transparent"/>
+        <Setter Property="Data" Value="{Binding Path=(common:MenuIcon.Data), RelativeSource={RelativeSource TemplatedParent}}"/>
+        <Setter Property="Stroke" Value="{Binding Foreground, RelativeSource={RelativeSource TemplatedParent}}"/>
+        <Setter Property="StrokeThickness" Value="1.3"/>
+        <Setter Property="StrokeStartLineCap" Value="Round"/>
+        <Setter Property="StrokeEndLineCap" Value="Round"/>
+        <Setter Property="StrokeLineJoin" Value="Round"/>
+        <Setter Property="SnapsToDevicePixels" Value="True"/>
+    </Style>
+
+    <!-- 内联图标画笔：Path 直接写在按钮内容里（不在模板中）时用，颜色跟随最近的按钮 -->
+    <Style x:Key="MenuIconInlinePath" TargetType="{x:Type Path}" BasedOn="{StaticResource MenuIconPath}">
+        <Setter Property="Data" Value="{x:Null}"/>
+        <Setter Property="Stroke" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"/>
+    </Style>
+
+    <!--
+        菜单卡片：所有弹出菜单（右键菜单、下拉菜单、首页菜单、二级菜单）共用的外壳。
+        白底 + 8px 圆角 + 细描边 + 柔和投影，各处只引用这一份，保证观感一致。
+
+        投影单独放在一层空 Border 上，内容层不过 Effect：
+        Effect 会把整棵子树先渲染进离屏位图，卡片宽度又常带小数，文字与图标因此发虚。
+    -->
+    <Style TargetType="{x:Type customcontrol:MenuCard}">
+        <Setter Property="SnapsToDevicePixels" Value="True"/>
+        <Setter Property="UseLayoutRounding" Value="True"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type customcontrol:MenuCard}">
+                    <Grid>
+                        <!-- 投影层：只承载 Effect，不装入任何内容 -->
+                        <Border Background="White" CornerRadius="8"
+                                BorderBrush="#FFD5D9DF" BorderThickness="1" SnapsToDevicePixels="True">
+                            <Border.Effect>
+                                <DropShadowEffect BlurRadius="16" ShadowDepth="0" Color="#FF1F2937" Opacity="0.24"/>
+                            </Border.Effect>
+                        </Border>
+                        <!-- 内容层：与投影层同尺寸同描边，文字与图标不受投影影响 -->
+                        <Border Background="White" CornerRadius="8"
+                                BorderBrush="#FFD5D9DF" BorderThickness="1"
+                                Padding="4" SnapsToDevicePixels="True">
+                            <ContentPresenter/>
+                        </Border>
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!--菜单项：圆角悬停高亮 + 图标列 + 子菜单弹窗（带投影）-->
     <Style x:Key="UserMenuItemStyle" TargetType="{x:Type MenuItem}">
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="Padding" Value="10,6" />
-        <Setter Property="Foreground" Value="Black" />
+        <Setter Property="FontSize" Value="12.5" />
+        <Setter Property="Foreground" Value="#FF1F2937" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="{x:Type MenuItem}">
                     <Grid>
                         <!-- 悬停高亮行（圆角） -->
-                        <Border x:Name="bg" Background="Transparent" CornerRadius="4" SnapsToDevicePixels="True"/>
+                        <Border x:Name="bg" Background="Transparent" CornerRadius="5" SnapsToDevicePixels="True"/>
                         <Grid Margin="{TemplateBinding Padding}">
                             <Grid.ColumnDefinitions>
                                 <!-- 勾选列：Auto，只有可勾选的项才占位；其余菜单项左侧不留白 -->
+                                <ColumnDefinition Width="Auto"/>
+                                <!-- 图标列：未设图标时整列收起，文字自动贴左 -->
                                 <ColumnDefinition Width="Auto"/>
                                 <ColumnDefinition Width="*"/>
                                 <ColumnDefinition Width="Auto"/>
@@ -79,22 +208,34 @@
                                       Fill="#FF2A9FFF" Width="14" Height="14" Stretch="Uniform"
                                       HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed"/>
                             </Border>
-                            <ContentPresenter Grid.Column="1" ContentSource="Header" RecognizesAccessKey="True" VerticalAlignment="Center"/>
+                            <!-- 图标：由 common:MenuIcon.Data 提供几何，颜色跟随本项 Foreground -->
+                            <Grid x:Name="iconHost" Grid.Column="1" Width="16" Height="16" Margin="0,0,10,0"
+                                  VerticalAlignment="Center"
+                                  Visibility="{Binding Path=(common:MenuIcon.Data), RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource MenuIconVisibility}}">
+                                <Path x:Name="iconPath" Style="{StaticResource MenuIconPath}"/>
+                            </Grid>
+                            <ContentPresenter Grid.Column="2" ContentSource="Header" RecognizesAccessKey="True" VerticalAlignment="Center"/>
                             <!-- 子菜单箭头（仅含子项的菜单显示） -->
-                            <Path x:Name="arrow" Grid.Column="2" Data="M0,0 L4.5,4.5 L0,9 Z" Fill="#FF9CA3AF" Margin="10,0,2,0" VerticalAlignment="Center" Visibility="Collapsed"/>
+                            <Path x:Name="arrow" Grid.Column="3" Data="M0,0 L4.5,4.5 L0,9 Z" Fill="#FF9CA3AF" Margin="10,0,2,0" VerticalAlignment="Center" Visibility="Collapsed"/>
                         </Grid>
-                        <!-- 子菜单弹窗 -->
-                        <Popup x:Name="SubMenuPopup" AllowsTransparency="True" Focusable="False" HorizontalOffset="0" VerticalOffset="0"
+                        <!--
+                            子菜单弹窗：卡片间隙 16px（父卡片右边缘到子卡片左边缘）。
+                            父卡片右边缘比鼠标行右边缘多 5px（1px 边框 + 4px 内边距），左侧留白 12px 给投影，
+                            故 卡片间隙 = HorizontalOffset + 12 - 5，取 9 即得 16px。
+                            为什么不是首页的 4px：子卡片投影往左散 12px，
+                              4px → 投影压在父卡片上；12px → 投影正好顶到父卡片边缘，看着紧贴；
+                              16px → 投影与父卡片之间留出约 4px 干净缝隙，才有“一小条间隔”。
+                            想再松一点就继续加大：13 → 20px，17 → 24px。
+                            纵向取 -8，抵消顶部 8px 投影留白，让子卡片顶边对齐鼠标所在行。
+                        -->
+                        <Popup x:Name="SubMenuPopup" AllowsTransparency="True" Focusable="False" HorizontalOffset="9" VerticalOffset="-8"
                                IsOpen="{Binding IsSubmenuOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}"
                                Placement="Right" PopupAnimation="Fade" SnapsToDevicePixels="True">
-                            <!-- 外层留出投影空间，避免阴影被弹窗边缘裁剪 -->
-                            <Grid Margin="0,0,16,16">
-                                <Border Background="White" CornerRadius="8" BorderBrush="#FFD5D9DF" BorderThickness="1" Padding="4" SnapsToDevicePixels="True">
-                                    <Border.Effect>
-                                        <DropShadowEffect BlurRadius="16" ShadowDepth="0" Color="#FF1F2937" Opacity="0.24"/>
-                                    </Border.Effect>
+                            <!-- 外层四周留出投影空间（左/上同样要留，投影才不会被弹窗边缘裁掉） -->
+                            <Grid Margin="12,8,16,16">
+                                <customcontrol:MenuCard>
                                     <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle"/>
-                                </Border>
+                                </customcontrol:MenuCard>
                             </Grid>
                         </Popup>
                     </Grid>
@@ -120,6 +261,25 @@
                             <Setter Property="Opacity" Value="0.5"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!--
+        菜单里的分组提示条（如文件管理器右键菜单里的「当前文件夹 / 选中项」）：
+        浅色底、小字、不可点击，用来标出后续操作作用在谁身上。
+    -->
+    <Style x:Key="UserMenuHintItemStyle" TargetType="{x:Type MenuItem}">
+        <Setter Property="IsEnabled" Value="False"/>
+        <Setter Property="Focusable" Value="False"/>
+        <Setter Property="FontSize" Value="12.5"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type MenuItem}">
+                    <Border Background="#FFEFF3F8" CornerRadius="5" Margin="2,3" Padding="26,4,8,4">
+                        <ContentPresenter ContentSource="Header" RecognizesAccessKey="False" VerticalAlignment="Center"/>
+                    </Border>
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
@@ -162,18 +322,26 @@
         </Setter>
     </Style>
 
-    <!--右键菜单容器：白底圆角 + 投影-->
+    <!--右键菜单容器：与首页下拉菜单共用同一张卡片样式（白底圆角 + 投影）-->
     <Style TargetType="{x:Type ContextMenu}">
+        <Setter Property="FontSize" Value="12.5"/>
+        <Setter Property="Foreground" Value="#FF1F2937"/>
+        <!--
+            卡片四周要留出投影空间（与首页下拉菜单的 12,8,16,16 一致），否则左侧和上方没有空间，
+            投影会被弹窗边缘裁掉，只剩右下角有影，看起来就与主菜单不是同一套效果。
+            留白后再用负偏移抵消左/上这两块空白，菜单仍然贴着鼠标弹出。
+        -->
+        <!-- 关掉系统给弹窗加的那圈方形阴影，只保留卡片自己的柔和投影，避免两种影子叠在一起 -->
+        <Setter Property="HasDropShadow" Value="False"/>
+        <Setter Property="HorizontalOffset" Value="-12"/>
+        <Setter Property="VerticalOffset" Value="-8"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="{x:Type ContextMenu}">
-                    <Grid Margin="0,0,16,16">
-                        <Border Background="White" CornerRadius="8" BorderBrush="#FFD5D9DF" BorderThickness="1" Padding="4" SnapsToDevicePixels="True">
-                            <Border.Effect>
-                                <DropShadowEffect BlurRadius="16" ShadowDepth="0" Color="#FF1F2937" Opacity="0.24"/>
-                            </Border.Effect>
+                    <Grid Margin="12,8,16,16">
+                        <customcontrol:MenuCard>
                             <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle"/>
-                        </Border>
+                        </customcontrol:MenuCard>
                     </Grid>
                 </ControlTemplate>
             </Setter.Value>
@@ -185,7 +353,7 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="{x:Type Separator}">
-                    <Border Height="1" Background="#FFEEF0F3" Margin="10,4" SnapsToDevicePixels="True"/>
+                    <Border Height="1" Background="#FFEEF0F3" Margin="12,4" SnapsToDevicePixels="True"/>
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
@@ -409,11 +577,7 @@
                             <!--Popup 可显示 ComboBox 中的项列表。IsOpen 已数据绑定到通过 ComboBoxToggleButton 来切换的 IsDropDownOpen-->
                             <Popup IsOpen="{TemplateBinding IsDropDownOpen}" Placement="Bottom" x:Name="Popup" Focusable="False" AllowsTransparency="True" PopupAnimation="Fade">
                                 <Grid Margin="0,2,16,16" MinWidth="{TemplateBinding ActualWidth}" x:Name="DropDown" SnapsToDevicePixels="True">
-                                    <Border x:Name="DropDownBorder" BorderBrush="#FFD5D9DF" BorderThickness="1" CornerRadius="8" Background="White">
-                                        <Border.Effect>
-                                            <DropShadowEffect BlurRadius="16" ShadowDepth="0" Color="#FF1F2937" Opacity="0.24"/>
-                                        </Border.Effect>
-                                    </Border>
+                                    <customcontrol:MenuCard x:Name="DropDownBorder"/>
                                     <ScrollViewer Margin="4"  SnapsToDevicePixels="True" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" CanContentScroll="True">
                                         <!--StackPanel 用于显示子级，方法是将 IsItemsHost 设置为 True-->
                                         <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Contained" Background="White"/>

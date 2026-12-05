@@ -1,6 +1,7 @@
 <Window x:Class="AdbTools.MessageDialog"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:common="clr-namespace:AdbTools.Common"
         Title="提示" FontSize="13" MinWidth="300" MaxWidth="620"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         ResizeMode="NoResize" SizeToContent="WidthAndHeight"
@@ -57,7 +58,8 @@
                                LineHeight="20" LineStackingStrategy="BlockLineHeight">
                         <TextBlock.ContextMenu>
                             <ContextMenu>
-                                <MenuItem Header="复制全部" Click="CopyContent_Click"/>
+                                <MenuItem Header="复制全部" Click="CopyContent_Click"
+                                          common:MenuIcon.Data="{StaticResource IconCopy}"/>
                             </ContextMenu>
                         </TextBlock.ContextMenu>
                     </TextBlock>

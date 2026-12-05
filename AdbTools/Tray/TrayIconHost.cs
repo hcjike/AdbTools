@@ -17,31 +17,24 @@ namespace AdbTools.Tray
     /// </summary>
     internal sealed class TrayIconHost : IDisposable
     {
+        /// <summary>菜单项文字的最大宽度：超长设备名在此截断成省略号，避免菜单被撑得无限宽。</summary>
+        private const double MenuTextMaxWidth = 220;
+
         private readonly TaskbarIcon _icon;
-        private readonly MenuItem _remoteMenuItem;
-        private readonly MenuItem _appListMenuItem;
-        private readonly MenuItem _apkInstallMenuItem;
-        private readonly MenuItem _fileMenuItem;
-        private readonly MenuItem _shellMenuItem;
-        private readonly MenuItem _realtimeLogMenuItem;
-        private readonly MenuItem _disconnectMenuItem;
         private readonly MenuItem _refreshIntervalMenuItem;
         private readonly List<MenuItem> _refreshIntervalItems = new List<MenuItem>();
+        /// <summary>托盘菜单顶部动态插入的设备项（每台设备一个二级菜单），每次打开菜单重建。</summary>
+        private readonly List<MenuItem> _deviceEntries = new List<MenuItem>();
+        /// <summary>设备区之后的固定菜单项，与设备区一起按顺序重建。</summary>
+        private readonly List<object> _staticItems = new List<object>();
+        private readonly ContextMenu _menu;
 
         private bool _disposed;
 
         public TrayIconHost()
         {
-            _remoteMenuItem = new MenuItem { Header = "远程控制" };
-            _appListMenuItem = new MenuItem { Header = "应用列表" };
-            _apkInstallMenuItem = new MenuItem { Header = "安装应用" };
-            _fileMenuItem = new MenuItem { Header = "文件管理" };
-            _shellMenuItem = new MenuItem { Header = "Shell 窗口" };
-            _realtimeLogMenuItem = new MenuItem { Header = "实时日志" };
-            _disconnectMenuItem = new MenuItem { Header = "断开设备" };
-
             // 定时刷新子菜单：与主界面设置共用同一配置，展开时同步勾选
-            _refreshIntervalMenuItem = new MenuItem { Header = "定时刷新" };
+            _refreshIntervalMenuItem = CreateMenuItem("定时刷新", "IconClock");
             AddRefreshIntervalItem("关闭", 0);
             AddRefreshIntervalItem("3 秒", 3);
             AddRefreshIntervalItem("5 秒", 5);
@@ -52,52 +45,36 @@ namespace AdbTools.Tray
             AddRefreshIntervalItem("60 秒", 60);
             _refreshIntervalMenuItem.SubmenuOpened += (s, e) => UpdateRefreshIntervalChecks();
 
-            // 先放占位项，保证没有设备时子菜单箭头也能显示，展开时会被真实内容替换
-            _remoteMenuItem.Items.Add(new MenuItem { Header = "（暂无已连接设备）", IsEnabled = false });
-            _appListMenuItem.Items.Add(new MenuItem { Header = "（暂无已连接设备）", IsEnabled = false });
-            _apkInstallMenuItem.Items.Add(new MenuItem { Header = "（暂无已连接设备）", IsEnabled = false });
-            _fileMenuItem.Items.Add(new MenuItem { Header = "（暂无已连接设备）", IsEnabled = false });
-            _shellMenuItem.Items.Add(new MenuItem { Header = "（暂无已连接设备）", IsEnabled = false });
-            _realtimeLogMenuItem.Items.Add(new MenuItem { Header = "（暂无已连接设备）", IsEnabled = false });
-            _disconnectMenuItem.Items.Add(new MenuItem { Header = "（暂无已连接设备）", IsEnabled = false });
-
-            // 设备子菜单在展开时才填充，保证内容始终与当前设备列表一致
-            _remoteMenuItem.SubmenuOpened += (s, e) => FillDeviceMenu(_remoteMenuItem, RemoteControlDevice);
-            _appListMenuItem.SubmenuOpened += (s, e) => FillDeviceMenu(_appListMenuItem, OpenAppListDevice);
-            _apkInstallMenuItem.SubmenuOpened += (s, e) => FillDeviceMenu(_apkInstallMenuItem, OpenApkInstallDevice);
-            _fileMenuItem.SubmenuOpened += (s, e) => FillDeviceMenu(_fileMenuItem, OpenFileBrowserDevice);
-            _shellMenuItem.SubmenuOpened += (s, e) => FillDeviceMenu(_shellMenuItem, OpenShellDevice);
-            _realtimeLogMenuItem.SubmenuOpened += (s, e) => FillDeviceMenu(_realtimeLogMenuItem, OpenRealtimeLogDevice);
-            _disconnectMenuItem.SubmenuOpened += (s, e) => FillDeviceMenu(_disconnectMenuItem, DisconnectDevice);
-
-            ContextMenu menu = new ContextMenu();
-            menu.Items.Add(CreateItem("刷新设备", (s, e) => App.MainWindowInstance?.TrayRefreshDevices()));
+            // 设备区之后的固定项：设备相关操作全部收进设备自己的二级菜单，这里不再重复
+            _staticItems.Add(new Separator());
+            _staticItems.Add(CreateItem("刷新设备", (s, e) => App.MainWindowInstance?.TrayRefreshDevices(), "IconRefresh"));
             // 配对窗口是独立窗口，主窗口隐藏时也能直接打开
-            menu.Items.Add(CreateItem("配对设备", (s, e) => PairWindow.ShowSingleton(
-                MainWindow.adbPath, null, () => App.MainWindowInstance?.TrayRefreshDevices())));
-            menu.Items.Add(_refreshIntervalMenuItem);
-            menu.Items.Add(new Separator());
-            menu.Items.Add(_apkInstallMenuItem);
-            menu.Items.Add(_remoteMenuItem);
-            menu.Items.Add(_appListMenuItem);
-            menu.Items.Add(_fileMenuItem);
-            menu.Items.Add(_shellMenuItem);
-            menu.Items.Add(_realtimeLogMenuItem);
-            menu.Items.Add(new Separator());
-            menu.Items.Add(_disconnectMenuItem);
-            menu.Items.Add(CreateItem("断开全部设备", (s, e) => App.MainWindowInstance?.TrayDisconnectAll()));
-            menu.Items.Add(new Separator());
-            menu.Items.Add(CreateItem("检查更新", (s, e) => App.MainWindowInstance?.TrayCheckUpdate()));
-            menu.Items.Add(new Separator());
-            menu.Items.Add(CreateItem("退出", (s, e) => App.ExitFromTray()));
+            _staticItems.Add(CreateItem("配对设备", (s, e) => PairWindow.ShowSingleton(
+                MainWindow.adbPath, null, () => App.MainWindowInstance?.TrayRefreshDevices()), "IconWifi"));
+            _staticItems.Add(_refreshIntervalMenuItem);
+            _staticItems.Add(new Separator());
+            _staticItems.Add(CreateItem("断开全部设备", (s, e) => App.MainWindowInstance?.TrayDisconnectAll(), "IconCircleX"));
+            _staticItems.Add(new Separator());
+            _staticItems.Add(CreateItem("检查更新", (s, e) => App.MainWindowInstance?.TrayCheckUpdate(), "IconRefresh"));
+            _staticItems.Add(new Separator());
+            _staticItems.Add(CreateItem("退出", (s, e) => App.ExitFromTray(), "IconExit"));
+
+            _menu = new ContextMenu();
+            // 托盘菜单挂在托盘图标上，不在任何窗口的可视树里，隐式样式不一定能自动继承到；
+            // 这里显式套用全站的右键菜单样式（白底圆角 + 柔和投影），与窗口内菜单保持一致
+            _menu.Style = Application.Current?.TryFindResource(typeof(ContextMenu)) as Style;
+            RebuildMenu();
 
             _icon = new TaskbarIcon
             {
                 ToolTipText = "Adb连接工具",
-                ContextMenu = menu,
+                ContextMenu = _menu,
                 // 不等待双击判定，单击立刻响应
                 NoLeftClickDelay = true
             };
+
+            // 每次弹出右键菜单前重建设备区，保证内容与当前设备列表一致
+            _icon.TrayContextMenuOpen += (s, e) => RebuildMenu();
 
             // 图标解码失败不应该让整个托盘失效：先建好图标与菜单，再单独设置图片
             try
@@ -141,24 +118,97 @@ namespace AdbTools.Tray
             }
         }
 
-        private void FillDeviceMenu(MenuItem parent, Action<Device> action)
+        /// <summary>重建右键菜单：顶部按当前设备各生成一个二级菜单，其后是固定项。</summary>
+        private void RebuildMenu()
         {
-            parent.Items.Clear();
+            _deviceEntries.Clear();
+            _menu.Items.Clear();
 
             List<Device> devices = App.MainWindowInstance?.GetTrayDevices();
             if (devices == null || devices.Count == 0)
             {
-                parent.Items.Add(new MenuItem { Header = "（暂无已连接设备）", IsEnabled = false });
-                return;
+                _deviceEntries.Add(CreateDisabledItem("（暂无已连接设备）", "IconPhone"));
+            }
+            else
+            {
+                foreach (Device device in devices)
+                {
+                    _deviceEntries.Add(CreateDeviceEntry(device));
+                }
             }
 
-            foreach (Device device in devices)
+            foreach (MenuItem entry in _deviceEntries)
             {
-                Device target = device;
-                MenuItem item = new MenuItem { Header = device.ShowDeviceName };
-                item.Click += (s, e) => action(target);
-                parent.Items.Add(item);
+                _menu.Items.Add(entry);
             }
+
+            foreach (object item in _staticItems)
+            {
+                _menu.Items.Add(item);
+            }
+        }
+
+        /// <summary>单台设备的二级菜单：设备上可做的操作都挂在这里。</summary>
+        private static MenuItem CreateDeviceEntry(Device device)
+        {
+            MenuItem entry = new MenuItem
+            {
+                Header = CreateHeader(device.ShowDeviceName),
+                // 名字被截断时，悬停可看到完整的设备名、连接方式与连接标识
+                ToolTip = BuildDeviceToolTip(device)
+            };
+            MenuIcon.SetIcon(entry, "IconPhone");
+            // 二级菜单在悬停约 400ms 后展开，提示提前一点点出现并停留更久，免得还没看清就被挡住
+            ToolTipService.SetInitialShowDelay(entry, 300);
+            ToolTipService.SetShowDuration(entry, 30000);
+
+            entry.Items.Add(CreateItem("远程控制", (s, e) => RemoteControlDevice(device), "IconRemote"));
+            entry.Items.Add(CreateItem("应用列表", (s, e) => OpenAppListDevice(device), "IconApps"));
+            entry.Items.Add(CreateItem("安装应用", (s, e) => OpenApkInstallDevice(device), "IconDownload"));
+            entry.Items.Add(CreateItem("文件管理", (s, e) => OpenFileBrowserDevice(device), "IconFolder"));
+            entry.Items.Add(CreateItem("Shell 窗口", (s, e) => OpenShellDevice(device), "IconTerminal"));
+            entry.Items.Add(CreateItem("实时日志", (s, e) => OpenRealtimeLogDevice(device), "IconPulse"));
+            entry.Items.Add(new Separator());
+            entry.Items.Add(CreateItem("断开设备", (s, e) => DisconnectDevice(device), "IconPower"));
+            return entry;
+        }
+
+        /// <summary>不可点击的提示项（例如“暂无已连接设备”）。</summary>
+        private static MenuItem CreateDisabledItem(string header, string iconKey)
+        {
+            MenuItem item = new MenuItem { Header = CreateHeader(header), IsEnabled = false };
+            MenuIcon.SetIcon(item, iconKey);
+            return item;
+        }
+
+        /// <summary>
+        /// 菜单项标题：宽度到上限即省略，超出部分靠悬停提示查看。
+        /// 直接用字符串做 Header 时，菜单卡片会按文字实际宽度铺开；
+        /// 设备名里带「品牌 型号 · WiFi (192.168.x.x:5555)」这类长串时菜单会被撑得很宽，故统一限宽。
+        /// </summary>
+        private static TextBlock CreateHeader(string text)
+        {
+            return new TextBlock
+            {
+                Text = text,
+                TextWrapping = TextWrapping.NoWrap,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                MaxWidth = MenuTextMaxWidth,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+        }
+
+        /// <summary>悬停提示：完整设备名、连接方式、连接标识（序列号或 IP:端口）分行显示。</summary>
+        private static string BuildDeviceToolTip(Device device)
+        {
+            List<string> lines = new List<string>();
+            lines.Add(string.IsNullOrWhiteSpace(device.DeviceInfo) ? device.ShowDeviceName : device.DeviceInfo);
+            lines.Add("连接方式：" + device.ConnectWay);
+            if (!string.IsNullOrWhiteSpace(device.DeviceMark))
+            {
+                lines.Add("连接标识：" + device.DeviceMark);
+            }
+            return string.Join(Environment.NewLine, lines.ToArray());
         }
 
         private static void RemoteControlDevice(Device device)
@@ -219,9 +269,18 @@ namespace AdbTools.Tray
             }
         }
 
-        private static MenuItem CreateItem(string header, RoutedEventHandler handler)
+        /// <summary>创建带图标的菜单项（iconKey 为 ControlStyle.xaml 里的几何资源键）。</summary>
+        private static MenuItem CreateMenuItem(string header, string iconKey)
         {
             MenuItem item = new MenuItem { Header = header };
+            MenuIcon.SetIcon(item, iconKey);
+            return item;
+        }
+
+        private static MenuItem CreateItem(string header, RoutedEventHandler handler, string iconKey = null)
+        {
+            MenuItem item = new MenuItem { Header = header };
+            MenuIcon.SetIcon(item, iconKey);
             item.Click += handler;
             return item;
         }

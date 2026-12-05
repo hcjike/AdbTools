@@ -242,6 +242,8 @@
     <Compile Include="Common\CustomWindowHelper.cs" />
     <Compile Include="Common\FormField.cs" />
     <Compile Include="Common\LogCollector.cs" />
+    <Compile Include="Common\MenuIcon.cs" />
+    <Compile Include="CustomControl\MenuCard.cs" />
     <Compile Include="Windows\DeviceLogWindow.xaml.cs">
       <DependentUpon>DeviceLogWindow.xaml</DependentUpon>
       <SubType>Code</SubType>
