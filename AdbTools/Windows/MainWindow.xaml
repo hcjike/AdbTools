@@ -4,44 +4,66 @@
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:local="clr-namespace:AdbTools.Windows" xmlns:customcontrol="clr-namespace:AdbTools.CustomControl"
+        xmlns:common="clr-namespace:AdbTools.Common"
         mc:Ignorable="d"
         Title="Adb连接工具" Height="580" Width="460" MinHeight="580" MinWidth="460" FontSize="14" WindowStartupLocation="CenterScreen"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         Loaded="Window_Loaded" Unloaded="Window_Unloaded" Closing="Window_Closing" ResizeMode="CanMinimize" >
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BooleanToVisibilityConverter"/>
-        <ContextMenu x:Key="ListBoxItemContextMenu"  FontSize="13">
-            <MenuItem x:Name="installApkItem" Header="安装应用" Click="installApkItem_Click" Cursor="Hand"   Margin="0,2" />
-            <MenuItem x:Name="remoteControlItem" Header="远程控制" Click="remoteControlItem_Click" Cursor="Hand" Margin="0,2" />
-            <MenuItem x:Name="appList" Header="应用列表" ToolTip="查看全部应用，可卸载、停用/启用、清除数据" Cursor="Hand" Margin="0,2" Click="appList_Click" />
-            <MenuItem x:Name="fileManagerItem" Header="文件管理" ToolTip="浏览设备文件，支持上传 / 下载文件与文件夹" Click="fileManagerItem_Click" Cursor="Hand" Margin="0,2" />
-            <MenuItem x:Name="openShell" Header="Shell窗口" Cursor="Hand" Margin="0,2" Click="openShell_Click"/>
+        <!-- 设备右键菜单：图标由 common:MenuIcon.Data 统一提供，风格与其它菜单一致 -->
+        <ContextMenu x:Key="ListBoxItemContextMenu">
+            <MenuItem x:Name="installApkItem" Header="安装应用" Click="installApkItem_Click" Cursor="Hand"
+                      common:MenuIcon.Data="{StaticResource IconDownload}"/>
+            <MenuItem x:Name="remoteControlItem" Header="远程控制" Click="remoteControlItem_Click" Cursor="Hand"
+                      common:MenuIcon.Data="{StaticResource IconRemote}"/>
+            <MenuItem x:Name="appList" Header="应用列表" ToolTip="查看全部应用，可卸载、停用/启用、清除数据" Cursor="Hand" Click="appList_Click"
+                      common:MenuIcon.Data="{StaticResource IconApps}"/>
+            <MenuItem x:Name="fileManagerItem" Header="文件管理" ToolTip="浏览设备文件，支持上传 / 下载文件与文件夹" Click="fileManagerItem_Click" Cursor="Hand"
+                      common:MenuIcon.Data="{StaticResource IconFolder}"/>
+            <MenuItem x:Name="openShell" Header="Shell窗口" Cursor="Hand" Click="openShell_Click"
+                      common:MenuIcon.Data="{StaticResource IconTerminal}"/>
             <Separator/>
-            <MenuItem Header="查看日志" Cursor="Hand"   Margin="0,2" >
-                <MenuItem x:Name="logcatItem" Header="实时日志" Cursor="Hand"   Margin="0,2" Click="logcatItem_Click" />
-                <MenuItem x:Name="logcatDebugItem" Header="Debug日志" Cursor="Hand"   Margin="0,2" Click="logcatDebugItem_Click" />
+            <MenuItem Header="查看日志" Cursor="Hand" common:MenuIcon.Data="{StaticResource IconDoc}">
+                <MenuItem x:Name="logcatItem" Header="实时日志" Cursor="Hand" Click="logcatItem_Click"
+                          common:MenuIcon.Data="{StaticResource IconPulse}"/>
+                <MenuItem x:Name="logcatDebugItem" Header="Debug日志" Cursor="Hand" Click="logcatDebugItem_Click"
+                          common:MenuIcon.Data="{StaticResource IconBug}"/>
                 <Separator/>
-                <MenuItem x:Name="captureCrashItem" Header="抓取崩溃日志" Cursor="Hand" Margin="0,2" Click="captureCrashItem_Click" />
-                <MenuItem x:Name="captureBundleItem" Header="抓取诊断包" Cursor="Hand" Margin="0,2" Click="captureBundleItem_Click" />
-                <MenuItem x:Name="openLogDirItem" Header="打开日志目录" Cursor="Hand" Margin="0,2" Click="openLogDirItem_Click" />
+                <MenuItem x:Name="captureCrashItem" Header="抓取崩溃日志" Cursor="Hand" Click="captureCrashItem_Click"
+                          common:MenuIcon.Data="{StaticResource IconWarning}"/>
+                <MenuItem x:Name="captureBundleItem" Header="抓取诊断包" Cursor="Hand" Click="captureBundleItem_Click"
+                          common:MenuIcon.Data="{StaticResource IconPackage}"/>
+                <MenuItem x:Name="openLogDirItem" Header="打开日志目录" Cursor="Hand" Click="openLogDirItem_Click"
+                          common:MenuIcon.Data="{StaticResource IconFolderOpen}"/>
             </MenuItem>
-            <MenuItem Header="显示设置" Cursor="Hand"   Margin="0,2" >
-                <MenuItem x:Name="screenInfoItem" Header="查看显示信息" ToolTip="查看当前分辨率与 DPI（物理值与覆盖值）" Cursor="Hand" Margin="0,2" Click="screenInfoItem_Click" />
+            <MenuItem Header="显示设置" Cursor="Hand" common:MenuIcon.Data="{StaticResource IconMonitor}">
+                <MenuItem x:Name="screenInfoItem" Header="查看显示信息" ToolTip="查看当前分辨率与 DPI（物理值与覆盖值）" Cursor="Hand" Click="screenInfoItem_Click"
+                          common:MenuIcon.Data="{StaticResource IconMonitor}"/>
                 <Separator/>
-                <MenuItem x:Name="setScreenItem" Header="修改分辨率与 DPI" ToolTip="同一窗口内输入宽 × 高与 DPI，只下发改动过的项" Cursor="Hand" Margin="0,2" Click="setScreenItem_Click" />
+                <MenuItem x:Name="setScreenItem" Header="修改分辨率与 DPI" ToolTip="同一窗口内输入宽 × 高与 DPI，只下发改动过的项" Cursor="Hand" Click="setScreenItem_Click"
+                          common:MenuIcon.Data="{StaticResource IconSliders}"/>
                 <Separator/>
-                <MenuItem x:Name="resetPXItem" Header="恢复默认分辨率" Cursor="Hand"   Margin="0,2" Click="resetPXItem_Click" />
-                <MenuItem x:Name="resetDPIItem" Header="恢复默认DPI" Cursor="Hand"   Margin="0,2" Click="resetDPIItem_Click"/>
-                <MenuItem x:Name="resetDisplayItem" Header="恢复默认显示" ToolTip="同时恢复默认分辨率与 DPI" Cursor="Hand" Margin="0,2" Click="resetDisplayItem_Click"/>
+                <MenuItem x:Name="resetPXItem" Header="恢复默认分辨率" Cursor="Hand" Click="resetPXItem_Click"
+                          common:MenuIcon.Data="{StaticResource IconReset}"/>
+                <MenuItem x:Name="resetDPIItem" Header="恢复默认DPI" Cursor="Hand" Click="resetDPIItem_Click"
+                          common:MenuIcon.Data="{StaticResource IconPercent}"/>
+                <MenuItem x:Name="resetDisplayItem" Header="恢复默认显示" ToolTip="同时恢复默认分辨率与 DPI" Cursor="Hand" Click="resetDisplayItem_Click"
+                          common:MenuIcon.Data="{StaticResource IconRestoreAll}"/>
             </MenuItem>
             <Separator/>
-            <MenuItem x:Name="disconnectDeviceItem" Header="断开设备" Click="disconnectDeviceItem_Click"  Cursor="Hand" Margin="0,2"/>
-            <MenuItem x:Name="disconnectAllDeviceItem" Header="断开所有设备" Click="disconnectAllDeviceItem_Click" Cursor="Hand"   Margin="0,2" />
+            <MenuItem x:Name="disconnectDeviceItem" Header="断开设备" Click="disconnectDeviceItem_Click" Cursor="Hand"
+                      common:MenuIcon.Data="{StaticResource IconPower}"/>
+            <MenuItem x:Name="disconnectAllDeviceItem" Header="断开所有设备" Click="disconnectAllDeviceItem_Click" Cursor="Hand"
+                      common:MenuIcon.Data="{StaticResource IconCircleX}"/>
         </ContextMenu>
-        <ContextMenu x:Key="ComboBoxItemContextMenu" FontSize="13">
-            <MenuItem x:Name="deleteHistory" Header="删除记录" Cursor="Hand"  Margin="0,2" Click="deleteHistory_Click"/>
+        <!-- 连接记录下拉项的右键菜单 -->
+        <ContextMenu x:Key="ComboBoxItemContextMenu">
+            <MenuItem x:Name="deleteHistory" Header="删除记录" Cursor="Hand" Click="deleteHistory_Click"
+                      common:MenuIcon.Data="{StaticResource IconTrash}"/>
             <Separator/>
-            <MenuItem x:Name="deleteAllHistory" Header="清空所有记录" Click="deleteAllHistory_Click" Cursor="Hand"   Margin="0,2"/>
+            <MenuItem x:Name="deleteAllHistory" Header="清空所有记录" Click="deleteAllHistory_Click" Cursor="Hand"
+                      common:MenuIcon.Data="{StaticResource IconTrashAll}"/>
         </ContextMenu>
 
         <!-- 顶栏菜单按钮（悬停浅灰底） -->
@@ -57,11 +79,11 @@
             </Style.Triggers>
         </Style>
 
-        <!-- 下拉弹窗内的菜单按钮（整行悬停高亮） -->
+        <!-- 下拉弹窗内的菜单按钮（整行悬停高亮，与全局菜单项同色同内边距） -->
         <Style x:Key="PopupButtonStyle" TargetType="{x:Type Button}">
             <Setter Property="Background" Value="Transparent"/>
-            <Setter Property="Foreground" Value="Black"/>
-            <Setter Property="Padding" Value="10,7"/>
+            <Setter Property="Foreground" Value="#FF1F2937"/>
+            <Setter Property="Padding" Value="10,6"/>
             <Setter Property="Cursor" Value="Hand"/>
             <!-- 去掉键盘焦点的虚线框，保持菜单外观干净 -->
             <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
@@ -69,8 +91,19 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="{x:Type Button}">
-                        <Border x:Name="bg" Background="{TemplateBinding Background}" CornerRadius="4" Padding="{TemplateBinding Padding}" SnapsToDevicePixels="True">
-                            <ContentPresenter HorizontalAlignment="Left" VerticalAlignment="Center"/>
+                        <Border x:Name="bg" Background="{TemplateBinding Background}" CornerRadius="5" Padding="{TemplateBinding Padding}" SnapsToDevicePixels="True">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <!-- 图标列：由 common:MenuIcon.Data 提供几何，颜色跟随本行 Foreground（悬停变蓝） -->
+                                <Grid Grid.Column="0" Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center"
+                                      Visibility="{Binding Path=(common:MenuIcon.Data), RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource MenuIconVisibility}}">
+                                    <Path Style="{StaticResource MenuIconPath}"/>
+                                </Grid>
+                                <ContentPresenter Grid.Column="1" HorizontalAlignment="Left" VerticalAlignment="Center"/>
+                            </Grid>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
@@ -90,33 +123,60 @@
         </Style>
 
         <!--
-            下拉菜单卡片：菜单浮在窗口内容之上，白色卡片要和下面的白色窗口分开。
-            不描边，改用主题蓝的柔和投影把卡片“托”起来，与整体配色一致。
+            二级菜单里的选项按钮（单选/多选）：结构与右键菜单一致 —— 对号 + 图标 + 文字。
+            对号列始终占位（未选中只是隐藏对号），同组各项的图标才会上下对齐。
         -->
-        <Style x:Key="PopupCardStyle" TargetType="{x:Type Border}">
-            <Setter Property="Background" Value="White"/>
-            <Setter Property="CornerRadius" Value="8"/>
-            <Setter Property="BorderThickness" Value="0"/>
-            <Setter Property="Padding" Value="4"/>
-            <Setter Property="VerticalAlignment" Value="Top"/>
-            <Setter Property="Effect">
+        <Style x:Key="PopupOptionButtonStyle" TargetType="{x:Type Button}" BasedOn="{StaticResource PopupButtonStyle}">
+            <Setter Property="Template">
                 <Setter.Value>
-                    <!-- 取标题栏浅蓝（#FFE9F2FC）加深后的蓝灰色，白色卡片在白底窗口上也能看出边界 -->
-                    <DropShadowEffect BlurRadius="26" ShadowDepth="0"
-                                      Color="#FF7E9BB8" Opacity="0.45"/>
+                    <ControlTemplate TargetType="{x:Type Button}">
+                        <Border x:Name="bg" Background="{TemplateBinding Background}" CornerRadius="5" Padding="{TemplateBinding Padding}" SnapsToDevicePixels="True">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <!-- 对号列：由 common:MenuIcon.Checked 控制 -->
+                                <TextBlock x:Name="checkMark" Grid.Column="0" Text="✓" FontSize="12.5" Width="16" Margin="0,0,6,0"
+                                           Foreground="#FF2A9FFF" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                           Visibility="{Binding Path=(common:MenuIcon.Checked), RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource MenuIconCheckVisibility}}"/>
+                                <!-- 图标列 -->
+                                <Grid Grid.Column="1" Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center"
+                                      Visibility="{Binding Path=(common:MenuIcon.Data), RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource MenuIconVisibility}}">
+                                    <Path Style="{StaticResource MenuIconPath}"/>
+                                </Grid>
+                                <ContentPresenter Grid.Column="2" HorizontalAlignment="Left" VerticalAlignment="Center"/>
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="bg" Property="Background" Value="#FFEFF6FF"/>
+                                <Setter Property="Foreground" Value="#FF2A9FFF"/>
+                            </Trigger>
+                            <!-- 不可用的选项（如静默启动下的“直接退出”）：灰字、不显示悬停高亮 -->
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="bg" Property="Background" Value="Transparent"/>
+                                <Setter Property="Foreground" Value="#FFB0B7C3"/>
+                                <Setter Property="Cursor" Value="Arrow"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
                 </Setter.Value>
             </Setter>
         </Style>
 
-        <!-- 右侧浮出的二级菜单卡片：圆角略小，投影稍轻，与主卡片区分层级 -->
-        <Style x:Key="PopupSubCardStyle" TargetType="{x:Type Border}" BasedOn="{StaticResource PopupCardStyle}">
-            <Setter Property="CornerRadius" Value="6"/>
-            <Setter Property="Effect">
-                <Setter.Value>
-                    <DropShadowEffect BlurRadius="18" ShadowDepth="0"
-                                      Color="#FF7E9BB8" Opacity="0.40"/>
-                </Setter.Value>
-            </Setter>
+        <!--
+            下拉菜单卡片统一用全局的 customcontrol:MenuCard（与右键菜单、下拉框弹层同一份外观）。
+            投影由控件模板单独一层绘制，主菜单与二级菜单的文字都不会被栅格化。
+        -->
+
+        <!-- 下拉弹窗里「›」子菜单箭头的统一外观（与右键菜单的箭头同形同色） -->
+        <Style x:Key="PopupItemArrow" TargetType="{x:Type Path}">
+            <Setter Property="Data" Value="M0,0 L4.5,4.5 L0,9 Z"/>
+            <Setter Property="Fill" Value="#FF9CA3AF"/>
+            <Setter Property="Margin" Value="10,0,2,0"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
         </Style>
 
         <!-- 下拉弹窗内的复选框（圆角蓝勾，无悬停背景） -->
@@ -203,7 +263,12 @@
                 <Image Source="/icon.ico" Width="20" Height="20" Margin="14,0,6,0"
                        VerticalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality"
                        ToolTip="Adb连接工具"/>
-                <Button x:Name="setup" Content="设置" Cursor="Hand" Style="{StaticResource MenuButtonStyle}" Margin="0" Click="setup_Click"/>
+                <Button x:Name="setup" Cursor="Hand" Style="{StaticResource MenuButtonStyle}" Margin="0" Click="setup_Click">
+                    <StackPanel Orientation="Horizontal">
+                        <Path Style="{StaticResource MenuIconInlinePath}" Data="{StaticResource IconGear}" Width="15" Height="15"/>
+                        <TextBlock Text="设置" Margin="5,0,0,0" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
                 <!-- 阴影是四周扩散的光晕：Grid 四边留白给投影，Left/Top 的留白用偏移抵消，卡片仍与按钮对齐 -->
                 <Popup x:Name="setup_popup" Placement="Bottom" PlacementTarget="{Binding ElementName=setup}" StaysOpen="False" HorizontalOffset="-12" VerticalOffset="6" AllowsTransparency="True" PopupAnimation="Fade" Closed="setup_popup_Closed">
                     <!-- 外层Grid留出阴影空间，避免投影被弹窗边缘裁剪 -->
@@ -213,310 +278,240 @@
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
                         <!-- 设置主菜单卡片（展开选项中不改变自身尺寸） -->
-                        <Border x:Name="setupMainCard" Grid.Column="0" Style="{StaticResource PopupCardStyle}">
+                        <customcontrol:MenuCard x:Name="setupMainCard" Grid.Column="0" VerticalAlignment="Top">
                             <StackPanel>
                                 <!-- 置顶显示：悬停展开二级菜单，单选启用/关闭 -->
-                                <Button x:Name="topmostBtn" Style="{StaticResource PopupButtonStyle}" ToolTip="窗口是否始终显示在最前" MouseEnter="topmostBtn_MouseEnter" MouseLeave="optionItem_MouseLeave">
+                                <Button x:Name="topmostBtn" Style="{StaticResource PopupButtonStyle}" ToolTip="窗口是否始终显示在最前" MouseEnter="topmostBtn_MouseEnter" MouseLeave="optionItem_MouseLeave"
+                                        common:MenuIcon.Data="{StaticResource IconPin}">
                                     <Grid MinWidth="96">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*"/>
                                             <ColumnDefinition Width="Auto"/>
                                         </Grid.ColumnDefinitions>
                                         <TextBlock Text="置顶显示" VerticalAlignment="Center"/>
-                                        <TextBlock Grid.Column="1" Text="›" FontSize="15" Margin="10,0,0,0" Foreground="#FF9CA3AF" VerticalAlignment="Center"/>
+                                        <Path Grid.Column="1" Style="{StaticResource PopupItemArrow}"/>
                                     </Grid>
                                 </Button>
                                 <!-- 定时刷新：鼠标划过即在右侧展开刷新间隔选项，离开即收起 -->
-                                <Button x:Name="refreshIntervalBtn" Style="{StaticResource PopupButtonStyle}" Margin="0,2,0,0" MouseEnter="refreshInterval_MouseEnter" MouseLeave="optionItem_MouseLeave">
+                                <Button x:Name="refreshIntervalBtn" Style="{StaticResource PopupButtonStyle}" Margin="0,1,0,0" MouseEnter="refreshInterval_MouseEnter" MouseLeave="optionItem_MouseLeave"
+                                        common:MenuIcon.Data="{StaticResource IconClock}">
                                     <Grid MinWidth="96">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*"/>
                                             <ColumnDefinition Width="Auto"/>
                                         </Grid.ColumnDefinitions>
                                         <TextBlock Text="定时刷新" VerticalAlignment="Center"/>
-                                        <TextBlock Grid.Column="1" Text="›" FontSize="15" Margin="10,0,0,0" Foreground="#FF9CA3AF" VerticalAlignment="Center"/>
+                                        <Path Grid.Column="1" Style="{StaticResource PopupItemArrow}"/>
                                     </Grid>
                                 </Button>
                                 <!-- 消息提醒：鼠标划过即在右侧以二级菜单展开，可多选要接收的系统通知 -->
-                                <Button x:Name="notifyBtn" Style="{StaticResource PopupButtonStyle}" Margin="0,2,0,0" ToolTip="选择要接收的系统通知" MouseEnter="notifyBtn_MouseEnter" MouseLeave="optionItem_MouseLeave">
+                                <Button x:Name="notifyBtn" Style="{StaticResource PopupButtonStyle}" Margin="0,1,0,0" ToolTip="选择要接收的系统通知" MouseEnter="notifyBtn_MouseEnter" MouseLeave="optionItem_MouseLeave"
+                                        common:MenuIcon.Data="{StaticResource IconBell}">
                                     <Grid MinWidth="96">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*"/>
                                             <ColumnDefinition Width="Auto"/>
                                         </Grid.ColumnDefinitions>
                                         <TextBlock Text="消息提醒" VerticalAlignment="Center"/>
-                                        <TextBlock Grid.Column="1" Text="›" FontSize="15" Margin="10,0,0,0" Foreground="#FF9CA3AF" VerticalAlignment="Center"/>
+                                        <Path Grid.Column="1" Style="{StaticResource PopupItemArrow}"/>
                                     </Grid>
                                 </Button>
                                 <!-- 关闭方式：鼠标划过展开二级菜单，单选 -->
-                                <Button x:Name="exitModeBtn" Style="{StaticResource PopupButtonStyle}" Margin="0,2,0,0" ToolTip="点击窗口关闭按钮（×）时的行为" MouseEnter="exitModeBtn_MouseEnter" MouseLeave="optionItem_MouseLeave">
+                                <Button x:Name="exitModeBtn" Style="{StaticResource PopupButtonStyle}" Margin="0,1,0,0" ToolTip="点击窗口关闭按钮（×）时的行为" MouseEnter="exitModeBtn_MouseEnter" MouseLeave="optionItem_MouseLeave"
+                                        common:MenuIcon.Data="{StaticResource IconWindowClose}">
                                     <Grid MinWidth="96">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*"/>
                                             <ColumnDefinition Width="Auto"/>
                                         </Grid.ColumnDefinitions>
                                         <TextBlock Text="关闭方式" VerticalAlignment="Center"/>
-                                        <TextBlock Grid.Column="1" Text="›" FontSize="15" Margin="10,0,0,0" Foreground="#FF9CA3AF" VerticalAlignment="Center"/>
+                                        <Path Grid.Column="1" Style="{StaticResource PopupItemArrow}"/>
                                     </Grid>
                                 </Button>
-                                <!-- 启动方式：鼠标划过展开二级菜单，单选（状态每次展开时读注册表） -->
-                                <Button x:Name="autoStartBtn" Style="{StaticResource PopupButtonStyle}" Margin="0,2,0,0" ToolTip="设置登录 Windows 后是否自动运行本程序，以及启动时是否显示主窗口" MouseEnter="autoStartBtn_MouseEnter" MouseLeave="optionItem_MouseLeave">
+                                <!-- 开机自启：鼠标划过展开二级菜单，单选（不自动启动 / 正常启动 / 静默启动，状态每次展开时读注册表） -->
+                                <Button x:Name="autoStartBtn" Style="{StaticResource PopupButtonStyle}" Margin="0,1,0,0" ToolTip="登录 Windows 后是否自动运行本程序：不自动启动 / 正常启动 / 静默启动" MouseEnter="autoStartBtn_MouseEnter" MouseLeave="optionItem_MouseLeave"
+                                        common:MenuIcon.Data="{StaticResource IconPower}">
                                     <Grid MinWidth="96">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*"/>
                                             <ColumnDefinition Width="Auto"/>
                                         </Grid.ColumnDefinitions>
-                                        <TextBlock Text="启动方式" VerticalAlignment="Center"/>
-                                        <TextBlock Grid.Column="1" Text="›" FontSize="15" Margin="10,0,0,0" Foreground="#FF9CA3AF" VerticalAlignment="Center"/>
+                                        <TextBlock Text="开机自启" VerticalAlignment="Center"/>
+                                        <Path Grid.Column="1" Style="{StaticResource PopupItemArrow}"/>
                                     </Grid>
                                 </Button>
                             </StackPanel>
-                        </Border>
+                        </customcontrol:MenuCard>
                         <!-- 置顶显示二级菜单：单选，对号表示当前状态 -->
-                        <Border x:Name="topmostColumn" Grid.Column="1" Visibility="Collapsed" Margin="4,39,0,0"
-                                Style="{StaticResource PopupSubCardStyle}">
+                        <customcontrol:MenuCard x:Name="topmostColumn" Grid.Column="1" Visibility="Collapsed" Margin="4,39,0,0"
+                                                VerticalAlignment="Top">
                             <Border MouseEnter="optionColumn_MouseEnter" MouseLeave="optionItem_MouseLeave">
                                 <StackPanel MinWidth="126">
-                                    <Button x:Name="topmostOnItem" Tag="on" Style="{StaticResource PopupButtonStyle}" ToolTip="窗口始终显示在其它窗口之上" Click="topmostMode_Click">
+                                    <Button x:Name="topmostOnItem" Tag="on" Style="{StaticResource PopupOptionButtonStyle}" ToolTip="窗口始终显示在其它窗口之上" Click="topmostMode_Click"
+                                            common:MenuIcon.Data="{StaticResource IconPin}">
                                         <Grid MinWidth="126">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="16"/>
-                                                <ColumnDefinition Width="*"/>
-                                            </Grid.ColumnDefinitions>
-                                            <TextBlock x:Name="topmostOnCheck" Text="✓" Foreground="#FF2A9FFF" Visibility="Collapsed"/>
-                                            <TextBlock Grid.Column="1" Text="启用" VerticalAlignment="Center"/>
+                                            <TextBlock Text="启用" VerticalAlignment="Center"/>
                                         </Grid>
                                     </Button>
-                                    <Button x:Name="topmostOffItem" Tag="off" Style="{StaticResource PopupButtonStyle}" Margin="0,1,0,0" ToolTip="窗口按正常层级显示" Click="topmostMode_Click">
+                                    <Button x:Name="topmostOffItem" Tag="off" Style="{StaticResource PopupOptionButtonStyle}" Margin="0,1,0,0" ToolTip="窗口按正常层级显示" Click="topmostMode_Click"
+                                            common:MenuIcon.Data="{StaticResource IconCircleX}">
                                         <Grid MinWidth="126">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="16"/>
-                                                <ColumnDefinition Width="*"/>
-                                            </Grid.ColumnDefinitions>
-                                            <TextBlock x:Name="topmostOffCheck" Text="✓" Foreground="#FF2A9FFF" Visibility="Collapsed"/>
-                                            <TextBlock Grid.Column="1" Text="关闭" VerticalAlignment="Center"/>
+                                            <TextBlock Text="关闭" VerticalAlignment="Center"/>
                                         </Grid>
                                     </Button>
                                 </StackPanel>
                             </Border>
-                        </Border>
+                        </customcontrol:MenuCard>
                         <!-- 右侧浮动选项卡片：与主菜单分离，主菜单不会被撑开 -->
-                        <Border x:Name="refreshIntervalColumn" Grid.Column="1" Visibility="Collapsed" Margin="4,39,0,0"
-                                Style="{StaticResource PopupSubCardStyle}">
+                        <customcontrol:MenuCard x:Name="refreshIntervalColumn" Grid.Column="1" Visibility="Collapsed" Margin="4,39,0,0"
+                                                VerticalAlignment="Top">
                             <Border MouseEnter="optionColumn_MouseEnter" MouseLeave="optionItem_MouseLeave">
                                 <StackPanel x:Name="refreshIntervalPanel" MinWidth="96">
                                     <!-- 每项第一格是对号，当前生效的间隔打勾（与通知、关闭窗口时两级菜单保持一致） -->
-                                    <Button x:Name="refreshOffItem" Tag="0" Style="{StaticResource PopupButtonStyle}" Click="refreshInterval_Click">
+                                    <Button x:Name="refreshOffItem" Tag="0" Style="{StaticResource PopupOptionButtonStyle}" Click="refreshInterval_Click"
+                                            common:MenuIcon.Data="{StaticResource IconCircleX}">
                                         <Grid MinWidth="96">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="16"/>
-                                                <ColumnDefinition Width="*"/>
-                                            </Grid.ColumnDefinitions>
-                                            <TextBlock Text="✓" Foreground="#FF2A9FFF" Visibility="Collapsed"/>
-                                            <TextBlock Grid.Column="1" Text="关闭" VerticalAlignment="Center"/>
+                                            <TextBlock Text="关闭" VerticalAlignment="Center"/>
                                         </Grid>
                                     </Button>
-                                    <Button x:Name="refresh3sItem" Tag="3" Style="{StaticResource PopupButtonStyle}" Margin="0,1,0,0" Click="refreshInterval_Click">
+                                    <Button x:Name="refresh3sItem" Tag="3" Style="{StaticResource PopupOptionButtonStyle}" Margin="0,1,0,0" Click="refreshInterval_Click"
+                                            common:MenuIcon.Data="{StaticResource IconClock}">
                                         <Grid MinWidth="96">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="16"/>
-                                                <ColumnDefinition Width="*"/>
-                                            </Grid.ColumnDefinitions>
-                                            <TextBlock Text="✓" Foreground="#FF2A9FFF" Visibility="Collapsed"/>
-                                            <TextBlock Grid.Column="1" Text="3秒" VerticalAlignment="Center"/>
+                                            <TextBlock Text="3秒" VerticalAlignment="Center"/>
                                         </Grid>
                                     </Button>
-                                    <Button x:Name="refresh5sItem" Tag="5" Style="{StaticResource PopupButtonStyle}" Margin="0,1,0,0" Click="refreshInterval_Click">
+                                    <Button x:Name="refresh5sItem" Tag="5" Style="{StaticResource PopupOptionButtonStyle}" Margin="0,1,0,0" Click="refreshInterval_Click"
+                                            common:MenuIcon.Data="{StaticResource IconClock}">
                                         <Grid MinWidth="96">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="16"/>
-                                                <ColumnDefinition Width="*"/>
-                                            </Grid.ColumnDefinitions>
-                                            <TextBlock Text="✓" Foreground="#FF2A9FFF" Visibility="Collapsed"/>
-                                            <TextBlock Grid.Column="1" Text="5秒" VerticalAlignment="Center"/>
+                                            <TextBlock Text="5秒" VerticalAlignment="Center"/>
                                         </Grid>
                                     </Button>
-                                    <Button x:Name="refresh10sItem" Tag="10" Style="{StaticResource PopupButtonStyle}" Margin="0,1,0,0" Click="refreshInterval_Click">
+                                    <Button x:Name="refresh10sItem" Tag="10" Style="{StaticResource PopupOptionButtonStyle}" Margin="0,1,0,0" Click="refreshInterval_Click"
+                                            common:MenuIcon.Data="{StaticResource IconClock}">
                                         <Grid MinWidth="96">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="16"/>
-                                                <ColumnDefinition Width="*"/>
-                                            </Grid.ColumnDefinitions>
-                                            <TextBlock Text="✓" Foreground="#FF2A9FFF" Visibility="Collapsed"/>
-                                            <TextBlock Grid.Column="1" Text="10秒" VerticalAlignment="Center"/>
+                                            <TextBlock Text="10秒" VerticalAlignment="Center"/>
                                         </Grid>
                                     </Button>
-                                    <Button x:Name="refresh15sItem" Tag="15" Style="{StaticResource PopupButtonStyle}" Margin="0,1,0,0" Click="refreshInterval_Click">
+                                    <Button x:Name="refresh15sItem" Tag="15" Style="{StaticResource PopupOptionButtonStyle}" Margin="0,1,0,0" Click="refreshInterval_Click"
+                                            common:MenuIcon.Data="{StaticResource IconClock}">
                                         <Grid MinWidth="96">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="16"/>
-                                                <ColumnDefinition Width="*"/>
-                                            </Grid.ColumnDefinitions>
-                                            <TextBlock Text="✓" Foreground="#FF2A9FFF" Visibility="Collapsed"/>
-                                            <TextBlock Grid.Column="1" Text="15秒" VerticalAlignment="Center"/>
+                                            <TextBlock Text="15秒" VerticalAlignment="Center"/>
                                         </Grid>
                                     </Button>
-                                    <Button x:Name="refresh20sItem" Tag="20" Style="{StaticResource PopupButtonStyle}" Margin="0,1,0,0" Click="refreshInterval_Click">
+                                    <Button x:Name="refresh20sItem" Tag="20" Style="{StaticResource PopupOptionButtonStyle}" Margin="0,1,0,0" Click="refreshInterval_Click"
+                                            common:MenuIcon.Data="{StaticResource IconClock}">
                                         <Grid MinWidth="96">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="16"/>
-                                                <ColumnDefinition Width="*"/>
-                                            </Grid.ColumnDefinitions>
-                                            <TextBlock Text="✓" Foreground="#FF2A9FFF" Visibility="Collapsed"/>
-                                            <TextBlock Grid.Column="1" Text="20秒" VerticalAlignment="Center"/>
+                                            <TextBlock Text="20秒" VerticalAlignment="Center"/>
                                         </Grid>
                                     </Button>
-                                    <Button x:Name="refresh30sItem" Tag="30" Style="{StaticResource PopupButtonStyle}" Margin="0,1,0,0" Click="refreshInterval_Click">
+                                    <Button x:Name="refresh30sItem" Tag="30" Style="{StaticResource PopupOptionButtonStyle}" Margin="0,1,0,0" Click="refreshInterval_Click"
+                                            common:MenuIcon.Data="{StaticResource IconClock}">
                                         <Grid MinWidth="96">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="16"/>
-                                                <ColumnDefinition Width="*"/>
-                                            </Grid.ColumnDefinitions>
-                                            <TextBlock Text="✓" Foreground="#FF2A9FFF" Visibility="Collapsed"/>
-                                            <TextBlock Grid.Column="1" Text="30秒" VerticalAlignment="Center"/>
+                                            <TextBlock Text="30秒" VerticalAlignment="Center"/>
                                         </Grid>
                                     </Button>
-                                    <Button x:Name="refresh60sItem" Tag="60" Style="{StaticResource PopupButtonStyle}" Margin="0,1,0,0" Click="refreshInterval_Click">
+                                    <Button x:Name="refresh60sItem" Tag="60" Style="{StaticResource PopupOptionButtonStyle}" Margin="0,1,0,0" Click="refreshInterval_Click"
+                                            common:MenuIcon.Data="{StaticResource IconClock}">
                                         <Grid MinWidth="96">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="16"/>
-                                                <ColumnDefinition Width="*"/>
-                                            </Grid.ColumnDefinitions>
-                                            <TextBlock Text="✓" Foreground="#FF2A9FFF" Visibility="Collapsed"/>
-                                            <TextBlock Grid.Column="1" Text="60秒" VerticalAlignment="Center"/>
+                                            <TextBlock Text="60秒" VerticalAlignment="Center"/>
                                         </Grid>
                                     </Button>
                                 </StackPanel>
                             </Border>
-                        </Border>
+                        </customcontrol:MenuCard>
                         <!-- 通知二级菜单：多选，点一次切换一次并立即保存 -->
-                        <Border x:Name="notifyColumn" Grid.Column="1" Visibility="Collapsed" Margin="4,39,0,0"
-                                Style="{StaticResource PopupSubCardStyle}">
+                        <customcontrol:MenuCard x:Name="notifyColumn" Grid.Column="1" Visibility="Collapsed" Margin="4,39,0,0"
+                                                VerticalAlignment="Top">
                             <Border MouseEnter="optionColumn_MouseEnter" MouseLeave="optionItem_MouseLeave">
                                 <StackPanel MinWidth="126">
-                                    <Button x:Name="notifyDeviceItem" Tag="device" Style="{StaticResource PopupButtonStyle}" ToolTip="设备上线、离线时提示。&#10;依赖设备列表刷新：手动刷新（F5）或开启「定时刷新」时才会发现变化。" Click="notifyOption_Click">
+                                    <Button x:Name="notifyDeviceItem" Tag="device" Style="{StaticResource PopupOptionButtonStyle}" ToolTip="设备上线、离线时提示。&#10;依赖设备列表刷新：手动刷新（F5）或开启「定时刷新」时才会发现变化。" Click="notifyOption_Click"
+                                            common:MenuIcon.Data="{StaticResource IconPhone}">
                                         <Grid MinWidth="126">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="16"/>
-                                                <ColumnDefinition Width="*"/>
-                                            </Grid.ColumnDefinitions>
-                                            <TextBlock x:Name="notifyDeviceCheck" Text="✓" Foreground="#FF2A9FFF" Visibility="Collapsed"/>
-                                            <TextBlock Grid.Column="1" Text="设备连接/断开" VerticalAlignment="Center"/>
+                                            <TextBlock Text="设备连接/断开" VerticalAlignment="Center"/>
                                         </Grid>
                                     </Button>
-                                    <Button x:Name="notifyInstallItem" Tag="install" Style="{StaticResource PopupButtonStyle}" Margin="0,1,0,0" ToolTip="APK 安装成功或失败时提示。" Click="notifyOption_Click">
+                                    <Button x:Name="notifyInstallItem" Tag="install" Style="{StaticResource PopupOptionButtonStyle}" Margin="0,1,0,0" ToolTip="APK 安装成功或失败时提示。" Click="notifyOption_Click"
+                                            common:MenuIcon.Data="{StaticResource IconDownload}">
                                         <Grid MinWidth="126">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="16"/>
-                                                <ColumnDefinition Width="*"/>
-                                            </Grid.ColumnDefinitions>
-                                            <TextBlock x:Name="notifyInstallCheck" Text="✓" Foreground="#FF2A9FFF" Visibility="Collapsed"/>
-                                            <TextBlock Grid.Column="1" Text="安装结果" VerticalAlignment="Center"/>
+                                            <TextBlock Text="安装结果" VerticalAlignment="Center"/>
                                         </Grid>
                                     </Button>
-                                    <Button x:Name="notifyRemoteItem" Tag="remote" Style="{StaticResource PopupButtonStyle}" Margin="0,1,0,0" ToolTip="设备断线导致远程控制中断时提示。" Click="notifyOption_Click">
+                                    <Button x:Name="notifyRemoteItem" Tag="remote" Style="{StaticResource PopupOptionButtonStyle}" Margin="0,1,0,0" ToolTip="设备断线导致远程控制中断时提示。" Click="notifyOption_Click"
+                                            common:MenuIcon.Data="{StaticResource IconRemote}">
                                         <Grid MinWidth="126">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="16"/>
-                                                <ColumnDefinition Width="*"/>
-                                            </Grid.ColumnDefinitions>
-                                            <TextBlock x:Name="notifyRemoteCheck" Text="✓" Foreground="#FF2A9FFF" Visibility="Collapsed"/>
-                                            <TextBlock Grid.Column="1" Text="远程控制断开" VerticalAlignment="Center"/>
+                                            <TextBlock Text="远程控制断开" VerticalAlignment="Center"/>
                                         </Grid>
                                     </Button>
-                                    <Button x:Name="notifyPairItem" Tag="pair" Style="{StaticResource PopupButtonStyle}" Margin="0,1,0,0" ToolTip="无线配对成功后提示。&#10;关闭或系统通知不可用时都不再提醒，配对结果以设备列表为准。" Click="notifyOption_Click">
+                                    <Button x:Name="notifyPairItem" Tag="pair" Style="{StaticResource PopupOptionButtonStyle}" Margin="0,1,0,0" ToolTip="无线配对成功后提示。&#10;关闭或系统通知不可用时都不再提醒，配对结果以设备列表为准。" Click="notifyOption_Click"
+                                            common:MenuIcon.Data="{StaticResource IconWifi}">
                                         <Grid MinWidth="126">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="16"/>
-                                                <ColumnDefinition Width="*"/>
-                                            </Grid.ColumnDefinitions>
-                                            <TextBlock x:Name="notifyPairCheck" Text="✓" Foreground="#FF2A9FFF" Visibility="Collapsed"/>
-                                            <TextBlock Grid.Column="1" Text="配对结果" VerticalAlignment="Center"/>
+                                            <TextBlock Text="配对结果" VerticalAlignment="Center"/>
                                         </Grid>
                                     </Button>
-                                    <Button x:Name="notifySilentStartItem" Tag="silentStart" Style="{StaticResource PopupButtonStyle}" Margin="0,1,0,0" ToolTip="以「静默启动」方式开机自动运行时，用系统通知告知程序已在后台运行。&#10;手动打开程序时不会提示。" Click="notifyOption_Click">
+                                    <Button x:Name="notifySilentStartItem" Tag="silentStart" Style="{StaticResource PopupOptionButtonStyle}" Margin="0,1,0,0" ToolTip="以「静默启动」方式开机自动运行时，用系统通知告知程序已在后台运行。&#10;手动打开程序时不会提示。" Click="notifyOption_Click"
+                                            common:MenuIcon.Data="{StaticResource IconMinimize}">
                                         <Grid MinWidth="126">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="16"/>
-                                                <ColumnDefinition Width="*"/>
-                                            </Grid.ColumnDefinitions>
-                                            <TextBlock x:Name="notifySilentStartCheck" Text="✓" Foreground="#FF2A9FFF" Visibility="Collapsed"/>
-                                            <TextBlock Grid.Column="1" Text="静默启动" VerticalAlignment="Center"/>
+                                            <TextBlock Text="静默启动" VerticalAlignment="Center"/>
                                         </Grid>
                                     </Button>
                                 </StackPanel>
                             </Border>
-                        </Border>
+                        </customcontrol:MenuCard>
                         <!-- 关闭窗口时二级菜单：单选 -->
-                        <Border x:Name="exitColumn" Grid.Column="1" Visibility="Collapsed" Margin="4,39,0,0"
-                                Style="{StaticResource PopupSubCardStyle}">
+                        <customcontrol:MenuCard x:Name="exitColumn" Grid.Column="1" Visibility="Collapsed" Margin="4,39,0,0"
+                                                VerticalAlignment="Top">
                             <Border MouseEnter="optionColumn_MouseEnter" MouseLeave="optionItem_MouseLeave">
                                 <StackPanel MinWidth="126">
-                                    <Button x:Name="exitToTrayItem" Tag="tray" Style="{StaticResource PopupButtonStyle}" ToolTip="点窗口的 × 时收起到系统托盘，程序继续在后台运行。" Click="exitMode_Click">
+                                    <Button x:Name="exitToTrayItem" Tag="tray" Style="{StaticResource PopupOptionButtonStyle}" ToolTip="点窗口的 × 时收起到系统托盘，程序继续在后台运行。" Click="exitMode_Click"
+                                            common:MenuIcon.Data="{StaticResource IconMinimize}">
                                         <Grid MinWidth="126">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="16"/>
-                                                <ColumnDefinition Width="*"/>
-                                            </Grid.ColumnDefinitions>
-                                            <TextBlock x:Name="exitToTrayCheck" Text="✓" Foreground="#FF2A9FFF" Visibility="Collapsed"/>
-                                            <TextBlock Grid.Column="1" Text="最小化到托盘" VerticalAlignment="Center"/>
+                                            <TextBlock Text="最小化到托盘" VerticalAlignment="Center"/>
                                         </Grid>
                                     </Button>
-                                    <Button x:Name="exitDirectItem" Tag="exit" Style="{StaticResource PopupButtonStyle}" Margin="0,1,0,0" ToolTip="点窗口的 × 时先确认，然后关闭所有窗口并退出程序。" ToolTipService.ShowOnDisabled="True" Click="exitMode_Click">
+                                    <Button x:Name="exitDirectItem" Tag="exit" Style="{StaticResource PopupOptionButtonStyle}" Margin="0,1,0,0" ToolTip="点窗口的 × 时先确认，然后关闭所有窗口并退出程序。" ToolTipService.ShowOnDisabled="True" Click="exitMode_Click"
+                                            common:MenuIcon.Data="{StaticResource IconExit}">
                                         <Grid MinWidth="126">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="16"/>
-                                                <ColumnDefinition Width="*"/>
-                                            </Grid.ColumnDefinitions>
-                                            <TextBlock x:Name="exitDirectCheck" Text="✓" Foreground="#FF2A9FFF" Visibility="Collapsed"/>
-                                            <TextBlock Grid.Column="1" Text="直接退出程序" VerticalAlignment="Center"/>
+                                            <TextBlock Text="直接退出程序" VerticalAlignment="Center"/>
                                         </Grid>
                                     </Button>
                                 </StackPanel>
                             </Border>
-                        </Border>
-                        <!-- 启动方式二级菜单：单选，对号表示注册表里的实际状态 -->
-                        <Border x:Name="autoStartColumn" Grid.Column="1" Visibility="Collapsed" Margin="4,39,0,0"
-                                Style="{StaticResource PopupSubCardStyle}">
+                        </customcontrol:MenuCard>
+                        <!-- 开机自启二级菜单：单选，对号表示注册表里的实际状态 -->
+                        <customcontrol:MenuCard x:Name="autoStartColumn" Grid.Column="1" Visibility="Collapsed" Margin="4,39,0,0"
+                                                VerticalAlignment="Top">
                             <Border MouseEnter="optionColumn_MouseEnter" MouseLeave="optionItem_MouseLeave">
                                 <StackPanel MinWidth="126">
-                                    <Button x:Name="autoStartOffItem" Tag="disabled" Style="{StaticResource PopupButtonStyle}" ToolTip="登录 Windows 后不自动运行，需要时手动打开本程序" Click="autoStartMode_Click">
+                                    <Button x:Name="autoStartOffItem" Tag="disabled" Style="{StaticResource PopupOptionButtonStyle}" ToolTip="登录 Windows 后不自动运行，需要时手动打开本程序" Click="autoStartMode_Click"
+                                            common:MenuIcon.Data="{StaticResource IconBan}">
                                         <Grid MinWidth="126">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="16"/>
-                                                <ColumnDefinition Width="*"/>
-                                            </Grid.ColumnDefinitions>
-                                            <TextBlock x:Name="autoStartOffCheck" Text="✓" Foreground="#FF2A9FFF" Visibility="Collapsed"/>
-                                            <TextBlock Grid.Column="1" Text="不自动启动" VerticalAlignment="Center"/>
+                                            <TextBlock Text="不自动启动" VerticalAlignment="Center"/>
                                         </Grid>
                                     </Button>
-                                    <Button x:Name="autoStartNormalItem" Tag="normal" Style="{StaticResource PopupButtonStyle}" Margin="0,1,0,0" ToolTip="登录 Windows 后自动运行并显示主窗口，打开即可使用" Click="autoStartMode_Click">
+                                    <Button x:Name="autoStartNormalItem" Tag="normal" Style="{StaticResource PopupOptionButtonStyle}" Margin="0,1,0,0" ToolTip="登录 Windows 后自动运行并显示主窗口，打开即可使用" Click="autoStartMode_Click"
+                                            common:MenuIcon.Data="{StaticResource IconWindow}">
                                         <Grid MinWidth="126">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="16"/>
-                                                <ColumnDefinition Width="*"/>
-                                            </Grid.ColumnDefinitions>
-                                            <TextBlock x:Name="autoStartNormalCheck" Text="✓" Foreground="#FF2A9FFF" Visibility="Collapsed"/>
-                                            <TextBlock Grid.Column="1" Text="正常启动" VerticalAlignment="Center"/>
+                                            <TextBlock Text="正常启动" VerticalAlignment="Center"/>
                                         </Grid>
                                     </Button>
-                                    <Button x:Name="autoStartSilentItem" Tag="silent" Style="{StaticResource PopupButtonStyle}" Margin="0,1,0,0" ToolTip="登录 Windows 后自动运行但不显示主窗口，仅驻留系统托盘后台&#10;适合配合「定时刷新」自动刷新设备列表" Click="autoStartMode_Click">
+                                    <Button x:Name="autoStartSilentItem" Tag="silent" Style="{StaticResource PopupOptionButtonStyle}" Margin="0,1,0,0" ToolTip="登录 Windows 后自动运行但不显示主窗口，仅驻留系统托盘后台&#10;适合配合「定时刷新」自动刷新设备列表" Click="autoStartMode_Click"
+                                            common:MenuIcon.Data="{StaticResource IconMinimize}">
                                         <Grid MinWidth="126">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="16"/>
-                                                <ColumnDefinition Width="*"/>
-                                            </Grid.ColumnDefinitions>
-                                            <TextBlock x:Name="autoStartSilentCheck" Text="✓" Foreground="#FF2A9FFF" Visibility="Collapsed"/>
-                                            <TextBlock Grid.Column="1" Text="静默启动" VerticalAlignment="Center"/>
+                                            <TextBlock Text="静默启动" VerticalAlignment="Center"/>
                                         </Grid>
                                     </Button>
                                 </StackPanel>
                             </Border>
-                        </Border>
+                        </customcontrol:MenuCard>
                     </Grid>
                 </Popup>
 
-                <Button x:Name="about" Content="关于" Cursor="Hand" Style="{StaticResource MenuButtonStyle}" Margin="6,0,0,0" Click="about_Click"/>
+                <Button x:Name="about" Cursor="Hand" Style="{StaticResource MenuButtonStyle}" Margin="6,0,0,0" Click="about_Click">
+                    <StackPanel Orientation="Horizontal">
+                        <Path Style="{StaticResource MenuIconInlinePath}" Data="{StaticResource IconInfo}" Width="15" Height="15"/>
+                        <TextBlock Text="关于" Margin="5,0,0,0" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
                 <!-- 阴影是四周扩散的光晕：Grid 四边留白给投影，Left/Top 的留白用偏移抵消，卡片仍与按钮对齐 -->
                 <Popup x:Name="about_popup" Placement="Bottom" PlacementTarget="{Binding ElementName=about}" StaysOpen="False" HorizontalOffset="-12" VerticalOffset="6" AllowsTransparency="True" PopupAnimation="Fade" Closed="about_popup_Closed">
                     <Grid Margin="12,8,16,16">
@@ -525,46 +520,72 @@
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
                         <!-- 关于主菜单卡片（右侧展开仓库入口时不改变自身尺寸） -->
-                        <Border Grid.Column="0" Style="{StaticResource PopupCardStyle}">
+                        <customcontrol:MenuCard Grid.Column="0" VerticalAlignment="Top">
                             <StackPanel>
                                 <!-- 开源仓库：鼠标划过即在右侧展开 GitHub / 镜像仓库入口 -->
-                                <Button x:Name="repoMenuBtn" Style="{StaticResource PopupButtonStyle}" MouseEnter="repoMenu_MouseEnter" MouseLeave="repoMenu_MouseLeave">
+                                <Button x:Name="repoMenuBtn" Style="{StaticResource PopupButtonStyle}" MouseEnter="repoMenu_MouseEnter" MouseLeave="repoMenu_MouseLeave"
+                                        common:MenuIcon.Data="{StaticResource IconCode}">
                                     <Grid MinWidth="96">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*"/>
                                             <ColumnDefinition Width="Auto"/>
                                         </Grid.ColumnDefinitions>
                                         <TextBlock Text="开源仓库" VerticalAlignment="Center"/>
-                                        <TextBlock Grid.Column="1" Text="›" FontSize="15" Margin="10,0,0,0" Foreground="#FF9CA3AF" VerticalAlignment="Center"/>
+                                        <Path Grid.Column="1" Style="{StaticResource PopupItemArrow}"/>
                                     </Grid>
                                 </Button>
                                 <!-- 版本信息：鼠标划过即在右侧展开「当前版本信息 / 检查更新」 -->
-                                <Button x:Name="versionMenuBtn" Style="{StaticResource PopupButtonStyle}" Margin="0,2,0,0" MouseEnter="versionMenu_MouseEnter" MouseLeave="versionMenu_MouseLeave">
+                                <Button x:Name="versionMenuBtn" Style="{StaticResource PopupButtonStyle}" Margin="0,1,0,0" MouseEnter="versionMenu_MouseEnter" MouseLeave="versionMenu_MouseLeave"
+                                        common:MenuIcon.Data="{StaticResource IconInfo}">
                                     <Grid MinWidth="96">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*"/>
                                             <ColumnDefinition Width="Auto"/>
                                         </Grid.ColumnDefinitions>
                                         <TextBlock Text="版本信息" VerticalAlignment="Center"/>
-                                        <TextBlock Grid.Column="1" Text="›" FontSize="15" Margin="10,0,0,0" Foreground="#FF9CA3AF" VerticalAlignment="Center"/>
+                                        <Path Grid.Column="1" Style="{StaticResource PopupItemArrow}"/>
                                     </Grid>
                                 </Button>
-                                <Button x:Name="openConfigDirItem" Content="打开配置文件夹" Style="{StaticResource PopupButtonStyle}" Margin="0,2,0,0" Click="openConfigDirItem_Click"/>
+                                <Button x:Name="openConfigDirItem" Style="{StaticResource PopupButtonStyle}" Margin="0,1,0,0" Click="openConfigDirItem_Click"
+                                        common:MenuIcon.Data="{StaticResource IconFolderOpen}">
+                                    <Grid MinWidth="96">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="打开配置文件夹" VerticalAlignment="Center"/>
+                                    </Grid>
+                                </Button>
                             </StackPanel>
-                        </Border>
+                        </customcontrol:MenuCard>
                         <!-- 右侧浮动的仓库入口卡片：与主菜单分离，主菜单不会被撑开 -->
-                        <Border x:Name="repoMenuColumn" Grid.Column="1" Visibility="Collapsed" Margin="4,4,0,0"
-                                Style="{StaticResource PopupSubCardStyle}">
+                        <customcontrol:MenuCard x:Name="repoMenuColumn" Grid.Column="1" Visibility="Collapsed" Margin="4,4,0,0"
+                                                VerticalAlignment="Top">
                             <Border MouseEnter="repoMenu_MouseEnter" MouseLeave="repoMenu_MouseLeave">
                                 <StackPanel MinWidth="150">
-                                    <Button x:Name="repoGithubItem" Content="GitHub 仓库" Style="{StaticResource PopupButtonStyle}" Click="projectAddress_Click"/>
-                                    <Button x:Name="repoMirrorItem" Content="Gitea 仓库" Style="{StaticResource PopupButtonStyle}" Margin="0,1,0,0" Click="projectAddressMirror_Click"/>
+                                    <Button x:Name="repoGithubItem" Style="{StaticResource PopupButtonStyle}" Click="projectAddress_Click"
+                                            common:MenuIcon.Data="{StaticResource IconGlobe}">
+                                        <Grid MinWidth="120">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="GitHub 仓库" VerticalAlignment="Center"/>
+                                        </Grid>
+                                    </Button>
+                                    <Button x:Name="repoMirrorItem" Style="{StaticResource PopupButtonStyle}" Margin="0,1,0,0" Click="projectAddressMirror_Click"
+                                            common:MenuIcon.Data="{StaticResource IconGlobe}">
+                                        <Grid MinWidth="120">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="Gitea 仓库" VerticalAlignment="Center"/>
+                                        </Grid>
+                                    </Button>
                                 </StackPanel>
                             </Border>
-                        </Border>
+                        </customcontrol:MenuCard>
                         <!-- 右侧浮动的版本信息卡片：与仓库卡片同一位置，两者互斥显示 -->
-                        <Border x:Name="versionMenuColumn" Grid.Column="1" Visibility="Collapsed" Margin="4,4,0,0"
-                                Style="{StaticResource PopupSubCardStyle}">
+                        <customcontrol:MenuCard x:Name="versionMenuColumn" Grid.Column="1" Visibility="Collapsed" Margin="4,4,0,0"
+                                                VerticalAlignment="Top">
                             <Border MouseEnter="versionMenu_MouseEnter" MouseLeave="versionMenu_MouseLeave">
                                 <StackPanel MinWidth="150">
                                     <!-- 当前版本直接显示在菜单里，不需要再弹窗查看 -->
@@ -576,10 +597,18 @@
                                     <!-- 版本信息与操作项之间的分隔线 -->
                                     <Rectangle Height="1" Fill="#FFE5E7EB" Margin="10,2,10,4"
                                                SnapsToDevicePixels="True"/>
-                                    <Button x:Name="cheackUpdate" Content="检查更新" Style="{StaticResource PopupButtonStyle}" Click="cheackUpdate_Click"/>
+                                    <Button x:Name="cheackUpdate" Style="{StaticResource PopupButtonStyle}" Click="cheackUpdate_Click"
+                                            common:MenuIcon.Data="{StaticResource IconRefresh}">
+                                        <Grid MinWidth="120">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="检查更新" VerticalAlignment="Center"/>
+                                        </Grid>
+                                    </Button>
                                 </StackPanel>
                             </Border>
-                        </Border>
+                        </customcontrol:MenuCard>
                     </Grid>
                 </Popup>
             </StackPanel>

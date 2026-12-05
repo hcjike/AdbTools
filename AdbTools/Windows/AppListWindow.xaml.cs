@@ -782,12 +782,12 @@ namespace AdbTools.Windows
             Style itemStyle = TryFindResource("UserMenuItemStyle") as Style;
             ContextMenu menu = new ContextMenu();
 
-            menu.Items.Add(CreateMenuItem("清除数据", itemStyle, () => ClearData(app)));
-            menu.Items.Add(CreateMenuItem("强制停止", itemStyle, () => ForceStop(app)));
+            menu.Items.Add(CreateMenuItem("清除数据", itemStyle, () => ClearData(app), "IconEraser"));
+            menu.Items.Add(CreateMenuItem("强制停止", itemStyle, () => ForceStop(app), "IconStop"));
             menu.Items.Add(new Separator());
-            menu.Items.Add(CreateMenuItem("复制包名", itemStyle, () => CopyText(app.PackageName, "包名")));
-            menu.Items.Add(CreateMenuItem("复制 APK 路径", itemStyle, () => CopyText(app.ApkPath, "APK 路径")));
-            menu.Items.Add(CreateMenuItem("解析应用", itemStyle, () => ReResolveName(app)));
+            menu.Items.Add(CreateMenuItem("复制包名", itemStyle, () => CopyText(app.PackageName, "包名"), "IconCopy"));
+            menu.Items.Add(CreateMenuItem("复制 APK 路径", itemStyle, () => CopyText(app.ApkPath, "APK 路径"), "IconCopy"));
+            menu.Items.Add(CreateMenuItem("解析应用", itemStyle, () => ReResolveName(app), "IconSearch"));
 
             menu.PlacementTarget = button;
             menu.Placement = PlacementMode.Bottom;
@@ -1420,10 +1420,12 @@ namespace AdbTools.Windows
             return element == null ? null : element.DataContext as AppInfo;
         }
 
-        private static MenuItem CreateMenuItem(string header, Style style, Action action)
+        private static MenuItem CreateMenuItem(string header, Style style, Action action, string iconKey = null)
         {
             MenuItem item = new MenuItem { Header = header };
             if (style != null) item.Style = style;
+            // 图标与其它菜单同源（ControlStyle.xaml 里的几何资源），风格保持一致
+            MenuIcon.SetIcon(item, iconKey);
             item.Click += (s, e) => action();
             return item;
         }

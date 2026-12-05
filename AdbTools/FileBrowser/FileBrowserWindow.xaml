@@ -1,6 +1,7 @@
 <Window x:Class="AdbTools.FileBrowser.FileBrowserWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:common="clr-namespace:AdbTools.Common"
         Title="文件管理" Height="772" Width="1052" MinHeight="672" MinWidth="992"
         WindowStartupLocation="CenterScreen" Background="Transparent" FontSize="13"
         WindowStyle="None" AllowsTransparency="True" ResizeMode="CanResize"
@@ -79,22 +80,7 @@
             </Setter>
         </Style>
 
-        <!-- 右键菜单里的分组提示条：浅色底、小字、圆角，看起来是一条说明而不是可点的菜单项。
-             用自定义模板彻底去掉悬停高亮与按下态；IsEnabled=False 保证点不动也进不了键盘导航。 -->
-        <Style x:Key="ContextHintMenuItemStyle" TargetType="{x:Type MenuItem}">
-            <Setter Property="IsEnabled" Value="False"/>
-            <Setter Property="Focusable" Value="False"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="{x:Type MenuItem}">
-                        <Border Background="#FFEFF3F8" CornerRadius="4" Margin="4,3" Padding="8,4">
-                            <ContentPresenter ContentSource="Header" RecognizesAccessKey="False"
-                                              VerticalAlignment="Center"/>
-                        </Border>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
+        <!-- 右键菜单里的分组提示条样式统一放在全局（UserMenuHintItemStyle），这里不再单独定义 -->
     </Window.Resources>
     <Grid>
       <Grid x:Name="chromeRoot" Margin="16">
@@ -306,11 +292,13 @@
                      各项的可见性与可用性在 Opened 里按当前选择动态计算。 -->
                 <ListView.ContextMenu>
                     <ContextMenu x:Name="fileContextMenu" Opened="FileContextMenu_Opened" MinWidth="200">
-                        <MenuItem x:Name="ctxOpenMenuItem" Header="打开" Click="contextOpen_Click"/>
-                        <MenuItem x:Name="ctxDownloadMenuItem" Header="下载到电脑" Click="download_Click"/>
+                        <MenuItem x:Name="ctxOpenMenuItem" Header="打开" Click="contextOpen_Click"
+                                  common:MenuIcon.Data="{StaticResource IconOpenExternal}"/>
+                        <MenuItem x:Name="ctxDownloadMenuItem" Header="下载到电脑" Click="download_Click"
+                                  common:MenuIcon.Data="{StaticResource IconDownload}"/>
                         <Separator x:Name="ctxSepFileOps"/>
                         <MenuItem x:Name="ctxFolderGroupMenuItem"
-                                  Style="{StaticResource ContextHintMenuItemStyle}"
+                                  Style="{StaticResource UserMenuHintItemStyle}"
                                   ToolTipService.ShowOnDisabled="True">
                             <MenuItem.Header>
                                 <TextBlock x:Name="ctxFolderGroupText" FontSize="11.5"
@@ -318,12 +306,15 @@
                                            MaxWidth="240" TextTrimming="CharacterEllipsis"/>
                             </MenuItem.Header>
                         </MenuItem>
-                        <MenuItem x:Name="ctxUploadFileMenuItem" Header="上传文件" Click="uploadFile_Click"/>
-                        <MenuItem x:Name="ctxUploadFolderMenuItem" Header="上传文件夹" Click="uploadFolder_Click"/>
-                        <MenuItem x:Name="ctxNewFolderMenuItem" Header="新建文件夹" Click="newFolder_Click"/>
+                        <MenuItem x:Name="ctxUploadFileMenuItem" Header="上传文件" Click="uploadFile_Click"
+                                  common:MenuIcon.Data="{StaticResource IconFileUpload}"/>
+                        <MenuItem x:Name="ctxUploadFolderMenuItem" Header="上传文件夹" Click="uploadFolder_Click"
+                                  common:MenuIcon.Data="{StaticResource IconFolderUp}"/>
+                        <MenuItem x:Name="ctxNewFolderMenuItem" Header="新建文件夹" Click="newFolder_Click"
+                                  common:MenuIcon.Data="{StaticResource IconFolderPlus}"/>
                         <Separator x:Name="ctxSepEdit"/>
                         <MenuItem x:Name="ctxSelectionGroupMenuItem"
-                                  Style="{StaticResource ContextHintMenuItemStyle}"
+                                  Style="{StaticResource UserMenuHintItemStyle}"
                                   ToolTipService.ShowOnDisabled="True">
                             <MenuItem.Header>
                                 <TextBlock x:Name="ctxSelectionGroupText" FontSize="11.5"
@@ -331,14 +322,19 @@
                                            MaxWidth="240" TextTrimming="CharacterEllipsis"/>
                             </MenuItem.Header>
                         </MenuItem>
-                        <MenuItem x:Name="ctxRenameMenuItem" Header="重命名" Click="rename_Click"/>
-                        <MenuItem x:Name="ctxDeleteMenuItem" Header="删除" Click="delete_Click"/>
+                        <MenuItem x:Name="ctxRenameMenuItem" Header="重命名" Click="rename_Click"
+                                  common:MenuIcon.Data="{StaticResource IconPencil}"/>
+                        <MenuItem x:Name="ctxDeleteMenuItem" Header="删除" Click="delete_Click"
+                                  common:MenuIcon.Data="{StaticResource IconTrash}"/>
                         <Separator x:Name="ctxSepPackage"/>
                         <MenuItem x:Name="ctxResolveAppMenuItem" Header="解析应用"
                                   ToolTip="从设备重新获取并更新该应用的应用名与图标，不删除已有缓存"
-                                  Click="resolveAppMenuItem_Click"/>
-                        <MenuItem x:Name="ctxFilterMenuItem" Header="显示全部" Click="packageFilter_Click"/>
-                        <MenuItem x:Name="ctxRefreshMenuItem" Header="刷新" Click="refresh_Click"/>
+                                  Click="resolveAppMenuItem_Click"
+                                  common:MenuIcon.Data="{StaticResource IconSearch}"/>
+                        <MenuItem x:Name="ctxFilterMenuItem" Header="显示全部" Click="packageFilter_Click"
+                                  common:MenuIcon.Data="{StaticResource IconList}"/>
+                        <MenuItem x:Name="ctxRefreshMenuItem" Header="刷新" Click="refresh_Click"
+                                  common:MenuIcon.Data="{StaticResource IconRefresh}"/>
                     </ContextMenu>
                 </ListView.ContextMenu>
                 <ListView.View>

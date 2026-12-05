@@ -159,10 +159,6 @@
       <SubType>Designer</SubType>
       <Generator>MSBuild:Compile</Generator>
     </Page>
-    <Page Include="CustomControl\RoundProcessBarLoading.xaml">
-      <Generator>MSBuild:Compile</Generator>
-      <SubType>Designer</SubType>
-    </Page>
     <Page Include="Windows\DeviceLogWindow.xaml">
       <SubType>Designer</SubType>
       <Generator>MSBuild:Compile</Generator>
@@ -242,12 +238,11 @@
     <Compile Include="Common\CustomWindowHelper.cs" />
     <Compile Include="Common\FormField.cs" />
     <Compile Include="Common\LogCollector.cs" />
+    <Compile Include="Common\MenuIcon.cs" />
+    <Compile Include="CustomControl\MenuCard.cs" />
     <Compile Include="Windows\DeviceLogWindow.xaml.cs">
       <DependentUpon>DeviceLogWindow.xaml</DependentUpon>
       <SubType>Code</SubType>
-    </Compile>
-    <Compile Include="CustomControl\RoundProcessBarLoading.xaml.cs">
-      <DependentUpon>RoundProcessBarLoading.xaml</DependentUpon>
     </Compile>
     <Compile Include="Common\Globals.cs" />
     <Compile Include="Common\OperationHub.cs" />
