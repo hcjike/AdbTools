@@ -11,6 +11,7 @@ using System.Windows.Threading;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using System.Windows.Media.Imaging;
 using AdbTools.bean;
 using Microsoft.Win32;
 using WinForms = System.Windows.Forms;
@@ -71,6 +72,35 @@ namespace AdbTools.FileBrowser
 
         /// <summary>拖拽提示的兜底巡检：DragLeave 漏发时靠它把提示收掉。</summary>
         private readonly DragHintWatchdog _dropHintWatch;
+
+        /// <summary>图片悬停预览的延时器：在行上停留一小会儿才真正去设备取图。</summary>
+        private readonly DispatcherTimer _imagePreviewDelay = new DispatcherTimer();
+
+        /// <summary>当前悬停的图片条目；为 null 表示没有待预览的目标。</summary>
+        private DeviceFileEntry _imagePreviewEntry;
+
+        /// <summary>预览令牌：切换条目后，晚到的解码结果直接丢弃，避免把上一张图显示出来。</summary>
+        private int _imagePreviewToken;
+
+        /// <summary>预览面板内容刚换过、布局尺寸还没重算（定位前需要先跑一遍布局）。</summary>
+        private bool _imagePreviewLayoutDirty;
+
+        /// <summary>转圈动画是否已在运行：重复进入加载态时不能重启，否则看起来像转了两次。</summary>
+        private bool _imagePreviewSpinning;
+
+        /// <summary>已解码的预览位图缓存（键为设备路径），回到看过的图片不再重复取。</summary>
+        private readonly Dictionary<string, BitmapSource> _imagePreviewCache =
+            new Dictionary<string, BitmapSource>(StringComparer.Ordinal);
+        private readonly List<string> _imagePreviewCacheOrder = new List<string>();
+
+        /// <summary>悬停多久才打开预览面板并开始读取（毫秒）：短划而过不弹面板、不发读取。</summary>
+        private const int ImagePreviewDelayMs = 800;
+
+        /// <summary>预览读取上限：超过这个大小只提示不加载，避免为了看一眼传几十 MB。</summary>
+        private const int ImagePreviewMaxBytes = 20 * 1024 * 1024;
+
+        /// <summary>预览缓存最多保留的张数（按 720px 宽估算，约 20 MB 内存）。</summary>
+        private const int ImagePreviewCacheLimit = 12;
 
         /// <summary>当前列表里的条目，用于把异步解析出来的应用名、图标回填到对应行。</summary>
         private List<DeviceFileEntry> _visibleEntries = new List<DeviceFileEntry>();
@@ -179,6 +209,14 @@ namespace AdbTools.FileBrowser
             _dropHintWatch = new DragHintWatchdog(this,
                 () => dropHintBorder.Visibility == Visibility.Visible, HideDropHint);
 
+            // 悬停到点才打开面板并读图：面板出现的同时就开始取数据，两者不再分开
+            _imagePreviewDelay.Interval = TimeSpan.FromMilliseconds(ImagePreviewDelayMs);
+            _imagePreviewDelay.Tick += (s, e) =>
+            {
+                _imagePreviewDelay.Stop();
+                LoadImagePreview();
+            };
+
             _deviceName = string.IsNullOrEmpty(deviceName) ? serial : deviceName;
             _serial = serial;
             _adbPath = (adbPath ?? string.Empty).Trim('"');
@@ -226,6 +264,9 @@ namespace AdbTools.FileBrowser
             _closed = true;
             _actionTipTimer.Stop();
             _dropHintWatch.Stop();
+            _imagePreviewDelay.Stop();
+            SetPreviewLoading(false);
+            _service.CancelPreview();
             StopPackageResolver();
 
             lock (OpenWindows)
@@ -289,6 +330,9 @@ namespace AdbTools.FileBrowser
         private void Navigate(string path, string selectName = null)
         {
             if (_busy) return;
+
+            // 切换目录时悬停预览必然失效，直接收起并作废在途的读取
+            HideImagePreview();
 
             string target = DeviceFileService.Normalize(path);
 
@@ -723,6 +767,9 @@ namespace AdbTools.FileBrowser
         /// </summary>
         private void fileList_ContextMenuOpening(object sender, ContextMenuEventArgs e)
         {
+            // 右键菜单会盖住预览浮层，先收起来
+            HideImagePreview();
+
             DependencyObject source = e.OriginalSource as DependencyObject;
             if (IsOverScrollBar(source) || IsInsideVisual<GridViewColumnHeader>(source))
             {
@@ -737,6 +784,8 @@ namespace AdbTools.FileBrowser
         /// <summary>拖入时统计文件夹/文件数量并提示，同时判定是否允许放下。</summary>
         private void fileList_DragEnter(object sender, DragEventArgs e)
         {
+            // 开始拖拽上传时收起预览，免得浮层挡住拖放提示
+            HideImagePreview();
             EvaluateDrop(e.Data);
             e.Effects = _dragValid ? DragDropEffects.Copy : DragDropEffects.None;
             e.Handled = true;
@@ -1632,6 +1681,280 @@ namespace AdbTools.FileBrowser
                 return false;
             }
             return true;
+        }
+
+        #endregion
+
+        #region 《图片悬停预览》
+
+        /// <summary>
+        /// 鼠标在列表上移动：命中图片文件行后开始计时，停留够 <see cref="ImagePreviewDelayMs"/> 才打开预览面板
+        /// 并在同一时刻开始读取（转圈 → 图片）。停留不足划走不会有任何浮层闪烁；移到不可预览的行立刻收起。
+        /// </summary>
+        private void fileList_MouseMove(object sender, MouseEventArgs e)
+        {
+            // 拖拽或 Ctrl 划选过程中不弹预览，浮层跟着跳会干扰操作
+            if (_closed || _inPackageList || _busy || e.LeftButton == MouseButtonState.Pressed)
+            {
+                HideImagePreview();
+                return;
+            }
+
+            Point point = e.GetPosition(fileList);
+            System.Windows.Controls.ListViewItem item = GetItemAt(point);
+            DeviceFileEntry entry = item == null ? null : item.DataContext as DeviceFileEntry;
+
+            if (entry == null || !entry.IsImage)
+            {
+                // 移到不可预览的行（文件夹、非图片文件、空白处）就收起面板
+                HideImagePreview();
+                return;
+            }
+
+            if (ReferenceEquals(entry, _imagePreviewEntry))
+            {
+                if (imagePreview.Visibility == Visibility.Visible) PositionImagePreview(point);
+                return;
+            }
+
+            // 换了目标：先收掉上一张并作废它的结果，面板要等停留到点才打开，
+            // 这样快速划过一整列图片时不会一路闪浮层
+            HideImagePreviewContent();
+            _imagePreviewEntry = entry;
+            _imagePreviewDelay.Stop();
+            _imagePreviewDelay.Start();
+        }
+
+        private void fileList_MouseLeave(object sender, MouseEventArgs e)
+        {
+            HideImagePreview();
+        }
+
+        /// <summary>滚动时行会从光标下滑走，直接收起浮层，避免它停在旧位置。</summary>
+        private void fileList_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
+        {
+            HideImagePreview();
+        }
+
+        /// <summary>取回当前悬停的图片：有缓存直接显示，没有就只读文件开头的一段字节。</summary>
+        private void LoadImagePreview()
+        {
+            DeviceFileEntry entry = _imagePreviewEntry;
+            if (entry == null || _closed) return;
+
+            int token = ++_imagePreviewToken;
+            Point point = Mouse.GetPosition(fileList);
+
+            BitmapSource cached = GetCachedPreview(entry.FullPath);
+            if (cached != null)
+            {
+                ShowImagePreview(entry, cached, null, point);
+                return;
+            }
+
+            if (entry.Size > ImagePreviewMaxBytes)
+            {
+                ShowImagePreview(entry, null,
+                    "文件较大（" + DeviceFileEntry.FormatSize(entry.Size) + "），未加载预览", point);
+                return;
+            }
+
+            // 停留到点后才打开面板：先摆出转圈，图片解码完再替换
+            ShowImagePreview(entry, null, null, point, loading: true);
+
+            string path = entry.FullPath;
+            var thread = new Thread(() =>
+            {
+                bool truncated;
+                string error;
+                byte[] data = _service.ReadPrefix(path, ImagePreviewMaxBytes, out truncated, out error);
+                BitmapSource image = data == null ? null : ImagePreview.Decode(data);
+
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    // 晚到的结果（鼠标已经移到别的行、或者换了目录）直接丢弃
+                    if (_closed || token != _imagePreviewToken) return;
+
+                    if (image == null)
+                    {
+                        ShowImagePreview(entry, null, truncated
+                            ? "文件较大（" + DeviceFileEntry.FormatSize(entry.Size) + "），未加载预览"
+                            : (error ?? "无法解码该图片"), Mouse.GetPosition(fileList));
+                        return;
+                    }
+
+                    CachePreview(path, image);
+                    ShowImagePreview(entry, image, null, Mouse.GetPosition(fileList));
+                }));
+            })
+            {
+                IsBackground = true,
+                Name = "image-preview"
+            };
+            thread.Start();
+        }
+
+        /// <summary>
+        /// 把预览状态放进浮层并显示（面板一旦显示就不再隐藏，只切换内容）：
+        /// <paramref name="loading"/> 为 true 时显示转圈动画，<paramref name="image"/> 非空时显示图片，
+        /// 两者都没有时显示 <paramref name="note"/> 说明文字。
+        /// </summary>
+        private void ShowImagePreview(DeviceFileEntry entry, BitmapSource image, string note, Point point,
+            bool loading = false)
+        {
+            if (_closed) return;
+
+            SetPreviewLoading(loading && image == null);
+
+            imagePreviewImage.Source = image;
+            imagePreviewImage.Visibility = image != null ? Visibility.Visible : Visibility.Collapsed;
+
+            string detail;
+            if (image != null)
+            {
+                detail = image.PixelWidth + " × " + image.PixelHeight
+                    + " · " + DeviceFileEntry.FormatSize(entry.Size);
+            }
+            else
+            {
+                detail = loading ? "正在读取…" : (note ?? "无法预览");
+            }
+
+            imagePreviewText.Text = entry.Name + "\n" + detail;
+            imagePreviewPath.Text = entry.FullPath;
+
+            imagePreview.Visibility = Visibility.Visible;
+            // 内容变了尺寸也会变，定位前必须重新走一遍布局
+            _imagePreviewLayoutDirty = true;
+            PositionImagePreview(point);
+        }
+
+        /// <summary>开关转圈动画：不显示时把动画停掉，避免隐藏后还在空转。</summary>
+        private void SetPreviewLoading(bool loading)
+        {
+            if (loading)
+            {
+                imagePreviewLoading.Visibility = Visibility.Visible;
+
+                // 已经在转了就直接返回：重新 BeginAnimation 会把角度拉回 0，
+                // 悬停时先进入加载态、延时到点又进入一次，看上去就像「转了两圈」
+                if (_imagePreviewSpinning) return;
+                _imagePreviewSpinning = true;
+
+                var spin = new DoubleAnimation(0, 360, TimeSpan.FromSeconds(0.9))
+                {
+                    RepeatBehavior = RepeatBehavior.Forever
+                };
+                imagePreviewSpinnerRotate.BeginAnimation(RotateTransform.AngleProperty, spin);
+                return;
+            }
+
+            _imagePreviewSpinning = false;
+            imagePreviewSpinnerRotate.BeginAnimation(RotateTransform.AngleProperty, null);
+            imagePreviewLoading.Visibility = Visibility.Collapsed;
+        }
+
+        /// <summary>按鼠标位置摆放浮层：优先右下，放不下改左侧，再不行贴边。</summary>
+        private void PositionImagePreview(Point point)
+        {
+            if (imagePreview.Visibility != Visibility.Visible) return;
+
+            // 容器在极早期（还没走过布局）可能没有尺寸，退回用列表本身的大小算边界，
+            // 否则浮层不受约束，会跟着光标被推到状态栏甚至窗口外面
+            double hostWidth = previewLayer.ActualWidth > 0 ? previewLayer.ActualWidth : fileList.ActualWidth;
+            double hostHeight = previewLayer.ActualHeight > 0 ? previewLayer.ActualHeight : fileList.ActualHeight;
+
+            // 窗口拉得很小时让图片自己缩，保证「图片 + 三行文字」整体放得下
+            double maxHeight = hostHeight > 0 ? Math.Min(372, Math.Max(80, hostHeight - 150)) : 372;
+            double maxWidth = hostWidth > 0 ? Math.Min(492, Math.Max(160, hostWidth - 60)) : 492;
+
+            if (Math.Abs(imagePreviewImage.MaxHeight - maxHeight) > 0.5)
+            {
+                imagePreviewImage.MaxHeight = maxHeight;
+                _imagePreviewLayoutDirty = true;
+            }
+            if (Math.Abs(imagePreviewImage.MaxWidth - maxWidth) > 0.5)
+            {
+                imagePreviewImage.MaxWidth = maxWidth;
+                _imagePreviewLayoutDirty = true;
+            }
+
+            // 内容（转圈 → 图片）或尺寸上限刚变过时，布局还没跑，DesiredSize 仍是上一轮的。
+            // 这里强制重算并同步跑完布局，拿最终的真实尺寸来夹紧，
+            // 否则会按加载卡片的尺寸算位置，图片加载完成后下半部分被窗口截断。
+            if (_imagePreviewLayoutDirty)
+            {
+                _imagePreviewLayoutDirty = false;
+                imagePreview.InvalidateMeasure();
+                previewLayer.UpdateLayout();
+            }
+
+            double width = imagePreview.ActualWidth > 0 ? imagePreview.ActualWidth : 240;
+            double height = imagePreview.ActualHeight > 0 ? imagePreview.ActualHeight : 150;
+
+            double left = point.X + 20;
+            if (hostWidth > 0)
+            {
+                // 右侧放不下改到光标左侧，两侧都放不下就贴边（至少保证左上角可见）
+                if (left + width > hostWidth - 8) left = point.X - width - 20;
+                left = Math.Max(8, Math.Min(left, hostWidth - width - 8));
+            }
+
+            double top = point.Y + 18;
+            if (hostHeight > 0)
+            {
+                // 下方放不下就整体上移，保证浮层完整落在列表区域里
+                top = Math.Max(8, Math.Min(top, hostHeight - height - 8));
+            }
+
+            Canvas.SetLeft(imagePreview, left);
+            Canvas.SetTop(imagePreview, top);
+        }
+
+        /// <summary>收起浮层并作废尚未返回的预览结果（不改动当前悬停目标）。</summary>
+        private void HideImagePreviewContent()
+        {
+            _imagePreviewDelay.Stop();
+            _imagePreviewToken++;
+            _service.CancelPreview();
+            SetPreviewLoading(false);
+
+            if (imagePreview.Visibility == Visibility.Collapsed) return;
+
+            imagePreview.Visibility = Visibility.Collapsed;
+            imagePreviewImage.Source = null;
+            imagePreviewImage.Visibility = Visibility.Collapsed;
+            imagePreviewText.Text = string.Empty;
+            imagePreviewPath.Text = string.Empty;
+        }
+
+        /// <summary>收起浮层并忘掉悬停目标（离开列表、滚动、切换目录时用）。</summary>
+        private void HideImagePreview()
+        {
+            _imagePreviewEntry = null;
+            HideImagePreviewContent();
+        }
+
+        private BitmapSource GetCachedPreview(string path)
+        {
+            BitmapSource image;
+            return _imagePreviewCache.TryGetValue(path, out image) ? image : null;
+        }
+
+        private void CachePreview(string path, BitmapSource image)
+        {
+            if (image == null) return;
+
+            if (!_imagePreviewCache.ContainsKey(path))
+            {
+                _imagePreviewCacheOrder.Add(path);
+                while (_imagePreviewCacheOrder.Count > ImagePreviewCacheLimit)
+                {
+                    _imagePreviewCache.Remove(_imagePreviewCacheOrder[0]);
+                    _imagePreviewCacheOrder.RemoveAt(0);
+                }
+            }
+            _imagePreviewCache[path] = image;
         }
 
         #endregion

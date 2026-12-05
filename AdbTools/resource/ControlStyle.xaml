@@ -1,5 +1,6 @@
 ﻿<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" >
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:common="clr-namespace:AdbTools.Common" >
 
     <Style x:Key="UserButtonStyle" TargetType="{x:Type Button}">
         <Setter Property="Cursor" Value="Hand" />
@@ -235,6 +236,11 @@
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter TargetName="border" Property="Background" Value="#FFF3F4F6"/>
                         </Trigger>
+                        <!-- 校验失败：描红边（放最后，覆盖悬停 / 聚焦时的边框色） -->
+                        <Trigger Property="common:FormField.HasError" Value="True">
+                            <Setter TargetName="border" Property="BorderBrush" Value="#FFEF4444"/>
+                            <Setter TargetName="border" Property="BorderThickness" Value="1.5"/>
+                        </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>
@@ -419,6 +425,11 @@
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsEditable" Value="true">
                             <Setter TargetName="PART_EditableTextBox" Property="Visibility" Value="Visible" />
+                        </Trigger>
+                        <!-- 校验失败：描红边（下拉框的边框由模板里的 _borderbg 绘制） -->
+                        <Trigger Property="common:FormField.HasError" Value="True">
+                            <Setter TargetName="_borderbg" Property="BorderBrush" Value="#FFEF4444"/>
+                            <Setter TargetName="_borderbg" Property="BorderThickness" Value="1.5"/>
                         </Trigger>
                         <!--<MultiTrigger>
                             <MultiTrigger.Conditions>

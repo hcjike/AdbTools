@@ -202,6 +202,7 @@
     <Compile Include="FileBrowser\DeviceFileEntry.cs" />
     <Compile Include="FileBrowser\DeviceFileService.cs" />
     <Compile Include="FileBrowser\FileIcons.cs" />
+    <Compile Include="FileBrowser\ImagePreview.cs" />
     <Compile Include="FileBrowser\FileBrowserWindow.xaml.cs">
       <DependentUpon>FileBrowserWindow.xaml</DependentUpon>
       <SubType>Code</SubType>
@@ -239,6 +240,7 @@
     <Compile Include="bean\GithubReleases.cs" />
     <Compile Include="Common\CmdExecutor.cs" />
     <Compile Include="Common\CustomWindowHelper.cs" />
+    <Compile Include="Common\FormField.cs" />
     <Compile Include="Common\LogCollector.cs" />
     <Compile Include="Windows\DeviceLogWindow.xaml.cs">
       <DependentUpon>DeviceLogWindow.xaml</DependentUpon>

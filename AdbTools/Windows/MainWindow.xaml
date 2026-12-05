@@ -28,8 +28,7 @@
             <MenuItem Header="显示设置" Cursor="Hand"   Margin="0,2" >
                 <MenuItem x:Name="screenInfoItem" Header="查看显示信息" ToolTip="查看当前分辨率与 DPI（物理值与覆盖值）" Cursor="Hand" Margin="0,2" Click="screenInfoItem_Click" />
                 <Separator/>
-                <MenuItem x:Name="setResolutionItem" Header="设置分辨率" ToolTip="输入宽 × 高覆盖设备分辨率，重启设备后仍然生效" Cursor="Hand" Margin="0,2" Click="setResolutionItem_Click" />
-                <MenuItem x:Name="setDensityItem" Header="设置 DPI" ToolTip="输入 DPI 覆盖显示密度，修改后系统界面会重启" Cursor="Hand" Margin="0,2" Click="setDensityItem_Click" />
+                <MenuItem x:Name="setScreenItem" Header="修改分辨率与 DPI" ToolTip="同一窗口内输入宽 × 高与 DPI，只下发改动过的项" Cursor="Hand" Margin="0,2" Click="setScreenItem_Click" />
                 <Separator/>
                 <MenuItem x:Name="resetPXItem" Header="恢复默认分辨率" Cursor="Hand"   Margin="0,2" Click="resetPXItem_Click" />
                 <MenuItem x:Name="resetDPIItem" Header="恢复默认DPI" Cursor="Hand"   Margin="0,2" Click="resetDPIItem_Click"/>
@@ -617,14 +616,17 @@
                         <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
-                    <TextBlock Text="IP和端口" VerticalAlignment="Center" Margin="0,0,10,0" Foreground="Black" FontWeight="SemiBold"/>
-                    <ComboBox x:Name="deviceAddress" Grid.Column="1" Height="34" FontSize="14" ToolTip="示例：192.168.0.1:5555，使用英文【:】连接IP和端口" IsEditable="True" IsSynchronizedWithCurrentItem="False" VerticalAlignment="Center" VerticalContentAlignment="Center" BorderBrush="#FFD1D5DB" Background="White" Padding="10,0" TabIndex="0">
-                        <ComboBox.ItemTemplate>
-                            <DataTemplate>
-                                <TextBlock Text="{Binding}" ContextMenu="{StaticResource ComboBoxItemContextMenu}" Cursor="Hand" Margin="0,0,0,0"/>
-                            </DataTemplate>
-                        </ComboBox.ItemTemplate>
-                    </ComboBox>
+                    <TextBlock Text="IP和端口" VerticalAlignment="Top" Margin="0,8,10,0" Foreground="Black" FontWeight="SemiBold"/>
+                    <!-- 包一层纵向 StackPanel：连接地址校验失败时，说明会插到下拉框正下方 -->
+                    <StackPanel Grid.Column="1">
+                        <ComboBox x:Name="deviceAddress" Height="34" FontSize="14" ToolTip="示例：192.168.0.1:5555，使用英文【:】连接IP和端口" IsEditable="True" IsSynchronizedWithCurrentItem="False" VerticalAlignment="Center" VerticalContentAlignment="Center" BorderBrush="#FFD1D5DB" Background="White" Padding="10,0" TabIndex="0">
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding}" ContextMenu="{StaticResource ComboBoxItemContextMenu}" Cursor="Hand" Margin="0,0,0,0"/>
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
+                    </StackPanel>
                 </Grid>
                 <Grid Grid.Row="1" Margin="0,8,0,0">
                     <Grid.ColumnDefinitions>

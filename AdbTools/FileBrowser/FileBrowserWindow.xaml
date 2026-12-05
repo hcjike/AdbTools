@@ -294,6 +294,8 @@
                       PreviewMouseLeftButtonUp="fileList_PreviewMouseLeftButtonUp"
                       PreviewMouseRightButtonDown="fileList_PreviewMouseRightButtonDown"
                       ContextMenuOpening="fileList_ContextMenuOpening"
+                      MouseMove="fileList_MouseMove" MouseLeave="fileList_MouseLeave"
+                      PreviewMouseWheel="fileList_PreviewMouseWheel"
                       SelectionMode="Extended" MouseDoubleClick="fileList_MouseDoubleClick"
                       SelectionChanged="fileList_SelectionChanged"
                       ScrollViewer.HorizontalScrollBarVisibility="Disabled">
@@ -344,8 +346,18 @@
                         <GridViewColumn Header="名称" Width="470">
                             <GridViewColumn.CellTemplate>
                                 <DataTemplate>
-                                    <StackPanel Orientation="Horizontal" Margin="0,2" Background="Transparent"
-                                                ToolTip="{Binding FullPath}">
+                                    <!-- 图片行不挂路径气泡：悬停会展开图片预览，两个浮层叠在一起会互相遮挡 -->
+                                    <StackPanel Orientation="Horizontal" Margin="0,2" Background="Transparent">
+                                        <StackPanel.Style>
+                                            <Style TargetType="{x:Type StackPanel}">
+                                                <Setter Property="ToolTip" Value="{Binding FullPath}"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsImage}" Value="True">
+                                                        <Setter Property="ToolTip" Value="{x:Null}"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </StackPanel.Style>
                                         <Image Source="{Binding Icon}" Width="22" Height="22" Stretch="Uniform"
                                                VerticalAlignment="Center" Margin="0,0,8,0"/>
                                         <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="SemiBold"
@@ -449,6 +461,54 @@
                 <TextBlock x:Name="actionTipText" Foreground="White" FontSize="12.5"
                            TextWrapping="Wrap" TextAlignment="Center" />
             </Border>
+
+            <!-- 图片悬停预览：浮在列表上层，不参与命中测试，避免挡住双击 / 右键 / 拖拽。
+                 位置由代码按鼠标坐标换算，放得下就摆在光标右下方，放不下改到左上侧。
+                 容器本身常驻可见（空画布不绘制也不接收点击）：Collapsed 的元素没有布局尺寸，
+                 首次显示时算不出可用边界，浮层会被推到窗口外面。 -->
+            <Canvas x:Name="previewLayer" Panel.ZIndex="3" IsHitTestVisible="False">
+                <Border x:Name="imagePreview" Visibility="Collapsed"
+                        Background="#F51F2937" CornerRadius="10" Padding="8"
+                        BorderBrush="#33FFFFFF" BorderThickness="1">
+                    <Border.Effect>
+                        <DropShadowEffect BlurRadius="18" ShadowDepth="0" Color="#FF111827" Opacity="0.4"/>
+                    </Border.Effect>
+                    <StackPanel MaxWidth="510" MinWidth="300">
+                        <Image x:Name="imagePreviewImage" Stretch="Uniform" Visibility="Collapsed"
+                               MaxWidth="492" MaxHeight="372"/>
+                        <!-- 加载动画：面板先出现，转圈等到图片就绪后再换成图片。
+                             垫一层半透明卡片作为底，不然深色浮层里只剩一根细线，太素。 -->
+                        <Border x:Name="imagePreviewLoading" Visibility="Collapsed"
+                                Margin="0,4" Padding="30,26" CornerRadius="8"
+                                Background="#14FFFFFF" BorderBrush="#26FFFFFF" BorderThickness="1"
+                                HorizontalAlignment="Stretch">
+                            <StackPanel HorizontalAlignment="Center">
+                                <Viewbox Width="44" Height="44">
+                                    <Canvas Width="24" Height="24">
+                                        <Ellipse Canvas.Left="2" Canvas.Top="2" Width="20" Height="20"
+                                                 Stroke="#40FFFFFF" StrokeThickness="2.4"/>
+                                        <Path Data="M12,2 A10,10 0 0 1 22,12" Stroke="#FF2A9FFF" StrokeThickness="2.4"
+                                              StrokeStartLineCap="Round" StrokeEndLineCap="Round">
+                                            <Path.RenderTransform>
+                                                <RotateTransform x:Name="imagePreviewSpinnerRotate" CenterX="12" CenterY="12"/>
+                                            </Path.RenderTransform>
+                                        </Path>
+                                    </Canvas>
+                                </Viewbox>
+                                <TextBlock Text="正在加载预览…" Margin="0,14,0,0" FontSize="12.5"
+                                           Foreground="#FFCBD5E1" HorizontalAlignment="Center"/>
+                            </StackPanel>
+                        </Border>
+                        <TextBlock x:Name="imagePreviewText" Margin="3,8,3,3" FontSize="12.5"
+                                   Foreground="#FFE5E7EB" TextWrapping="Wrap"
+                                   TextTrimming="CharacterEllipsis"/>
+                        <!-- 图片行不再弹出路径气泡，路径改在这里单行显示 -->
+                        <TextBlock x:Name="imagePreviewPath" Margin="3,0,3,2" FontSize="11.5"
+                                   Foreground="#FF94A3B8" MaxWidth="492"
+                                   TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
+                    </StackPanel>
+                </Border>
+            </Canvas>
 
         </Grid>
 

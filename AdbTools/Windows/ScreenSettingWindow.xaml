@@ -50,52 +50,51 @@
                                    TextWrapping="Wrap" LineHeight="19"/>
                     </Border>
 
-                    <!-- 分辨率：宽、高两个输入项 -->
+                    <!-- 分辨率：标签一行、输入框一行，输入框直接挂在这个 Grid 下，
+                         校验说明会由 FormField 在下方插一整行（横跨三列），不会挤在半宽列里 -->
                     <Grid x:Name="resolutionPanel">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>
                             <ColumnDefinition Width="*"/>
                         </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
 
-                        <StackPanel Grid.Column="0">
-                            <TextBlock Text="宽度" FontSize="12" Foreground="#FF374151" Margin="0,0,0,4"/>
-                            <TextBox x:Name="widthInput" Style="{StaticResource UserTextBox}"
-                                     MinHeight="34" Padding="10,5" FontSize="14" MaxLength="4"
-                                     TextWrapping="NoWrap" VerticalScrollBarVisibility="Disabled"
-                                     PreviewTextInput="numberInput_PreviewTextInput"
-                                     DataObject.Pasting="numberInput_Pasting"
-                                     TextChanged="input_TextChanged"/>
-                        </StackPanel>
+                        <TextBlock Grid.Row="0" Grid.Column="0" Text="宽度" FontSize="12"
+                                   Foreground="#FF374151" Margin="0,0,0,4"/>
+                        <TextBlock Grid.Row="0" Grid.Column="2" Text="高度" FontSize="12"
+                                   Foreground="#FF374151" Margin="0,0,0,4"/>
 
-                        <TextBlock Grid.Column="1" Text="×" FontSize="14" Foreground="#FF9CA3AF"
-                                   VerticalAlignment="Bottom" Margin="10,0,10,8"/>
+                        <TextBox x:Name="widthInput" Grid.Row="1" Grid.Column="0"
+                                 Style="{StaticResource UserTextBox}"
+                                 MinHeight="34" Padding="10,5" FontSize="14" MaxLength="4"
+                                 TextWrapping="NoWrap" VerticalScrollBarVisibility="Disabled"
+                                 PreviewTextInput="numberInput_PreviewTextInput"
+                                 DataObject.Pasting="numberInput_Pasting"/>
 
-                        <StackPanel Grid.Column="2">
-                            <TextBlock Text="高度" FontSize="12" Foreground="#FF374151" Margin="0,0,0,4"/>
-                            <TextBox x:Name="heightInput" Style="{StaticResource UserTextBox}"
-                                     MinHeight="34" Padding="10,5" FontSize="14" MaxLength="4"
-                                     TextWrapping="NoWrap" VerticalScrollBarVisibility="Disabled"
-                                     PreviewTextInput="numberInput_PreviewTextInput"
-                                     DataObject.Pasting="numberInput_Pasting"
-                                     TextChanged="input_TextChanged"/>
-                        </StackPanel>
+                        <TextBlock Grid.Row="1" Grid.Column="1" Text="×" FontSize="14" Foreground="#FF9CA3AF"
+                                   VerticalAlignment="Center" Margin="10,0,10,0"/>
+
+                        <TextBox x:Name="heightInput" Grid.Row="1" Grid.Column="2"
+                                 Style="{StaticResource UserTextBox}"
+                                 MinHeight="34" Padding="10,5" FontSize="14" MaxLength="4"
+                                 TextWrapping="NoWrap" VerticalScrollBarVisibility="Disabled"
+                                 PreviewTextInput="numberInput_PreviewTextInput"
+                                 DataObject.Pasting="numberInput_Pasting"/>
                     </Grid>
 
-                    <!-- DPI：一个输入项 -->
-                    <StackPanel x:Name="densityPanel" Visibility="Collapsed">
-                        <TextBlock Text="DPI" FontSize="12" Foreground="#FF374151" Margin="0,0,0,4"/>
+                    <!-- DPI：与分辨率同窗展示，排在下一行，400px 宽度不需要加宽 -->
+                    <StackPanel x:Name="densityPanel" Margin="0,12,0,0" Visibility="Collapsed">
+                        <TextBlock Text="DPI（显示密度）" FontSize="12" Foreground="#FF374151" Margin="0,0,0,4"/>
                         <TextBox x:Name="densityInput" Style="{StaticResource UserTextBox}"
                                  MinHeight="34" Padding="10,5" FontSize="14" MaxLength="3"
                                  TextWrapping="NoWrap" VerticalScrollBarVisibility="Disabled"
                                  PreviewTextInput="numberInput_PreviewTextInput"
-                                 DataObject.Pasting="numberInput_Pasting"
-                                 TextChanged="input_TextChanged"/>
+                                 DataObject.Pasting="numberInput_Pasting"/>
                     </StackPanel>
-
-                    <!-- 校验错误：显示在输入框下方，默认隐藏 -->
-                    <TextBlock x:Name="errorText" FontSize="12" Foreground="#FFDC2626"
-                               TextWrapping="Wrap" Margin="0,8,0,0" Visibility="Collapsed"/>
                 </StackPanel>
 
                 <!-- 按钮区 -->

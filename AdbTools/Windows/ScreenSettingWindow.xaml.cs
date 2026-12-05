@@ -1,3 +1,4 @@
+using AdbTools.Common;
 using System;
 using System.Collections.Generic;
 using System.Windows;
@@ -8,12 +9,22 @@ using System.Windows.Media;
 
 namespace AdbTools.Windows
 {
-    /// <summary>窗口用途：分辨率（宽 + 高）、DPI（单个数值）或只读的显示信息展示。</summary>
+    /// <summary>窗口用途：编辑显示参数（分辨率 + DPI 同一窗口）或只读的显示信息展示。</summary>
     public enum ScreenSettingMode
     {
-        Resolution,
-        Density,
+        /// <summary>分辨率与 DPI 一起编辑，两行排布，窗口宽度不变。</summary>
+        Editor,
+
+        /// <summary>只读展示物理值 / 覆盖值。</summary>
         Info
+    }
+
+    /// <summary>编辑结果：分辨率形如 <c>1080x1920</c>，DPI 为纯数字。</summary>
+    public sealed class ScreenSettingResult
+    {
+        public string Size { get; set; }
+
+        public string Density { get; set; }
     }
 
     /// <summary>设备当前显示参数（wm size / wm density 的解析结果）。</summary>
@@ -41,7 +52,7 @@ namespace AdbTools.Windows
     }
 
     /// <summary>
-    /// 屏幕参数窗口：设置分辨率、设置 DPI、查看显示信息三种用途共用同一个窗口与视觉效果。
+    /// 屏幕参数窗口：编辑（分辨率 + DPI 同一窗口，上下两行）与只读展示共用同一个窗口与视觉效果。
     /// 只负责取值与校验，实际下发 adb 命令由调用方处理。
     /// </summary>
     public partial class ScreenSettingWindow : Window
@@ -60,49 +71,34 @@ namespace AdbTools.Windows
         private readonly ScreenSettingMode _mode;
         private readonly string _deviceName;
 
-        /// <summary>用于预填的当前值；复用已有窗口时会更新为新读到的值。</summary>
-        private string _currentValue;
-
         /// <summary>窗口所属设备标识：同一设备同一用途只允许一个窗口，不同设备互不影响。</summary>
         private readonly string _deviceKey;
 
+        /// <summary>当前显示参数：编辑时用于预填，只读展示时渲染正文。</summary>
         private ScreenInfo _info;
 
-        /// <summary>设置分辨率 / 设置 DPI：带一个用于预填的当前值。</summary>
-        public ScreenSettingWindow(ScreenSettingMode mode, string deviceName, string currentValue, string deviceKey)
+        /// <summary>编辑模式用显示参数预填；只读模式用同一份参数渲染正文。</summary>
+        public ScreenSettingWindow(ScreenSettingMode mode, string deviceName, ScreenInfo info, string deviceKey)
         {
             InitializeComponent();
 
             _mode = mode;
             _deviceName = deviceName;
-            _currentValue = currentValue;
             _deviceKey = deviceKey;
+            _info = info ?? new ScreenInfo();
 
-            string baseTitle = mode == ScreenSettingMode.Resolution ? "设置分辨率" : "设置 DPI";
+            string baseTitle = mode == ScreenSettingMode.Editor ? "显示设置" : "显示信息";
             Title = string.IsNullOrEmpty(deviceName) ? baseTitle : baseTitle + " - " + deviceName;
         }
 
-        /// <summary>查看显示信息：只读展示，不提供输入。</summary>
-        public ScreenSettingWindow(string deviceName, ScreenInfo info, string deviceKey)
-        {
-            InitializeComponent();
-
-            _mode = ScreenSettingMode.Info;
-            _deviceName = deviceName;
-            _info = info;
-            _deviceKey = deviceKey;
-
-            Title = string.IsNullOrEmpty(deviceName) ? "显示信息" : "显示信息 - " + deviceName;
-        }
-
-        /// <summary>用户确认后的输入结果：分辨率形如 <c>1080x1920</c>，DPI 为纯数字。</summary>
-        public string Result { get; private set; }
+        /// <summary>用户确认后的编辑结果：分辨率与 DPI 都带上，未改动由调用方比较后跳过。</summary>
+        public ScreenSettingResult Result { get; private set; }
 
         /// <summary>
-        /// 用户点「确定」时触发，参数为输入结果。
+        /// 用户点「确定」时触发，参数为编辑结果。
         /// 窗口以非模态 Show 打开，不能用 DialogResult，结果通过这个事件交给调用方。
         /// </summary>
-        public event Action<string> Confirmed;
+        public event Action<ScreenSettingResult> Confirmed;
 
         /// <summary>
         /// 当前打开的窗口，按「设备 + 用途」分别登记：
@@ -197,13 +193,9 @@ namespace AdbTools.Windows
 
             switch (_mode)
             {
-                case ScreenSettingMode.Resolution:
-                    _currentValue = source._currentValue;
-                    ShowResolution();
-                    break;
-                case ScreenSettingMode.Density:
-                    _currentValue = source._currentValue;
-                    ShowDensity();
+                case ScreenSettingMode.Editor:
+                    _info = source._info ?? new ScreenInfo();
+                    ShowEditor();
                     break;
                 default:
                     _info = source._info;
@@ -269,65 +261,49 @@ namespace AdbTools.Windows
         private void Window_Loaded(object sender, RoutedEventArgs e)
         {
             // 可见标题只显示用途：设备信息已在窗口内容里展示，标题里再拼一次会被截断
-            titleText.Text = _mode == ScreenSettingMode.Resolution ? "设置分辨率"
-                : _mode == ScreenSettingMode.Density ? "设置 DPI" : "显示信息";
+            titleText.Text = _mode == ScreenSettingMode.Editor ? "显示设置" : "显示信息";
 
-            switch (_mode)
+            if (_mode == ScreenSettingMode.Editor)
             {
-                case ScreenSettingMode.Resolution:
-                    ShowResolution();
-                    break;
-                case ScreenSettingMode.Density:
-                    ShowDensity();
-                    break;
-                default:
-                    ShowInfo();
-                    break;
+                ShowEditor();
+            }
+            else
+            {
+                ShowInfo();
             }
         }
 
-        private void ShowResolution()
+        /// <summary>
+        /// 编辑模式：分辨率与 DPI 同时显示（上下两行），预填当前生效值，
+        /// 用户只改动其中一项时另一项原样回传，由调用方比较后跳过。
+        /// </summary>
+        private void ShowEditor()
         {
-            densityPanel.Visibility = Visibility.Collapsed;
             resolutionPanel.Visibility = Visibility.Visible;
-
-            hintText.Inlines.Clear();
-            AppendHint("输入宽度和高度，范围 ");
-            AppendHint(MinSize + " ~ " + MaxSize, true);
-            AppendHint(" 像素。");
-            AppendHintLineBreak();
-            AppendHint(string.IsNullOrWhiteSpace(_deviceName) ? "设备" : _deviceName, true);
-            AppendHint(" 当前：");
-            AppendHint(Describe(_currentValue), true);
-            AppendHint("。");
-            AppendHintLineBreak();
-            AppendHint("重启设备后仍然生效。");
-
-            FillResolution(_currentValue);
-            widthInput.Focus();
-            widthInput.SelectAll();
-        }
-
-        private void ShowDensity()
-        {
-            resolutionPanel.Visibility = Visibility.Collapsed;
             densityPanel.Visibility = Visibility.Visible;
 
             hintText.Inlines.Clear();
-            AppendHint("输入 DPI，范围 ");
+            AppendHint("分辨率 ");
+            AppendHint(MinSize + " ~ " + MaxSize, true);
+            AppendHint("；DPI ");
             AppendHint(MinDensity + " ~ " + MaxDensity, true);
             AppendHint("。");
             AppendHintLineBreak();
             AppendHint(string.IsNullOrWhiteSpace(_deviceName) ? "设备" : _deviceName, true);
             AppendHint(" 当前：");
-            AppendHint(Describe(_currentValue), true);
+            AppendHint(DescribeSize(_info.CurrentSize), true);
+            AppendHint(" / ");
+            AppendHint(DescribeDensity(_info.CurrentDensity), true);
             AppendHint("。");
             AppendHintLineBreak();
-            AppendHint("修改后系统界面会重启，屏幕会短暂闪烁。");
+            AppendHint("重启设备后仍然生效；改 DPI 时系统界面会重启、屏幕短暂闪烁。");
 
-            densityInput.Text = _currentValue ?? string.Empty;
-            densityInput.Focus();
-            densityInput.SelectAll();
+            FillResolution(_info.CurrentSize);
+            densityInput.Text = _info.CurrentDensity ?? string.Empty;
+
+            // 从宽度开始改：分辨率是最常调的一项
+            widthInput.Focus();
+            widthInput.SelectAll();
         }
 
         private void ShowInfo()
@@ -378,11 +354,6 @@ namespace AdbTools.Windows
             }
         }
 
-        private static string Describe(string value)
-        {
-            return string.IsNullOrWhiteSpace(value) ? "未知" : value;
-        }
-
         private static string DescribeSize(string value)
         {
             if (string.IsNullOrWhiteSpace(value))
@@ -422,6 +393,9 @@ namespace AdbTools.Windows
         /// <summary>把 “720x1560” 拆到两个输入框，方便在现有值上微调。</summary>
         private void FillResolution(string value)
         {
+            widthInput.Text = string.Empty;
+            heightInput.Text = string.Empty;
+
             if (string.IsNullOrWhiteSpace(value))
             {
                 return;
@@ -457,41 +431,35 @@ namespace AdbTools.Windows
 
         private void okButton_Click(object sender, RoutedEventArgs e)
         {
-            if (_mode == ScreenSettingMode.Resolution)
+            int width;
+            int height;
+            int density;
+
+            // 三个字段分别校验：不通过的自己描红并挂一行说明，这里不能短路，否则后一个不会提示
+            bool sizeOk = FormField.Check(widthInput, TryParseRange(widthInput.Text, MinSize, MaxSize, out width),
+                "宽度必须是 " + MinSize + " ~ " + MaxSize + " 之间的整数");
+            bool heightOk = FormField.Check(heightInput, TryParseRange(heightInput.Text, MinSize, MaxSize, out height),
+                "高度必须是 " + MinSize + " ~ " + MaxSize + " 之间的整数");
+            bool densityOk = FormField.Check(densityInput, TryParseRange(densityInput.Text, MinDensity, MaxDensity, out density),
+                "DPI 必须是 " + MinDensity + " ~ " + MaxDensity + " 之间的整数");
+
+            if (!sizeOk || !heightOk || !densityOk)
             {
-                int width;
-                if (!TryParseRange(widthInput.Text, MinSize, MaxSize, out width))
-                {
-                    ShowError("宽度必须是 " + MinSize + " ~ " + MaxSize + " 之间的整数。");
-                    widthInput.Focus();
-                    return;
-                }
-
-                int height;
-                if (!TryParseRange(heightInput.Text, MinSize, MaxSize, out height))
-                {
-                    ShowError("高度必须是 " + MinSize + " ~ " + MaxSize + " 之间的整数。");
-                    heightInput.Focus();
-                    return;
-                }
-
-                Result = width + "x" + height;
+                // 焦点落到第一个出错的位置，方便直接改
+                TextBox first = !sizeOk ? widthInput : !heightOk ? heightInput : densityInput;
+                first.Focus();
+                first.SelectAll();
+                return;
             }
-            else
+
+            Result = new ScreenSettingResult
             {
-                int density;
-                if (!TryParseRange(densityInput.Text, MinDensity, MaxDensity, out density))
-                {
-                    ShowError("DPI 必须是 " + MinDensity + " ~ " + MaxDensity + " 之间的整数。");
-                    densityInput.Focus();
-                    return;
-                }
-
-                Result = density.ToString();
-            }
+                Size = width + "x" + height,
+                Density = density.ToString()
+            };
 
             // 非模态窗口不能设置 DialogResult，结果交给调用方的订阅者
-            Action<string> handler = Confirmed;
+            Action<ScreenSettingResult> handler = Confirmed;
             if (handler != null)
             {
                 handler(Result);
@@ -528,27 +496,6 @@ namespace AdbTools.Windows
                 return false;
             }
             return value >= min && value <= max;
-        }
-
-        private void input_TextChanged(object sender, TextChangedEventArgs e)
-        {
-            HideError();
-        }
-
-        private void ShowError(string text)
-        {
-            errorText.Text = text;
-            errorText.Visibility = Visibility.Visible;
-        }
-
-        private void HideError()
-        {
-            if (errorText == null)
-            {
-                return;
-            }
-            errorText.Text = string.Empty;
-            errorText.Visibility = Visibility.Collapsed;
         }
 
         /// <summary>只接受数字，避免出现 “10a80” 这类无效输入。</summary>

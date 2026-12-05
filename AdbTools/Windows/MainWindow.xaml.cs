@@ -703,9 +703,12 @@ namespace AdbTools.Windows
         {
             string address = deviceAddress.Text.Replace("：", ":");
             deviceAddress.Text = address;
-            if (!Globals.IsValidIPEndPoint(address))
+
+            // 校验直接标在字段上（红框 + 下方一行红字），不再用 Dialog 打断
+            if (!FormField.Check(deviceAddress, Globals.IsValidIPEndPoint(address),
+                    "连接地址格式不对，应形如 192.168.0.1:5555"))
             {
-                Dialogs.Show("设备连接地址输入错误！", "提示", MessageBoxImage.Warning, this);
+                deviceAddress.Focus();
                 return;
             }
 
@@ -1797,8 +1800,8 @@ namespace AdbTools.Windows
                 operation.Succeed();
 
                 // 不依附主窗口：主窗口可以继续操作，窗口自己在任务栏可见
-                ScreenSettingWindow.ShowSingle(
-                    new ScreenSettingWindow(device.ShowDeviceName, ParseScreenInfo(result), device.DeviceMark));
+                ScreenSettingWindow.ShowSingle(new ScreenSettingWindow(
+                    ScreenSettingMode.Info, device.ShowDeviceName, ParseScreenInfo(result), device.DeviceMark));
             }, err =>
             {
                 operation.Fail("读取显示信息失败", device.ShowDeviceName, FirstLine(err), err);
@@ -1864,62 +1867,81 @@ namespace AdbTools.Windows
         }
 
         /// <summary>
-        /// 设置分辨率：先读取当前值预填，再弹窗输入宽高，最后下发 wm size。
+        /// 修改显示参数：一次读回分辨率与 DPI，在同一个窗口里编辑（分辨率一行、DPI 一行），
+        /// 确认后只下发用户实际改动过的那几项。
         /// </summary>
-        private void setResolutionItem_Click(object sender, RoutedEventArgs e)
+        private void setScreenItem_Click(object sender, RoutedEventArgs e)
         {
             Device device = GetSelectedDevice();
-            if (device == null || !CheckWmSupported(device, "设置分辨率"))
+            if (device == null || !CheckWmSupported(device, "修改显示参数"))
             {
                 return;
             }
 
-            ReadScreenValueAsync(device, "wm size", "分辨率", current =>
+            OperationScope operation = OperationHub.Begin("读取显示参数",
+                "正在读取 " + device.ShowDeviceName + " 的分辨率与 DPI",
+                device.ShowDeviceName, WmLockPrefix + device.DeviceMark);
+            if (operation == null)
             {
-                ScreenSettingWindow dialog = new ScreenSettingWindow(
-                    ScreenSettingMode.Resolution, device.ShowDeviceName, current, device.DeviceMark);
+                ReportOperationBusy("读取显示参数", device.ShowDeviceName, WmLockPrefix + device.DeviceMark, null);
+                return;
+            }
 
-                // 非模态窗口：设备在打开时就固定下来，之后主窗口切换选中也不会影响这次设置
-                dialog.Confirmed += value => ApplyWmSetting(device, "设置分辨率", "wm size", value,
-                    "检查输入的宽高是否超出设备支持范围。");
+            // 一次 shell 会话取回两组参数，减少 adb 往返；@@ 作为分隔标记
+            CmdExecutor.ExecuteCommandAndReturnAsync(
+                $"{adbPath} -s {device.SerialArg} shell \"wm size; echo @@; wm density\"",
+                result =>
+                {
+                    operation.Succeed();
 
-                ScreenSettingWindow.ShowSingle(dialog);
-            });
+                    ScreenInfo info = ParseScreenInfo(result);
+                    ScreenSettingWindow dialog = new ScreenSettingWindow(
+                        ScreenSettingMode.Editor, device.ShowDeviceName, info, device.DeviceMark);
+
+                    // 非模态窗口：设备在打开时就固定下来，之后主窗口切换选中也不会影响这次设置
+                    dialog.Confirmed += value => ApplyScreenSettings(device, info, value);
+                    ScreenSettingWindow.ShowSingle(dialog);
+                },
+                err =>
+                {
+                    operation.Fail("读取显示参数失败", device.ShowDeviceName, FirstLine(err), err);
+                    return true;
+                });
         }
 
         /// <summary>
-        /// 设置 DPI：先读取当前值预填，再弹窗输入数值，最后下发 wm density。
+        /// 下发显示参数修改：只处理与当前生效值不同的项；两项都改时在同一个 shell 会话里顺序执行。
+        /// 设备在窗口打开时就固定下来，不依赖当前列表选中项。
         /// </summary>
-        private void setDensityItem_Click(object sender, RoutedEventArgs e)
+        private void ApplyScreenSettings(Device device, ScreenInfo current, ScreenSettingResult result)
         {
-            Device device = GetSelectedDevice();
-            if (device == null || !CheckWmSupported(device, "设置 DPI"))
+            if (device == null || result == null)
             {
                 return;
             }
 
-            ReadScreenValueAsync(device, "wm density", "DPI", current =>
+            bool sizeChanged = !SameScreenValue(current == null ? null : current.CurrentSize, result.Size);
+            bool densityChanged = !SameScreenValue(current == null ? null : current.CurrentDensity, result.Density);
+
+            List<string> commands = new List<string>();
+            if (sizeChanged)
             {
-                ScreenSettingWindow dialog = new ScreenSettingWindow(
-                    ScreenSettingMode.Density, device.ShowDeviceName, current, device.DeviceMark);
+                commands.Add($"{adbPath} -s {device.SerialArg} shell wm size {result.Size}");
+            }
+            if (densityChanged)
+            {
+                commands.Add($"{adbPath} -s {device.SerialArg} shell wm density {result.Density}");
+            }
 
-                dialog.Confirmed += value => ApplyWmSetting(device, "设置 DPI", "wm density", value,
-                    "检查输入的 DPI 是否超出设备支持范围。");
-
-                ScreenSettingWindow.ShowSingle(dialog);
-            });
-        }
-
-        /// <summary>
-        /// 对指定设备执行 wm 设置命令（非模态窗口回调用）：设备在打开窗口时就固定下来，
-        /// 不依赖当前列表选中项，避免用户中途切换设备后设置错对象。
-        /// </summary>
-        private void ApplyWmSetting(Device device, string actionName, string wmField, string value, string failTip)
-        {
-            if (device == null || string.IsNullOrEmpty(value))
+            // 什么也没改：直接返回，不刷状态位
+            if (commands.Count == 0)
             {
                 return;
             }
+
+            string actionName = sizeChanged && densityChanged ? "修改显示参数"
+                : sizeChanged ? "设置分辨率" : "设置 DPI";
+            const string failTip = "检查输入的分辨率 / DPI 是否超出设备支持范围。";
 
             OperationScope operation = OperationHub.Begin(actionName,
                 "正在对 " + device.ShowDeviceName + " 执行" + actionName,
@@ -1930,9 +1952,8 @@ namespace AdbTools.Windows
                 return;
             }
 
-            CmdExecutor.ExecuteCommandAndReturnAsync(
-                $"{adbPath} -s {device.SerialArg} shell {wmField} {value}",
-                result =>
+            CmdExecutor.ExecuteCommandAndReturnAsync(commands.ToArray(),
+                result2 =>
                 {
                     operation.Succeed(actionName + "成功");
                     RefreshOpenScreenInfo(device);
@@ -1942,6 +1963,24 @@ namespace AdbTools.Windows
                     operation.Fail(actionName + "失败", device.ShowDeviceName, FirstLine(err) + "\r\n" + failTip, err);
                     return true;
                 });
+        }
+
+        /// <summary>
+        /// 比较显示参数：忽略大小写与空白，“1080x2340” 与 “1080X2340” 视为相同。
+        /// <paramref name="input"/> 为空视为「没改动」。
+        /// </summary>
+        private static bool SameScreenValue(string current, string input)
+        {
+            if (string.IsNullOrWhiteSpace(input))
+            {
+                return true;
+            }
+            if (string.IsNullOrWhiteSpace(current))
+            {
+                return false;
+            }
+
+            return string.Equals(current.Trim(), input.Trim(), StringComparison.OrdinalIgnoreCase);
         }
 
         /// <summary>
@@ -1976,71 +2015,6 @@ namespace AdbTools.Windows
                 return false;
             }
             return true;
-        }
-
-        /// <summary>
-        /// 读取设备当前屏幕参数用于预填：读取成功才弹窗，失败直接在状态位记一条。
-        /// </summary>
-        private void ReadScreenValueAsync(Device device, string wmField, string label, Action<string> onLoaded)
-        {
-            OperationScope operation = OperationHub.Begin("读取" + label,
-                "正在读取 " + device.ShowDeviceName + " 的当前" + label,
-                device.ShowDeviceName, WmLockPrefix + device.DeviceMark);
-            if (operation == null)
-            {
-                ReportOperationBusy("读取" + label, device.ShowDeviceName, WmLockPrefix + device.DeviceMark, null);
-                return;
-            }
-
-            CmdExecutor.ExecuteCommandAndReturnAsync($"{adbPath} -s {device.SerialArg} shell {wmField}", result =>
-            {
-                operation.Succeed();
-                onLoaded(ParseScreenValue(result));
-            }, err =>
-            {
-                operation.Fail("读取" + label + "失败", device.ShowDeviceName, FirstLine(err), err);
-                return true;
-            });
-        }
-
-        /// <summary>
-        /// 解析 wm size / wm density 的输出：优先取 Override 值，没有则退回 Physical 值。
-        /// 输出形如 “Physical size: 1080x2340” / “Override size: 720x1560”。
-        /// </summary>
-        private static string ParseScreenValue(string output)
-        {
-            if (string.IsNullOrWhiteSpace(output))
-            {
-                return null;
-            }
-
-            string physical = null;
-            foreach (string raw in output.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
-            {
-                string line = raw.Trim();
-                int colon = line.IndexOf(':');
-                if (colon <= 0)
-                {
-                    continue;
-                }
-
-                string key = line.Substring(0, colon).Trim();
-                string value = line.Substring(colon + 1).Trim();
-                if (value.Length == 0)
-                {
-                    continue;
-                }
-
-                if (key.IndexOf("Override", StringComparison.OrdinalIgnoreCase) >= 0)
-                {
-                    return value;
-                }
-                if (key.IndexOf("Physical", StringComparison.OrdinalIgnoreCase) >= 0)
-                {
-                    physical = value;
-                }
-            }
-            return physical;
         }
 
         private void resetPXItem_Click(object sender, RoutedEventArgs e)
