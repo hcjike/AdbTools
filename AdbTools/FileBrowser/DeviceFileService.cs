@@ -84,6 +84,9 @@ namespace AdbTools.FileBrowser
         private Process _transferProcess;
         private volatile bool _cancelled;
 
+        /// <summary>当前正在执行的预览读取进程；与传输进程分开，互不打断。</summary>
+        private Process _previewProcess;
+
         /// <summary>
         /// 以某个应用的身份访问其私有目录（run-as）。为空表示普通 shell。
         /// 设置后所有命令都会加上 run-as 前缀，只能访问该应用自己的数据目录。
@@ -1144,6 +1147,100 @@ namespace AdbTools.FileBrowser
         private static string HostQuote(string path)
         {
             return "\"" + (path ?? string.Empty).Replace("\"", "\\\"") + "\"";
+        }
+
+        #endregion
+
+        #region 《预览读取（只取开头，不落盘）》
+
+        /// <summary>
+        /// 预览用：以二进制方式取回文件开头的至多 <paramref name="maxBytes"/> 字节。
+        /// 读够就结束 adb 进程，所以传输量与上限有关、与文件大小无关，也不写任何本地文件。
+        /// 不能走 <see cref="RunShell"/>：那条路按 UTF-8 解文本并把 stderr 拼进输出，图片会直接损坏。
+        /// </summary>
+        /// <param name="truncated">返回内容是否因达到上限而被截断。</param>
+        /// <returns>失败时返回 null，原因放在 <paramref name="error"/>。</returns>
+        public byte[] ReadPrefix(string devicePath, int maxBytes, out bool truncated, out string error)
+        {
+            truncated = false;
+            error = null;
+            if (maxBytes <= 0) return null;
+
+            // cat 是设备上必然存在的命令；需要应用身份时加 run-as 前缀。
+            // 读够字节后由本机主动结束进程，不依赖设备端有没有 head / dd。
+            string command = (string.IsNullOrEmpty(RunAsPackage) ? string.Empty : "run-as " + RunAsPackage + " ")
+                + "cat " + Quote(devicePath);
+
+            try
+            {
+                using (Process process = new Process { StartInfo = CreateInfo("exec-out " + HostQuote(command)) })
+                {
+                    process.Start();
+                    _previewProcess = process;
+
+                    byte[] buffer = new byte[maxBytes];
+                    int total = 0;
+
+                    try
+                    {
+                        // 必须读 BaseStream：StandardOutput 会被 StandardOutputEncoding 解成文本
+                        Stream stream = process.StandardOutput.BaseStream;
+                        while (total < maxBytes)
+                        {
+                            int read = stream.Read(buffer, total, maxBytes - total);
+                            if (read <= 0) break;
+                            total += read;
+                        }
+                    }
+                    finally
+                    {
+                        try { if (!process.HasExited) process.Kill(); } catch { }
+                        _previewProcess = null;
+                    }
+
+                    try { process.WaitForExit(2000); } catch { }
+
+                    if (total <= 0)
+                    {
+                        string errorText = string.Empty;
+                        try { errorText = process.StandardError.ReadToEnd(); } catch { }
+                        error = FirstLine(errorText) ?? "无法读取该文件";
+                        return null;
+                    }
+
+                    if (total < maxBytes)
+                    {
+                        Array.Resize(ref buffer, total);
+                    }
+                    else
+                    {
+                        truncated = true;
+                    }
+                    return buffer;
+                }
+            }
+            catch (Exception ex)
+            {
+                _previewProcess = null;
+                error = ex.Message;
+                return null;
+            }
+        }
+
+        /// <summary>中断正在进行的预览读取（切换条目、关闭窗口时调用）。</summary>
+        public void CancelPreview()
+        {
+            Process process = _previewProcess;
+            if (process == null) return;
+
+            try
+            {
+                if (!process.HasExited) process.Kill();
+            }
+            catch
+            {
+                // 进程已退出
+            }
         }
 
         #endregion

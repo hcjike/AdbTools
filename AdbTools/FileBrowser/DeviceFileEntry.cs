@@ -39,6 +39,14 @@ namespace AdbTools.FileBrowser
         public string Permissions { get; set; }
 
         /// <summary>
+        /// 是否是可悬停预览的图片文件：按扩展名归类，目录与符号链接都不参与。
+        /// </summary>
+        public bool IsImage
+        {
+            get { return !IsDirectory && !IsLink && FileIcons.IsImageFile(Name); }
+        }
+
+        /// <summary>
         /// 应用列表里的条目：包名。非空表示这一行是“应用”，双击进入它的私有目录，
         /// 而不是普通文件（此时 FullPath / IsDirectory 等字段都无意义）。
         /// </summary>

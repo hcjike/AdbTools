@@ -88,6 +88,15 @@ namespace AdbTools.FileBrowser
             return built;
         }
 
+        /// <summary>
+        /// 按扩展名判断是否属于可预览的图片类型（与图标分类同一张表，含 webp）。
+        /// 只做扩展名判断，不读文件内容。
+        /// </summary>
+        public static bool IsImageFile(string name)
+        {
+            return GetCategory(name, false, false, false) == "image";
+        }
+
         /// <summary>按名称与属性归类，返回内部使用的类型键（同时用于图标缓存）。</summary>
         /// <summary>
         /// 应用数据列表里的应用图标：与工具栏「应用数据」按钮同款的 Android 机器人，

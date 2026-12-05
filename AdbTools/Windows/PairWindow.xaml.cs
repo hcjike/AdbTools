@@ -6,6 +6,8 @@ using System.IO;
 using System.Threading;
 using System.Windows;
 using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
 
 using AdbTools;
@@ -54,6 +56,12 @@ namespace AdbTools.Windows
 
         /// <summary>二维码代数：重新生成时递增，旧监听线程比对后代次退出</summary>
         private int generation;
+
+        /// <summary>配对码方式正在执行 adb pair：期间锁住整个窗口，避免重复提交或中途改输入</summary>
+        private bool pairing;
+
+        /// <summary>窗口是否已关闭：结果回调晚到时不碰已销毁的控件</summary>
+        private bool closed;
 
         public PairWindow()
         {
@@ -126,6 +134,7 @@ namespace AdbTools.Windows
         private void Window_Closing(object sender, System.ComponentModel.CancelEventArgs e)
         {
             stopFlag = true;
+            closed = true;
         }
 
         /// <summary>无边框窗口的自绘标题栏：按住空白处拖动窗口。</summary>
@@ -195,24 +204,36 @@ namespace AdbTools.Windows
         // ===== 配对码方式 =====
         private void pairCode_Click(object sender, RoutedEventArgs e)
         {
+            // 正在配对：按钮已转圈并屏蔽点击，这里再兜一层（键盘 Enter 也会走到这）
+            if (pairing) return;
+
             string address = deviceAddress.Text.Replace("：", ":");
             deviceAddress.Text = address;
             string code = pairCode.Text;
-            if (!Globals.IsValidIPEndPoint(address))
+
+            // 输入校验直接标在字段上（红框 + 气泡说明），不再用 Dialog 打断操作
+            if (!FormField.Check(deviceAddress, Globals.IsValidIPEndPoint(address),
+                    "配对地址格式不对，应形如 192.168.0.1:5555"))
             {
-                Dialogs.Show("设备配对地址输入错误！", "提示", MessageBoxImage.Warning, this);
+                deviceAddress.Focus();
+                deviceAddress.SelectAll();
                 return;
             }
-            if (string.IsNullOrWhiteSpace(code))
+            if (!FormField.Check(pairCode, !string.IsNullOrWhiteSpace(code), "请输入手机显示的 6 位配对码"))
             {
-                Dialogs.Show("请输入配对码！", "提示", MessageBoxImage.Warning, this);
+                pairCode.Focus();
+                pairCode.SelectAll();
                 return;
             }
-            waitAnimation(true);
+
+            SetPairingState(true);
             // 第二条为配对码，由 adb pair 从stdin读取
             CmdExecutor.ExecuteCommandAndReturnAsync(new[] { $"{AdbPath} pair {address}", code }, result =>
             {
-                waitAnimation(false);
+                // 等待期间窗口被关掉（Alt+F4 / 系统退出）：不再碰已销毁的控件
+                if (closed) return;
+
+                SetPairingState(false);
                 if (Globals.ContainsAny(result, "Successfully"))
                 {
                     // 配对成功直接关闭窗口，不弹提示（失败情况仍正常提示）
@@ -445,15 +466,47 @@ namespace AdbTools.Windows
             }
         }
 
-        private void waitAnimation(bool show)
+        /// <summary>
+        /// 配对等待状态的唯一入口：转圈做在配对按钮上，同时锁住窗口内其它控件。
+        /// 不再弹覆盖全窗的半透明遮罩（观感差，还会把刚输入的地址与配对码一起盖住）。
+        /// </summary>
+        private void SetPairingState(bool busy)
         {
-            processBarGrid.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
-            waitProcessBar.IsShowAnimation = show;
+            pairing = busy;
+
+            // 配对期间不允许改输入、切方式、重新生成；
+            // 关闭按钮保留可用，作为「adbd 迟迟不返回」时的唯一退路（关闭后结果回调会被自动丢弃）
+            deviceAddress.IsEnabled = !busy;
+            pairCode.IsEnabled = !busy;
+            tabQr.IsEnabled = !busy;
+            tabCode.IsEnabled = !busy;
+            regenerate.IsEnabled = !busy;
+
+            // 配对按钮本身不置灰（灰底 + 白色转圈不好看），改为切到「转圈 + 配对中…」并屏蔽点击
+            pairDevice.IsHitTestVisible = !busy;
+            pairDeviceText.Visibility = busy ? Visibility.Collapsed : Visibility.Visible;
+            pairDeviceBusy.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
+
+            if (busy)
+            {
+                var spin = new DoubleAnimation(0, 360, TimeSpan.FromSeconds(0.9))
+                {
+                    RepeatBehavior = RepeatBehavior.Forever
+                };
+                pairSpinnerRotate.BeginAnimation(RotateTransform.AngleProperty, spin);
+            }
+            else
+            {
+                pairSpinnerRotate.BeginAnimation(RotateTransform.AngleProperty, null);
+            }
         }
 
         /// <summary>在输入框中按 Enter 直接走「配对码」主路径，无需切换；Esc 关闭窗口。</summary>
         private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
         {
+            // 配对执行中：Esc 关闭与 Enter 重复提交都屏蔽，等结果回来再恢复交互
+            if (pairing) return;
+
             if (e.Key == Key.Escape)
             {
                 e.Handled = true;
