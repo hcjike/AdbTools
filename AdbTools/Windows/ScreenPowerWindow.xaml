@@ -98,11 +98,10 @@
                                 ToolTip="删除这三项的系统覆盖值，回到设备默认设置"
                                 Click="resetButton_Click"/>
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                            <Button x:Name="cancelButton" Style="{StaticResource UserSecondaryButtonStyle}" Content="取消"
-                                    Width="88" Height="32" Margin="0,0,10,0"
+                            <Button x:Name="cancelButton" Style="{StaticResource DialogSecondaryButtonStyle}" Content="取消"
+                                    Margin="0,0,10,0"
                                     IsCancel="True" Click="cancelButton_Click"/>
-                            <Button x:Name="okButton" Style="{StaticResource UserButtonStyle}" Content="确定"
-                                    Width="88" Height="32"
+                            <Button x:Name="okButton" Style="{StaticResource DialogButtonStyle}" Content="确定"
                                     Background="#FF2A9FFF" Foreground="White"
                                     IsDefault="True" Click="okButton_Click"/>
                         </StackPanel>

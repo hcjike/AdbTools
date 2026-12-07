@@ -34,6 +34,7 @@ namespace AdbTools.Windows
         private static readonly Brush SuccessSummaryBrush = new SolidColorBrush(Color.FromRgb(0x04, 0x78, 0x57));
         private static readonly Brush FailureSummaryBrush = new SolidColorBrush(Color.FromRgb(0xB9, 0x1C, 0x1C));
         private static readonly Brush SkipSummaryBrush = new SolidColorBrush(Color.FromRgb(0xEA, 0x58, 0x0C));
+        private static readonly Brush PartialSummaryBrush = new SolidColorBrush(Color.FromRgb(0xC2, 0x41, 0x0C));
         private static readonly Brush MutedSummaryBrush = new SolidColorBrush(Color.FromRgb(0x4B, 0x55, 0x63));
 
         private readonly ObservableCollection<ApkInstallItem> _items = new ObservableCollection<ApkInstallItem>();
@@ -43,14 +44,32 @@ namespace AdbTools.Windows
 
         /// <summary>分发安装时用来取当前已连接设备；为空表示不支持分发。</summary>
         private readonly Func<IEnumerable<Device>> _deviceProvider;
+        /// <summary>用户勾选的分发目标，按设备标识（优先硬件序列号）保存。</summary>
+        private readonly HashSet<string> _distributionTargets = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, string> _distributionTargetNames = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        private List<Device> _distributionCandidates = new List<Device>();
         private int _deviceSdk;
         private readonly SemaphoreSlim _parseSemaphore = new SemaphoreSlim(ParseConcurrency);
 
         private readonly List<string> _installSuccesses = new List<string>();
         private readonly List<string> _installFailures = new List<string>();
+        private readonly List<string> _installPartialFailures = new List<string>();
         private ApkInstallItem[] _installItems;
+        private List<Device> _installDevices;
         private int _installIndex;
         private DateTime _installStartedAt;
+        private string _installArgs;
+
+        /// <summary>单个应用在本轮所有设备上的安装进度。</summary>
+        private sealed class AppInstallAttempt
+        {
+            public ApkInstallItem Item;
+            public IList<Device> Devices;
+            public int DeviceIndex;
+            public int SuccessCount;
+            public readonly List<ApkInstallDeviceResult> Results = new List<ApkInstallDeviceResult>();
+            public readonly List<string> Failures = new List<string>();
+        }
 
         private volatile bool _closed;
         private bool _parsingDone;
@@ -59,7 +78,9 @@ namespace AdbTools.Windows
         private bool _syncingSelection;
         private int _lastSuccessCount;
         private int _lastFailCount;
+        private int _lastPartialFailCount;
         private int _lastSkipCount;
+        private int _lastDeviceCount = 1;
         private int _pendingParses;
         private InstallErrorWindow _errorWindow;
 
@@ -93,7 +114,8 @@ namespace AdbTools.Windows
             _deviceProvider = deviceProvider;
 
             // 没有设备来源时不提供分发选项，避免出现无效开关
-            if (deviceProvider == null) distributeCheck.Visibility = Visibility.Collapsed;
+            if (deviceProvider == null) distributionButton.Visibility = Visibility.Collapsed;
+            UpdateDistributionButton();
             _deviceSdk = device == null ? 0 : device.SdkVersion;
             deviceText.Text = device == null ? string.Empty : device.ShowDeviceName;
 
@@ -139,10 +161,14 @@ namespace AdbTools.Windows
             {
                 item.InstallState = ApkInstallState.Skipped;
                 item.ErrorText = reason;
+                item.SetDeviceResults(new[]
+                {
+                    new ApkInstallDeviceResult { DeviceName = "目标设备", StatusText = "跳过", Message = reason }
+                });
             }
         }
 
-        public void Finish(int success, int fail, int skipped)
+        public void Finish(int success, int fail, int skipped, int partialFail)
         {
             if (_closed) return;
 
@@ -151,9 +177,10 @@ namespace AdbTools.Windows
 
             _lastSuccessCount = success;
             _lastFailCount = fail;
+            _lastPartialFailCount = partialFail;
             _lastSkipCount = skipped;
 
-            // 安装成功的项自动排除出选择，避免再次安装时重复安装；失败/跳过项仍保留选中便于重试。
+            // 全设备成功的项排除出选择；失败/部分失败/跳过项仍保留选中便于重试。
             foreach (ApkInstallItem item in _items)
             {
                 if (item.InstallState == ApkInstallState.Success) item.IsSelected = false;
@@ -349,7 +376,11 @@ namespace AdbTools.Windows
                     item.InstallState = item.IsSelected
                         ? ApkInstallState.Pending
                         : ApkInstallState.Unselected;
-                    if (item.IsSelected) item.ErrorText = null;
+                    if (item.IsSelected)
+                    {
+                        item.ErrorText = null;
+                        item.SetDeviceResults(null);
+                    }
                 }
             }
 
@@ -395,8 +426,11 @@ namespace AdbTools.Windows
                 resultText.Inlines.Add(new Run("安装结束：") { Foreground = MutedSummaryBrush });
                 AddResultRun("成功 " + _lastSuccessCount, SuccessSummaryBrush);
                 resultText.Inlines.Add(new Run("，") { Foreground = MutedSummaryBrush });
-                if (_lastFailCount > 0) AddResultLink("失败 " + _lastFailCount);
+                if (_lastFailCount > 0) AddResultLink("失败 " + _lastFailCount, FailureSummaryBrush);
                 else AddResultRun("失败 " + _lastFailCount, FailureSummaryBrush);
+                resultText.Inlines.Add(new Run("，") { Foreground = MutedSummaryBrush });
+                if (_lastPartialFailCount > 0) AddResultLink("部分失败 " + _lastPartialFailCount, PartialSummaryBrush);
+                else AddResultRun("部分失败 " + _lastPartialFailCount, PartialSummaryBrush);
                 resultText.Inlines.Add(new Run("，") { Foreground = MutedSummaryBrush });
                 AddResultRun("跳过 " + _lastSkipCount, SkipSummaryBrush);
             }
@@ -416,11 +450,11 @@ namespace AdbTools.Windows
             });
         }
 
-        private void AddResultLink(string text)
+        private void AddResultLink(string text, Brush brush)
         {
             var link = new Hyperlink(new Run(text))
             {
-                Foreground = FailureSummaryBrush,
+                Foreground = brush,
                 FontWeight = FontWeights.SemiBold,
                 TextDecorations = null
             };
@@ -438,15 +472,16 @@ namespace AdbTools.Windows
             bool editable = !_busy;
             int selectableCount = _items.Count(i => !i.SdkIncompatible);
             bool allSelected = selectableCount > 0 && SelectedCount == selectableCount;
-            selectAllButton.Content = allSelected ? "取消全选" : "全选";
-            selectAllButton.IsEnabled = editable;
+            selectAllCheck.IsEnabled = editable;
+            selectAllCheck.IsChecked = SelectedCount == 0 ? false : (allSelected ? true : (bool?)null);
             invertButton.IsEnabled = editable;
             addButton.IsEnabled = editable;
             removeButton.IsEnabled = editable && SelectedCount > 0;
             // 安装选项在安装期间锁定，避免中途改变本批次的安装方式
             overwriteCheck.IsEnabled = editable;
             grantCheck.IsEnabled = editable;
-            distributeCheck.IsEnabled = editable;
+            distributionButton.IsEnabled = editable;
+            if (_busy && distributionPopup.IsOpen) distributionPopup.IsOpen = false;
             startButton.Content = _finished ? "再次安装" : "开始安装";
             startButton.IsEnabled = editable && _parsingDone && SelectedCount > 0;
             cancelButton.Content = _finished ? "关闭" : "取消";
@@ -537,10 +572,46 @@ namespace AdbTools.Windows
 
         private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
         {
+            // 分发面板打开时 Esc 只收起面板，不关闭安装窗口
+            if (e.Key == Key.Escape && distributionPopup != null && distributionPopup.IsOpen)
+            {
+                distributionPopup.IsOpen = false;
+                e.Handled = true;
+                return;
+            }
+
             if (_busy)
             {
-                // 安装期间禁止键盘改变选择高亮；滚轮滚动不受影响
+                // 安装期间仍允许 Esc 停止，其余按键只拦截会改变列表选择的
+                if (e.Key == Key.Escape)
+                {
+                    Cancel_Click(sender, e);
+                    e.Handled = true;
+                    return;
+                }
                 if (IsSelectionKey(e.Key)) e.Handled = true;
+                return;
+            }
+
+            if (e.Key == Key.Escape)
+            {
+                Close();
+                e.Handled = true;
+                return;
+            }
+
+            if (e.Key == Key.Delete)
+            {
+                if (removeButton.IsEnabled) RemoveButton_Click(sender, e);
+                e.Handled = true;
+                return;
+            }
+
+            // 焦点在按钮上时交给按钮自身的 Enter 处理，避免重复触发安装
+            if (e.Key == Key.Enter && !(Keyboard.FocusedElement is Button))
+            {
+                if (startButton.IsEnabled) Start_Click(sender, e);
+                e.Handled = true;
                 return;
             }
 
@@ -716,6 +787,194 @@ namespace AdbTools.Windows
             _lastDropKey = null;     // 下一次拖入重新分析，列表内容可能已经变化
         }
 
+        /// <summary>设备身份：优先硬件序列号（USB / 无线同一台手机相同），取不到时退回连接标识。</summary>
+        private static string DeviceIdentity(Device device)
+        {
+            if (device == null || string.IsNullOrWhiteSpace(device.DeviceMark)) return null;
+            if (AppDeviceKey.IsUsable(device.HardwareKey))
+            {
+                return "hw:" + AppDeviceKey.Normalize(device.HardwareKey);
+            }
+            return "mark:" + device.DeviceMark.Trim();
+        }
+
+        private static string DeviceDisplayName(Device device)
+        {
+            if (device == null) return string.Empty;
+            string name = device.ShowDeviceName;
+            if (string.IsNullOrWhiteSpace(name)) name = device.DeviceInfo;
+            if (string.IsNullOrWhiteSpace(name)) name = device.DeviceMark;
+            if (string.IsNullOrWhiteSpace(device.ConnectWay)) return name;
+            return name.IndexOf(device.ConnectWay, StringComparison.OrdinalIgnoreCase) >= 0
+                ? name
+                : name + " · " + device.ConnectWay;
+        }
+
+        /// <summary>
+        /// 取可分发设备：排除主设备（按身份而不是连接标识），同一台手机去重时保留 USB 连接。
+        /// </summary>
+        private List<Device> GetDistributionCandidates()
+        {
+            if (_deviceProvider == null) return new List<Device>();
+
+            string primary = DeviceIdentity(_device);
+            var unique = new Dictionary<string, Device>(StringComparer.OrdinalIgnoreCase);
+            foreach (Device device in _deviceProvider())
+            {
+                if (device == null || string.IsNullOrWhiteSpace(device.DeviceMark)) continue;
+
+                string key = DeviceIdentity(device);
+                if (key == null) continue;
+                if (primary != null && string.Equals(key, primary, StringComparison.OrdinalIgnoreCase)) continue;
+
+                Device existing;
+                if (!unique.TryGetValue(key, out existing) || (existing.IsWifiConnect && !device.IsWifiConnect))
+                {
+                    unique[key] = device;
+                }
+            }
+
+            return unique.Values
+                .OrderBy(d => d.IsWifiConnect ? 1 : 0)
+                .ThenBy(d => DeviceDisplayName(d), StringComparer.OrdinalIgnoreCase)
+                .ToList();
+        }
+
+        private void UpdateDistributionButton()
+        {
+            if (distributionButton == null || distributionButtonText == null) return;
+
+            int count = _distributionTargets.Count;
+            distributionButtonText.Text = "分发到其他设备（" + count + "）";
+            if (distributionCountText != null) distributionCountText.Text = "已选 " + count;
+            if (count == 0)
+            {
+                distributionButton.ToolTip = "主设备安装成功后分发到所选设备；默认不分发";
+                return;
+            }
+
+            List<string> names = new List<string>();
+            foreach (string key in _distributionTargets)
+            {
+                string name;
+                names.Add(_distributionTargetNames.TryGetValue(key, out name) ? name : key);
+            }
+            names.Sort(StringComparer.OrdinalIgnoreCase);
+            distributionButton.ToolTip = "已选 " + count + " 台：" + string.Join("、", names)
+                + "\r\n主设备安装成功后分发到这些设备";
+        }
+
+        private void DistributionButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (_busy || distributionPopup == null) return;
+            if (distributionPopup.IsOpen)
+            {
+                distributionPopup.IsOpen = false;
+                return;
+            }
+
+            _distributionCandidates = GetDistributionCandidates();
+            distributionList.Items.Clear();
+            Style itemStyle = FindResource("DistributionCheckBoxStyle") as Style;
+
+            if (_device != null && !string.IsNullOrWhiteSpace(_device.DeviceMark))
+            {
+                distributionList.Items.Add(new CheckBox
+                {
+                    Content = DeviceDisplayName(_device) + "（主设备，不参与分发）",
+                    IsChecked = false,
+                    IsEnabled = false,
+                    Focusable = false,
+                    Style = itemStyle,
+                    Margin = new Thickness(0, 1, 0, 1)
+                });
+            }
+
+            if (_distributionCandidates.Count == 0)
+            {
+                distributionList.Items.Add(new TextBlock
+                {
+                    Text = "没有其他已连接设备",
+                    FontSize = 12.5,
+                    Foreground = new SolidColorBrush(Color.FromRgb(0x9C, 0xA3, 0xAF)),
+                    Margin = new Thickness(12, 10, 12, 10)
+                });
+            }
+            else
+            {
+                foreach (Device device in _distributionCandidates)
+                {
+                    string key = DeviceIdentity(device);
+                    _distributionTargetNames[key] = DeviceDisplayName(device);
+
+                    CheckBox box = new CheckBox
+                    {
+                        Content = DeviceDisplayName(device),
+                        Tag = key,
+                        IsChecked = _distributionTargets.Contains(key),
+                        Focusable = false,
+                        Style = itemStyle,
+                        Margin = new Thickness(0, 1, 0, 1)
+                    };
+                    box.Checked += DistributionTarget_Checked;
+                    box.Unchecked += DistributionTarget_Unchecked;
+                    distributionList.Items.Add(box);
+                }
+            }
+
+            distributionPopup.IsOpen = true;
+        }
+
+        private void DistributionTarget_Checked(object sender, RoutedEventArgs e)
+        {
+            CheckBox box = sender as CheckBox;
+            if (box == null) return;
+
+            string key = box.Tag as string;
+            if (string.IsNullOrEmpty(key)) return;
+
+            _distributionTargets.Add(key);
+            Device device = _distributionCandidates.FirstOrDefault(
+                d => string.Equals(DeviceIdentity(d), key, StringComparison.OrdinalIgnoreCase));
+            if (device != null) _distributionTargetNames[key] = DeviceDisplayName(device);
+            UpdateDistributionButton();
+        }
+
+        private void DistributionTarget_Unchecked(object sender, RoutedEventArgs e)
+        {
+            CheckBox box = sender as CheckBox;
+            if (box == null) return;
+
+            string key = box.Tag as string;
+            if (string.IsNullOrEmpty(key)) return;
+
+            _distributionTargets.Remove(key);
+            UpdateDistributionButton();
+        }
+
+        private void DistributionSelectAll_Click(object sender, RoutedEventArgs e)
+        {
+            foreach (CheckBox box in distributionList.Items.OfType<CheckBox>())
+            {
+                if (box.IsEnabled && box.Tag is string) box.IsChecked = true;
+            }
+        }
+
+        private void DistributionClear_Click(object sender, RoutedEventArgs e)
+        {
+            _distributionTargets.Clear();
+            foreach (CheckBox box in distributionList.Items.OfType<CheckBox>())
+            {
+                box.IsChecked = false;
+            }
+            UpdateDistributionButton();
+        }
+
+        private void DistributionDone_Click(object sender, RoutedEventArgs e)
+        {
+            distributionPopup.IsOpen = false;
+        }
+
         private void SelectAll_Click(object sender, RoutedEventArgs e)
         {
             if (_busy) return;
@@ -783,11 +1042,13 @@ namespace AdbTools.Windows
             _finished = false;
             _lastSuccessCount = 0;
             _lastFailCount = 0;
+            _lastPartialFailCount = 0;
             _lastSkipCount = 0;
 
             foreach (ApkInstallItem item in _items)
             {
                 item.ErrorText = null;
+                item.SetDeviceResults(null);
                 item.InstallState = item.IsSelected
                     ? ApkInstallState.Pending
                     : ApkInstallState.Unselected;
@@ -805,6 +1066,13 @@ namespace AdbTools.Windows
                 item.SdkIncompatible = true;
                 item.IsSelected = false;
                 item.ErrorText = item.SdkErrorText;
+                item.SetDeviceResults(new[]
+                {
+                    new ApkInstallDeviceResult
+                    {
+                        DeviceName = "当前设备", StatusText = "失败", Message = item.SdkErrorText
+                    }
+                });
                 item.InstallState = ApkInstallState.Failed;
                 incompatibleReasons.Add(DescribeApp(item) + "：" + item.SdkErrorText);
             }
@@ -814,7 +1082,9 @@ namespace AdbTools.Windows
 
             _busy = true;
             CancelRequested = false;
-            summaryText.Text = "正在安装，请稍候…";
+            _installDevices = BuildInstallDevices();
+            summaryText.Text = "正在安装 " + (selected.Length - incompatible.Count) + " 个应用到 "
+                + _installDevices.Count + " 台设备…";
             UpdateButtons();
 
             if (incompatible.Count > 0)
@@ -845,9 +1115,38 @@ namespace AdbTools.Windows
             _installIndex = 0;
             _installSuccesses.Clear();
             _installFailures.Clear();
+            _installPartialFailures.Clear();
             if (preFailures != null) _installFailures.AddRange(preFailures);
+
+            // 安装方式在本批开始时锁定，所有设备使用相同参数
+            _installArgs = (overwriteCheck.IsChecked == true ? " -r" : string.Empty)
+                + (grantCheck.IsChecked == true ? " -g" : string.Empty);
             _installStartedAt = DateTime.Now;
             InstallNext();
+        }
+
+        /// <summary>本轮目标设备：主设备 + 用户勾选的分发设备，分发设备已按硬件去重并排除主设备。</summary>
+        private List<Device> BuildInstallDevices()
+        {
+            var devices = new List<Device>();
+            if (_device != null && !string.IsNullOrWhiteSpace(_device.DeviceMark)) devices.Add(_device);
+
+            if (_distributionTargets.Count > 0 && _deviceProvider != null)
+            {
+                devices.AddRange(GetDistributionCandidates()
+                    .Where(d => _distributionTargets.Contains(DeviceIdentity(d))));
+            }
+
+            if (devices.Count == 0) devices.Add(null);
+            return devices;
+        }
+
+        private static string InstallDeviceName(Device device)
+        {
+            if (device == null) return "当前设备";
+            return string.IsNullOrWhiteSpace(device.ShowDeviceName)
+                ? (string.IsNullOrWhiteSpace(device.DeviceMark) ? "未知设备" : device.DeviceMark)
+                : device.ShowDeviceName;
         }
 
         /// <summary>串行安装下一个勾选项；CmdExecutor 回调在 UI 线程，天然保证顺序。</summary>
@@ -871,16 +1170,57 @@ namespace AdbTools.Windows
             ApkInstallItem item = _installItems[_installIndex++];
             item.InstallState = ApkInstallState.Installing;
             item.ErrorText = null;
+            item.SetDeviceResults(null);
+            item.ResultDetails = "准备安装…";
             // 滚动到当前安装项，便于用户看到进度
             Dispatcher.BeginInvoke(new Action(() =>
             {
                 if (!_closed) apkList.ScrollIntoView(item);
             }));
 
+            var attempt = new AppInstallAttempt
+            {
+                Item = item,
+                Devices = _installDevices ?? BuildInstallDevices()
+            };
+            InstallNextDevice(attempt);
+        }
+
+        /// <summary>逐个设备尝试安装同一个应用：某台失败也继续下一台。</summary>
+        private void InstallNextDevice(AppInstallAttempt attempt)
+        {
+            if (_closed || attempt == null) return;
+
+            if (CancelRequested)
+            {
+                attempt.Item.InstallState = ApkInstallState.Skipped;
+                attempt.Item.ErrorText = "已取消";
+                attempt.Item.SetDeviceResults(new[]
+                {
+                    new ApkInstallDeviceResult
+                    {
+                        DeviceName = "目标设备", StatusText = "跳过", Message = "已取消，未继续安装其余设备"
+                    }
+                });
+                MarkRemainingSkipped("已取消");
+                FinishInstall();
+                return;
+            }
+
+            if (attempt.DeviceIndex >= attempt.Devices.Count)
+            {
+                FinalizeAppAttempt(attempt);
+                return;
+            }
+
+            Device device = attempt.Devices[attempt.DeviceIndex++];
+            string deviceName = InstallDeviceName(device);
+            ApkInstallItem item = attempt.Item;
             string original = item.FilePath;
             bool isSplit = item.SplitApkPaths != null && item.SplitApkPaths.Length > 0;
             string installPath = null;
             string[] installPaths;
+
             try
             {
                 if (SplitPackage.IsSplitPackage(original))
@@ -889,8 +1229,6 @@ namespace AdbTools.Windows
                     {
                         throw new InvalidOperationException("拆分安装包解包失败，请确认文件完整后重新添加");
                     }
-
-                    // 拆分包已经解到缓存目录，直接整组安装，不再复制
                     installPaths = item.SplitApkPaths;
                 }
                 else
@@ -901,70 +1239,107 @@ namespace AdbTools.Windows
             }
             catch (Exception ex)
             {
-                string displayName = DescribeApp(item);
                 string reason = Globals.DescribeInstallError(ex.Message);
-                _installFailures.Add(displayName + "：" + reason);
-                item.InstallState = ApkInstallState.Failed;
-                item.ErrorText = reason;
-                InstallNext();
+                RecordDeviceFailure(attempt, deviceName, reason);
+                InstallLog.Write("安装失败：{0} / {1}：{2}", deviceName, DescribeApp(item), reason);
+                InstallNextDevice(attempt);
                 return;
             }
 
-            string serialArg = Globals.QuoteSerial(_device == null ? null : _device.DeviceMark);
-
-            // 安装参数在开始时确定，整批一致：-r 覆盖安装保留数据，-g 安装时授予全部权限
-            string installArgs = (overwriteCheck.IsChecked == true ? " -r" : string.Empty)
-                + (grantCheck.IsChecked == true ? " -g" : string.Empty);
-
-            // 拆分包走 install-multiple，一次下发 base 与全部 split
+            string serialArg = device == null ? null : device.SerialArg;
             string verb = isSplit ? "install-multiple" : "install";
             string fileArgs = string.Join(" ", installPaths.Select(path => "\"" + path + "\""));
+            string command = _adbPath
+                + (string.IsNullOrEmpty(serialArg) ? string.Empty : " -s " + serialArg)
+                + " " + verb + _installArgs + " " + fileArgs;
+
+            var progress = new List<ApkInstallDeviceResult>(attempt.Results)
+            {
+                new ApkInstallDeviceResult { DeviceName = deviceName, StatusText = "安装中" }
+            };
+            item.SetDeviceResults(progress);
 
             CmdExecutor.ExecuteCommandAndReturnAsync(
-                new[] { $"{_adbPath} -s {serialArg} {verb}{installArgs} {fileArgs}" },
+                new[] { command },
                 result =>
                 {
                     DeleteTempInstallFile(installPath, original);
-                    string displayName = DescribeApp(item);
 
                     if (Globals.ContainsAny(result, "Success"))
                     {
-                        _installSuccesses.Add(displayName);
-                        item.InstallState = ApkInstallState.Success;
-                        InstallLog.Write("安装成功：{0} / {1}", DeviceName, displayName);
+                        attempt.SuccessCount++;
+                        attempt.Results.Add(new ApkInstallDeviceResult
+                        {
+                            DeviceName = deviceName, StatusText = "成功"
+                        });
+                        InstallLog.Write("安装成功：{0} / {1}", deviceName, DescribeApp(item));
                     }
                     else
                     {
                         string reason = Globals.DescribeInstallError(result);
-                        _installFailures.Add(displayName + "：" + reason);
-                        item.InstallState = ApkInstallState.Failed;
-                        item.ErrorText = reason;
+                        RecordDeviceFailure(attempt, deviceName, reason);
+                        InstallLog.Write("安装失败：{0} / {1}：{2}", deviceName, DescribeApp(item), reason);
                     }
 
-                    InstallNext();
+                    item.SetDeviceResults(attempt.Results);
+                    InstallNextDevice(attempt);
                 },
                 err =>
                 {
                     DeleteTempInstallFile(installPath, original);
-                    string displayName = DescribeApp(item);
+
                     string reason = Globals.DescribeInstallError(err);
+                    RecordDeviceFailure(attempt, deviceName, reason);
+                    InstallLog.Write("安装失败：{0} / {1}：{2}", deviceName, DescribeApp(item), err);
 
-                    _installFailures.Add(displayName + "：" + reason);
-                    item.InstallState = ApkInstallState.Failed;
-                    item.ErrorText = reason;
-                    InstallLog.Write("安装失败：{0} / {1}：{2}", DeviceName, displayName, err);
-
-                    if (Globals.ContainsAny(err, "device offline", "Error: closed"))
-                    {
-                        MarkRemainingSkipped("设备离线");
-                        FinishInstall();
-                    }
-                    else
-                    {
-                        InstallNext();
-                    }
+                    item.SetDeviceResults(attempt.Results);
+                    InstallNextDevice(attempt);
                     return true;
                 }, 600);
+        }
+
+        private static void RecordDeviceFailure(AppInstallAttempt attempt, string deviceName, string reason)
+        {
+            attempt.Failures.Add(deviceName + "：" + reason);
+            attempt.Results.Add(new ApkInstallDeviceResult
+            {
+                DeviceName = deviceName, StatusText = "失败", Message = reason
+            });
+        }
+
+        /// <summary>所有设备都尝试完成后才落地应用级状态与勾选效果。</summary>
+        private void FinalizeAppAttempt(AppInstallAttempt attempt)
+        {
+            ApkInstallItem item = attempt.Item;
+            string displayName = DescribeApp(item);
+
+            item.SetDeviceResults(attempt.Results);
+            if (attempt.SuccessCount == attempt.Devices.Count)
+            {
+                item.InstallState = ApkInstallState.Success;
+                item.ErrorText = null;
+                _installSuccesses.Add(displayName);
+            }
+            else if (attempt.SuccessCount > 0)
+            {
+                item.InstallState = ApkInstallState.PartiallyFailed;
+                item.ErrorText = string.Join("\r\n", attempt.Failures);
+                _installPartialFailures.Add(displayName + "（" + attempt.SuccessCount + "/"
+                    + attempt.Devices.Count + " 台成功）");
+            }
+            else
+            {
+                item.InstallState = ApkInstallState.Failed;
+                item.ErrorText = string.Join("\r\n", attempt.Failures);
+                _installFailures.Add(displayName + "：" + string.Join("；", attempt.Failures));
+            }
+
+            InstallLog.Write("安装结束：{0}，成功 {1}/{2} 台", displayName,
+                attempt.SuccessCount, attempt.Devices.Count);
+
+            // 全设备成功才自动取消勾选；失败/部分失败保留勾选，便于重试
+            if (item.InstallState == ApkInstallState.Success) item.IsSelected = false;
+            InstallNext();
         }
 
         private string DeviceName
@@ -976,109 +1351,15 @@ namespace AdbTools.Windows
         {
             int success = _installSuccesses.Count;
             int fail = _installFailures.Count;
+            int partial = _installPartialFailures.Count;
             int skipped = _items.Count(i => i.InstallState == ApkInstallState.Skipped
                 || i.InstallState == ApkInstallState.Unselected);
 
-            // 分发只针对本轮安装成功的应用，先取出来再清空本轮状态
-            ApkInstallItem[] installed = _installItems == null
-                ? new ApkInstallItem[0]
-                : _installItems.Where(i => i.InstallState == ApkInstallState.Success).ToArray();
-
-            Finish(success, fail, skipped);
+            _lastDeviceCount = _installDevices == null ? 1 : _installDevices.Count;
+            Finish(success, fail, skipped, partial);
             ReportInstallSummary();
             _installItems = null;
-
-            StartDistribution(installed);
-        }
-
-        /// <summary>
-        /// 批量分发：把本轮安装成功的应用按相同参数再装到其余已连接设备。
-        /// 一次下发全部命令，按输出里的 Success / Failure 统计结果，避免逐条回调拖慢流程。
-        /// </summary>
-        private void StartDistribution(ApkInstallItem[] installed)
-        {
-            if (_closed || installed == null || installed.Length == 0) return;
-            if (distributeCheck.IsChecked != true || _deviceProvider == null) return;
-
-            List<Device> targets = _deviceProvider()
-                .Where(d => d != null && !string.IsNullOrEmpty(d.DeviceMark))
-                .Where(d => _device == null
-                    || !string.Equals(d.DeviceMark, _device.DeviceMark, StringComparison.OrdinalIgnoreCase))
-                .ToList();
-
-            if (targets.Count == 0)
-            {
-                summaryText.Text = "没有其他已连接设备，未分发";
-                return;
-            }
-
-            string installArgs = (overwriteCheck.IsChecked == true ? " -r" : string.Empty)
-                + (grantCheck.IsChecked == true ? " -g" : string.Empty);
-
-            List<string> commands = new List<string>();
-            List<string> tempFiles = new List<string>();
-
-            try
-            {
-                foreach (Device target in targets)
-                {
-                    foreach (ApkInstallItem item in installed)
-                    {
-                        bool isSplit = item.SplitApkPaths != null && item.SplitApkPaths.Length > 0;
-                        string[] paths;
-                        if (isSplit)
-                        {
-                            paths = item.SplitApkPaths;
-                        }
-                        else
-                        {
-                            string temp = PrepareInstallFile(item.FilePath);
-                            tempFiles.Add(temp);
-                            paths = new[] { temp };
-                        }
-
-                        string fileArgs = string.Join(" ", paths.Select(path => "\"" + path + "\""));
-                        commands.Add(_adbPath + " -s " + target.SerialArg
-                            + (isSplit ? " install-multiple" : " install") + installArgs + " " + fileArgs);
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                foreach (string file in tempFiles) DeleteTempInstallFile(file, null);
-                summaryText.Text = "分发准备失败：" + Globals.DescribeInstallError(ex.Message);
-                return;
-            }
-
-            _busy = true;
-            UpdateButtons();
-            summaryText.Text = "正在分发到 " + targets.Count + " 台设备，共 " + commands.Count + " 个任务…";
-
-            CmdExecutor.ExecuteCommandAndReturnAsync(commands.ToArray(),
-                result =>
-                {
-                    foreach (string file in tempFiles) DeleteTempInstallFile(file, null);
-
-                    int ok = CountOccurrences(result, "Success");
-                    int bad = CountOccurrences(result, "Failure");
-
-                    _busy = false;
-                    UpdateButtons();
-                    summaryText.Text = "已分发到 " + targets.Count + " 台设备：成功 " + ok
-                        + " 个" + (bad > 0 ? "，失败 " + bad + " 个" : string.Empty);
-                    InstallLog.Write("分发安装：{0} 台设备 / {1} 个应用，成功 {2}，失败 {3}",
-                        targets.Count, installed.Length, ok, bad);
-                },
-                err =>
-                {
-                    foreach (string file in tempFiles) DeleteTempInstallFile(file, null);
-
-                    _busy = false;
-                    UpdateButtons();
-                    summaryText.Text = "分发失败：" + Globals.DescribeInstallError(err);
-                    InstallLog.Write("分发安装失败：{0}", err);
-                    return true;
-                });
+            _installDevices = null;
         }
 
         /// <summary>统计输出里某关键字出现的次数（adb 每个任务输出一行 Success 或 Failure）。</summary>
@@ -1100,30 +1381,37 @@ namespace AdbTools.Windows
         {
             int ok = _installSuccesses.Count;
             int bad = _installFailures.Count;
-            if (ok == 0 && bad == 0) return;
+            int partial = _installPartialFailures.Count;
+            if (ok == 0 && bad == 0 && partial == 0) return;
 
             App.NotifyResult(
-                BuildInstallSummary(_installSuccesses, _installFailures, DeviceName, _installStartedAt),
+                BuildInstallSummary(_installSuccesses, _installFailures, _installPartialFailures,
+                    DeviceName, _lastDeviceCount, _installStartedAt),
                 "install",
-                bad > 0 ? BalloonIcon.Warning : BalloonIcon.Info,
+                bad > 0 || partial > 0 ? BalloonIcon.Warning : BalloonIcon.Info,
                 Globals.AppSettings.NOTIFY_INSTALL_RESULT,
                 this);
 
             _installSuccesses.Clear();
             _installFailures.Clear();
+            _installPartialFailures.Clear();
         }
 
         private void ShowFailureDetails()
         {
             if (_busy || _closed) return;
 
-            ApkInstallItem[] failures = _items.Where(i => i.InstallState == ApkInstallState.Failed && i.HasError).ToArray();
+            ApkInstallItem[] failures = _items.Where(i =>
+                (i.InstallState == ApkInstallState.Failed || i.InstallState == ApkInstallState.PartiallyFailed)
+                && i.HasError).ToArray();
             if (failures.Length == 0) return;
 
             if (_errorWindow == null || !_errorWindow.IsLoaded)
             {
-                _errorWindow = new InstallErrorWindow(failures,
-                    _device == null ? null : _device.ShowDeviceName);
+                string detailTitle = _lastDeviceCount > 1
+                    ? "安装异常详情（共 " + _lastDeviceCount + " 台设备）"
+                    : "安装异常详情" + (string.IsNullOrWhiteSpace(DeviceName) ? string.Empty : " - " + DeviceName);
+                _errorWindow = new InstallErrorWindow(failures, detailTitle);
                 _errorWindow.Closed += ErrorWindow_Closed;
                 _errorWindow.Show();
             }
@@ -1139,17 +1427,20 @@ namespace AdbTools.Windows
         }
 
         private static string BuildInstallSummary(IList<string> successes, IList<string> failures,
-            string deviceName, DateTime startedAt)
+            IList<string> partialFailures, string deviceName, int deviceCount, DateTime startedAt)
         {
             int ok = successes.Count;
             int bad = failures.Count;
+            int partial = partialFailures.Count;
 
             var summary = new StringBuilder();
             summary.Append("安装完成：成功 ").Append(ok).Append(" 个");
             if (bad > 0) summary.Append("，失败 ").Append(bad).Append(" 个");
+            if (partial > 0) summary.Append("，部分失败 ").Append(partial).Append(" 个");
 
             var parts = new List<string>();
             if (!string.IsNullOrWhiteSpace(deviceName)) parts.Add("设备 " + deviceName);
+            if (deviceCount > 1) parts.Add("共 " + deviceCount + " 台设备");
             if (startedAt != default(DateTime))
             {
                 double seconds = (DateTime.Now - startedAt).TotalSeconds;
@@ -1160,8 +1451,9 @@ namespace AdbTools.Windows
             if (parts.Count > 0) summary.Append("\r\n").Append(string.Join(" · ", parts.ToArray()));
 
             const int MaxItems = 4;
-            int failureQuota = bad > 0 ? Math.Min(bad, 3) : 0;
-            int successQuota = bad > 0 ? (ok > 0 ? Math.Max(1, MaxItems - failureQuota) : 0) : MaxItems;
+            int problemCount = bad + partial;
+            int problemQuota = problemCount > 0 ? Math.Min(problemCount, 3) : 0;
+            int successQuota = problemCount > 0 ? (ok > 0 ? Math.Max(1, MaxItems - problemQuota) : 0) : MaxItems;
 
             int shown = 0;
             foreach (string entry in successes.Take(successQuota))
@@ -1169,14 +1461,19 @@ namespace AdbTools.Windows
                 summary.Append("\r\n✔ ").Append(entry);
                 shown++;
             }
-            foreach (string entry in failures.Take(failureQuota))
+            foreach (string entry in failures.Take(Math.Min(bad, problemQuota)))
             {
                 summary.Append("\r\n✘ ").Append(entry);
                 shown++;
             }
-            if (ok + bad > shown)
+            foreach (string entry in partialFailures.Take(Math.Min(partial, Math.Max(0, problemQuota - Math.Min(bad, problemQuota)))))
             {
-                summary.Append("\r\n…还有 ").Append(ok + bad - shown).Append(" 项，详见运行日志");
+                summary.Append("\r\n! ").Append(entry);
+                shown++;
+            }
+            if (ok + problemCount > shown)
+            {
+                summary.Append("\r\n…还有 ").Append(ok + problemCount - shown).Append(" 项，详见运行日志");
             }
             return summary.ToString();
         }

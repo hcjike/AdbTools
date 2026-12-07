@@ -11,21 +11,16 @@
         UseLayoutRounding="True" Loaded="Window_Loaded" PreviewKeyDown="Window_PreviewKeyDown">
 
     <Window.Resources>
-        <!-- 列表项：只是展示 + 行内删除，所以不做选中态，只给悬停反馈 -->
+        <!-- 列表项：只展示和行内删除，不做选中态；卡片自身的样式提供悬停反馈 -->
         <Style x:Key="ForwardListItem" TargetType="ListBoxItem">
             <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
             <Setter Property="Focusable" Value="False"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ListBoxItem">
-                        <Border x:Name="itemBorder" Background="Transparent" CornerRadius="5" Margin="2,1">
+                        <Border Background="Transparent" CornerRadius="8" Margin="2,1">
                             <ContentPresenter/>
                         </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="itemBorder" Property="Background" Value="#FFF6F8FB"/>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
@@ -153,10 +148,18 @@
                         </Grid.RowDefinitions>
 
                         <Grid Grid.Row="0" Margin="13,9,13,3">
-                            <TextBlock Text="当前转发" FontSize="12" FontWeight="SemiBold"
-                                       Foreground="#FF374151"/>
-                            <TextBlock x:Name="listCountText" HorizontalAlignment="Right"
-                                       VerticalAlignment="Center" FontSize="11.5" Foreground="#FF9CA3AF"/>
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Border Width="3" Height="14" CornerRadius="1.5" Background="#FF2A9FFF"
+                                        VerticalAlignment="Center"/>
+                                <TextBlock Text="当前转发" FontSize="12" FontWeight="SemiBold"
+                                           Foreground="#FF374151" Margin="8,0,0,0"
+                                           VerticalAlignment="Center"/>
+                            </StackPanel>
+                            <Border HorizontalAlignment="Right" VerticalAlignment="Center"
+                                    Background="#FFEFF6FF" CornerRadius="9" Padding="9,2">
+                                <TextBlock x:Name="listCountText" FontSize="11.5" FontWeight="SemiBold"
+                                           Foreground="#FF1D4ED8"/>
+                            </Border>
                         </Grid>
 
                         <ListBox x:Name="forwardList" Grid.Row="1" BorderThickness="0" Background="Transparent"
@@ -166,38 +169,97 @@
                                  ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                             <ListBox.ItemTemplate>
                                 <DataTemplate>
-                                    <Grid Margin="8,5">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="Auto"/>
-                                            <ColumnDefinition Width="*"/>
-                                            <ColumnDefinition Width="Auto"/>
-                                        </Grid.ColumnDefinitions>
+                                    <!-- 每条转发做成独立卡片：左侧方向色条 + 来源/目标端点 + 流向箭头 -->
+                                    <Border CornerRadius="8" BorderThickness="1" Padding="11,9"
+                                            Margin="3,2" SnapsToDevicePixels="True">
+                                        <Border.Style>
+                                            <Style TargetType="Border">
+                                                <Setter Property="Background" Value="White"/>
+                                                <Setter Property="BorderBrush" Value="#FFE6EAF0"/>
+                                                <Style.Triggers>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter Property="Background" Value="#FFFCFDFF"/>
+                                                        <Setter Property="BorderBrush" Value="#FFBFD8FF"/>
+                                                    </Trigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Border.Style>
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
 
-                                        <Border Grid.Column="0" CornerRadius="4" Padding="7,1"
-                                                VerticalAlignment="Center" Margin="0,0,10,0"
-                                                Background="{Binding BadgeBackground}">
-                                            <TextBlock Text="{Binding DirectionText}" FontSize="11.5"
-                                                       Foreground="White" FontWeight="SemiBold"/>
-                                        </Border>
+                                            <Border Grid.Column="0" Width="3" CornerRadius="1.5"
+                                                    Margin="0,2,10,2" VerticalAlignment="Stretch"
+                                                    Background="{Binding BadgeBackground}"/>
 
-                                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                            <TextBlock FontSize="13" Foreground="#FF1F2937"
-                                                       TextTrimming="CharacterEllipsis">
-                                                <Run Text="电脑端 "/><Run Text="{Binding HostSide, Mode=OneWay}"
-                                                     FontWeight="SemiBold"/><Run Text="  ↔  设备端 "/><Run
-                                                     Text="{Binding DeviceSide, Mode=OneWay}" FontWeight="SemiBold"/>
-                                            </TextBlock>
-                                            <TextBlock Text="{Binding Hint}" FontSize="11.5"
-                                                       Foreground="#FF9CA3AF" Margin="0,2,0,0"
-                                                       TextTrimming="CharacterEllipsis"/>
-                                        </StackPanel>
+                                            <Grid Grid.Column="1" MinWidth="0">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                    <ColumnDefinition Width="*"/>
+                                                </Grid.ColumnDefinitions>
 
-                                        <Button Grid.Column="2" Content="删除" Height="26" Padding="10,0"
-                                                Margin="8,0,0,0" Style="{StaticResource DangerButton}"
-                                                VerticalAlignment="Center"
-                                                ToolTip="删除这条转发"
-                                                Click="RemoveEntry_Click" Tag="{Binding}"/>
-                                    </Grid>
+                                                <Border Grid.Column="0" MinWidth="0" CornerRadius="6"
+                                                        Padding="8,5" Background="{Binding HostChipBackground}">
+                                                    <StackPanel>
+                                                        <TextBlock Text="{Binding HostRoleText, Mode=OneWay}"
+                                                                   FontSize="10.5" FontWeight="SemiBold"
+                                                                   Foreground="{Binding HostChipForeground}"
+                                                                   Opacity="0.75"/>
+                                                        <TextBlock Text="{Binding HostSide, Mode=OneWay}"
+                                                                   FontSize="13" FontWeight="SemiBold"
+                                                                   Foreground="{Binding HostChipForeground}"
+                                                                   TextTrimming="CharacterEllipsis"
+                                                                   ToolTip="{Binding HostSide, Mode=OneWay}"
+                                                                   Margin="0,2,0,0"/>
+                                                    </StackPanel>
+                                                </Border>
+
+                                                <!-- 方向徽标放在箭头上方，和流向一体展示；不再占用底部说明行 -->
+                                                <StackPanel Grid.Column="1" Orientation="Vertical"
+                                                            HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                            Margin="7,0">
+                                                    <Border CornerRadius="8" Padding="5,1"
+                                                            Background="{Binding BadgeBackground}">
+                                                        <TextBlock Text="{Binding DirectionText}" FontSize="10"
+                                                                   FontWeight="SemiBold" Foreground="White"
+                                                                   HorizontalAlignment="Center"/>
+                                                    </Border>
+                                                    <Border CornerRadius="10" Padding="7,2" Margin="0,5,0,0"
+                                                            Background="#FFF1F5F9">
+                                                        <TextBlock Text="{Binding FlowArrow, Mode=OneWay}"
+                                                                   FontSize="15" FontWeight="Bold"
+                                                                   Foreground="#FF6B7280"
+                                                                   HorizontalAlignment="Center"/>
+                                                    </Border>
+                                                </StackPanel>
+
+                                                <Border Grid.Column="2" MinWidth="0" CornerRadius="6"
+                                                        Padding="8,5" Background="{Binding DeviceChipBackground}">
+                                                    <StackPanel>
+                                                        <TextBlock Text="{Binding DeviceRoleText, Mode=OneWay}"
+                                                                   FontSize="10.5" FontWeight="SemiBold"
+                                                                   Foreground="{Binding DeviceChipForeground}"
+                                                                   Opacity="0.75"/>
+                                                        <TextBlock Text="{Binding DeviceSide, Mode=OneWay}"
+                                                                   FontSize="13" FontWeight="SemiBold"
+                                                                   Foreground="{Binding DeviceChipForeground}"
+                                                                   TextTrimming="CharacterEllipsis"
+                                                                   ToolTip="{Binding DeviceSide, Mode=OneWay}"
+                                                                   Margin="0,2,0,0"/>
+                                                    </StackPanel>
+                                                </Border>
+                                            </Grid>
+
+                                            <Button Grid.Column="2" Content="删除" Height="26" Padding="10,0"
+                                                    Margin="10,0,0,0" Style="{StaticResource DangerButton}"
+                                                    VerticalAlignment="Center" ToolTip="删除这条转发"
+                                                    Click="RemoveEntry_Click" Tag="{Binding}"/>
+                                        </Grid>
+                                    </Border>
                                 </DataTemplate>
                             </ListBox.ItemTemplate>
                         </ListBox>
@@ -237,16 +299,17 @@
                                   Style="{StaticResource UserComboBox}" IsEditable="False"
                                   SelectionChanged="Direction_SelectionChanged"/>
 
-                        <TextBlock Grid.Row="2" Grid.Column="0" Text="电脑端端口" FontSize="12"
+                        <TextBlock x:Name="hostPortLabel" Grid.Row="2" Grid.Column="0" Text="电脑端监听端口" FontSize="12"
                                    Foreground="#FF374151" VerticalAlignment="Center" Margin="0,8,10,0"/>
                         <TextBox x:Name="hostPortInput" Grid.Row="2" Grid.Column="1" Height="34"
                                  Margin="0,8,0,0" Padding="10,0" Style="{StaticResource UserTextBox}"
-                                 MaxLength="5" TextWrapping="NoWrap"
+                                 MaxLength="5" TextWrapping="NoWrap" TextAlignment="Center"
+                                 HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                                  VerticalScrollBarVisibility="Disabled"
                                  PreviewTextInput="portInput_PreviewTextInput"
                                  DataObject.Pasting="PortInput_Pasting"/>
 
-                        <TextBlock x:Name="deviceTargetLabel" Grid.Row="3" Grid.Column="0" Text="设备端目标"
+                        <TextBlock x:Name="deviceTargetLabel" Grid.Row="3" Grid.Column="0" Text="设备端目标端口"
                                    FontSize="12" Foreground="#FF374151" VerticalAlignment="Center"
                                    Margin="0,8,10,0"/>
                         <!-- 设备端拆成「类型 + 值」：类型由下拉决定，值只填端口号或名称，不用手写 tcp: 前缀 -->
@@ -262,7 +325,9 @@
                                       SelectionChanged="DeviceMode_SelectionChanged"/>
                             <TextBox x:Name="deviceTargetInput" Grid.Column="1" Height="34" Margin="8,0,0,0"
                                      Padding="10,0" Style="{StaticResource UserTextBox}"
-                                     TextWrapping="NoWrap" VerticalScrollBarVisibility="Disabled"
+                                     TextWrapping="NoWrap" TextAlignment="Center"
+                                     HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
+                                     VerticalScrollBarVisibility="Disabled"
                                      PreviewTextInput="deviceTarget_PreviewTextInput"
                                      DataObject.Pasting="DeviceTarget_Pasting"/>
                         </Grid>

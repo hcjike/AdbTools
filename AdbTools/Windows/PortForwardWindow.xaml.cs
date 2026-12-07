@@ -15,6 +15,10 @@ namespace AdbTools.Windows
     {
         private static readonly Brush ForwardBrush = CreateBrush(0x1D, 0x4E, 0xD8);
         private static readonly Brush ReverseBrush = CreateBrush(0x7C, 0x3A, 0xED);
+        private static readonly Brush SourceChipBrush = CreateBrush(0xEF, 0xF6, 0xFF);
+        private static readonly Brush TargetChipBrush = CreateBrush(0xEC, 0xFD, 0xF5);
+        private static readonly Brush SourceTextBrush = CreateBrush(0x1D, 0x4E, 0xD8);
+        private static readonly Brush TargetTextBrush = CreateBrush(0x04, 0x78, 0x57);
 
         /// <summary>true 为反向（adb reverse，设备端口 → 电脑端口）。</summary>
         public bool IsReverse { get; set; }
@@ -28,24 +32,37 @@ namespace AdbTools.Windows
         /// <summary>删除时使用的键：正向用电脑端，反向用设备端。</summary>
         public string RemoveKey { get; set; }
 
+        /// <summary>访问方向：连接从哪一侧进入，最终转到哪一侧的服务。</summary>
         public string DirectionText
         {
-            get { return IsReverse ? "反向" : "正向"; }
+            get { return IsReverse ? "设备访问电脑" : "电脑访问设备"; }
         }
+
+        /// <summary>访问方向箭头：正向左到右，反向右到左；建立连接后通信本身是双向的。</summary>
+        public string FlowArrow
+        {
+            get { return IsReverse ? "←" : "→"; }
+        }
+
+        /// <summary>两端角色：监听入口由 adb 占用，目标服务是已经启动的应用。</summary>
+        public string HostRoleText
+        {
+            get { return IsReverse ? "电脑端 · 目标服务" : "电脑端 · 访问入口"; }
+        }
+
+        public string DeviceRoleText
+        {
+            get { return IsReverse ? "设备端 · 访问入口" : "设备端 · 目标服务"; }
+        }
+
+        public Brush HostChipBackground { get { return IsReverse ? TargetChipBrush : SourceChipBrush; } }
+        public Brush DeviceChipBackground { get { return IsReverse ? SourceChipBrush : TargetChipBrush; } }
+        public Brush HostChipForeground { get { return IsReverse ? TargetTextBrush : SourceTextBrush; } }
+        public Brush DeviceChipForeground { get { return IsReverse ? SourceTextBrush : TargetTextBrush; } }
 
         public Brush BadgeBackground
         {
             get { return IsReverse ? ReverseBrush : ForwardBrush; }
-        }
-
-        public string Hint
-        {
-            get
-            {
-                return IsReverse
-                    ? "adb reverse：设备端 → 电脑端口"
-                    : "adb forward：电脑端口 → 设备端";
-            }
         }
 
         private static Brush CreateBrush(byte r, byte g, byte b)
@@ -94,8 +111,8 @@ namespace AdbTools.Windows
 
             forwardList.ItemsSource = _entries;
 
-            directionBox.Items.Add(new ComboBoxItem { Content = "正向 forward：电脑端口 → 设备端口", Tag = false });
-            directionBox.Items.Add(new ComboBoxItem { Content = "反向 reverse：设备端口 → 电脑端口", Tag = true });
+            directionBox.Items.Add(new ComboBoxItem { Content = "正向 forward：电脑访问入口 → 设备目标服务", Tag = false });
+            directionBox.Items.Add(new ComboBoxItem { Content = "反向 reverse：设备访问入口 → 电脑目标服务", Tag = true });
             BuildDeviceModes();
             directionBox.SelectedIndex = 0;
             UpdateFormatHint();
@@ -374,12 +391,14 @@ namespace AdbTools.Windows
             if (formatHint == null) return;
 
             bool isReverse = IsReverseSelected();
-            deviceTargetLabel.Text = isReverse ? "设备端端口" : "设备端目标";
+            hostPortLabel.Text = isReverse ? "电脑端目标端口" : "电脑端监听端口";
+            deviceTargetLabel.Text = isReverse ? "设备端监听端口" : "设备端目标端口";
             formatHint.Text = isReverse
-                ? "设备端类型固定 tcp，两端都只填端口号，前缀由程序补上。\r\n"
-                  + "实际执行：adb reverse tcp:9000 tcp:8080（设备 9000 → 电脑 8080）"
-                : "设备端选类型后只填端口号或名称，前缀由程序补上。\r\n"
-                  + "实际执行：adb forward tcp:8080 tcp:9000（电脑 8080 → 设备 9000）";
+                ? "设备端填空闲端口（adb 在设备上监听），电脑端填已启动服务的端口。\r\n"
+                  + "访问方向：设备 9000 → 电脑 8080；adb reverse tcp:9000 tcp:8080\r\n"
+                  + "设备端填已占用端口会报 Address already in use。"
+                : "电脑端填空闲端口（adb 在电脑上监听），设备端填已启动服务的端口。\r\n"
+                  + "访问方向：电脑 8080 → 设备 9000；adb forward tcp:8080 tcp:9000";
         }
 
         private bool IsReverseSelected()

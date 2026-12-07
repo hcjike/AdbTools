@@ -62,6 +62,9 @@ namespace AdbTools.Windows
         /// <summary>日志抓取的同类互斥键前缀：崩溃日志与诊断包共用，避免同秒写到同一个文件。</summary>
         private const string LogLockPrefix = "log:";
 
+        /// <summary>截屏的同类互斥键前缀：避免同一设备连续点击时并发执行多次 screencap。</summary>
+        private const string ScreenCaptureLockPrefix = "screencap:";
+
         /// <summary>定时刷新选项的延迟收起计时器（避免鼠标经过间隙时误收起）</summary>
         private DispatcherTimer hideIntervalTimer;
 
@@ -1989,6 +1992,36 @@ namespace AdbTools.Windows
             ApplyRefreshInterval(seconds > 0);
         }
 
+        /// <summary>托盘菜单：发现设备，复用主窗口 F6 / 发现按钮的入口。</summary>
+        internal void TrayDiscoverDevices()
+        {
+            discoverDevice_Click(null, null);
+        }
+
+        /// <summary>托盘菜单：配对设备，复用主窗口 F8 / 配对按钮的入口。</summary>
+        internal void TrayPairDevices()
+        {
+            pairDevice_Click(null, null);
+        }
+
+        /// <summary>托盘菜单：切换一个消息提醒选项，复用设置菜单的同一份逻辑。</summary>
+        internal void TrayToggleNotifyOption(string tag)
+        {
+            ToggleNotifyOption(tag);
+        }
+
+        /// <summary>托盘菜单：设置开机启动模式，复用设置菜单的同一份逻辑。</summary>
+        internal void TraySetAutoStartMode(string tag)
+        {
+            ApplyAutoStartMode(tag);
+        }
+
+        /// <summary>托盘菜单：确认后重启 adb 服务，复用设置菜单的确认文案与执行逻辑。</summary>
+        internal void TrayRestartAdbServer()
+        {
+            RestartAdbServerWithConfirm();
+        }
+
         /// <summary>托盘菜单使用的设备快照：复制一份，避免菜单操作影响列表本身。</summary>
         internal List<Device> GetTrayDevices()
         {
@@ -2039,6 +2072,62 @@ namespace AdbTools.Windows
         internal void TrayDisconnectAll()
         {
             DisconnectAllDevices();
+        }
+
+        /// <summary>
+        /// 托盘设备菜单统一入口：托盘项复用设备右键菜单里的每一项。
+        /// 设备右键项都通过 GetSelectedDevice() 取当前列表选中项，所以这里先把目标设备设为选中，
+        /// 再调用同一个 Click 处理函数，避免为托盘复制一套业务逻辑。
+        /// </summary>
+        internal void TrayInvokeDeviceAction(Device device, string action)
+        {
+            if (device == null || string.IsNullOrEmpty(action)) return;
+
+            // 托盘菜单打开时是设备快照，点击时设备可能已断开；只操作仍在当前列表里的设备
+            Device target = deviceAddressList.FirstOrDefault(d =>
+                string.Equals(d.DeviceMark, device.DeviceMark, StringComparison.OrdinalIgnoreCase));
+            if (target == null)
+            {
+                Dialogs.Show("该设备已断开，无法执行此操作。", "提示", MessageBoxImage.Warning, this);
+                return;
+            }
+
+            deviceList.SelectedItem = target;
+            RoutedEventArgs args = new RoutedEventArgs();
+            switch (action)
+            {
+                case "installApkItem": installApkItem_Click(this, args); break;
+                case "remoteControlItem": remoteControlItem_Click(this, args); break;
+                case "appList": appList_Click(this, args); break;
+                case "fileManagerItem": fileManagerItem_Click(this, args); break;
+                case "deviceInfoItem": deviceInfoItem_Click(this, args); break;
+                case "portForwardItem": portForwardItem_Click(this, args); break;
+                case "openShell": openShell_Click(this, args); break;
+
+                case "logcatItem": logcatItem_Click(this, args); break;
+                case "logcatDebugItem": logcatDebugItem_Click(this, args); break;
+                case "captureCrashItem": captureCrashItem_Click(this, args); break;
+                case "captureBundleItem": captureBundleItem_Click(this, args); break;
+                case "captureBugreportItem": captureBugreportItem_Click(this, args); break;
+                case "openLogDirItem": openLogDirItem_Click(this, args); break;
+
+                case "screenInfoItem": screenInfoItem_Click(this, args); break;
+                case "screenShotItem": screenShotItem_Click(this, args); break;
+                case "setScreenItem": setScreenItem_Click(this, args); break;
+                case "screenPowerItem": screenPowerItem_Click(this, args); break;
+                case "resetPXItem": resetPXItem_Click(this, args); break;
+                case "resetDPIItem": resetDPIItem_Click(this, args); break;
+                case "resetDisplayItem": resetDisplayItem_Click(this, args); break;
+
+                case "rebootItem": rebootItem_Click(this, args); break;
+                case "rebootRecoveryItem": rebootRecoveryItem_Click(this, args); break;
+                case "rebootBootloaderItem": rebootBootloaderItem_Click(this, args); break;
+                case "shutdownItem": shutdownItem_Click(this, args); break;
+
+                case "wifiSwitchItem": wifiSwitchItem_Click(this, args); break;
+                case "disconnectDeviceItem": disconnectDeviceItem_Click(this, args); break;
+                case "disconnectAllDeviceItem": disconnectAllDeviceItem_Click(this, args); break;
+            }
         }
 
         /// <summary>托盘菜单：检查更新，发现新版本时弹更新窗口，已是最新版本时提示。</summary>
@@ -2197,6 +2286,66 @@ namespace AdbTools.Windows
             {
                 operation.Fail("读取显示信息失败", device.ShowDeviceName, FirstLine(err), err);
                 return true;
+            });
+        }
+
+        /// <summary>
+        /// 一键截屏：与远程控制窗口共用 screencap 流程与保存目录，按设备原始分辨率保存 PNG。
+        /// </summary>
+        private void screenShotItem_Click(object sender, RoutedEventArgs e)
+        {
+            Device device = GetSelectedDevice();
+            if (device == null) return;
+
+            const string actionName = "一键截屏";
+            string lockKey = ScreenCaptureLockPrefix + device.DeviceMark;
+            OperationScope operation = OperationHub.Begin(actionName,
+                "正在截取 " + device.ShowDeviceName + " 的屏幕",
+                device.ShowDeviceName, lockKey);
+            if (operation == null)
+            {
+                ReportOperationBusy(actionName, device.ShowDeviceName, lockKey, null);
+                return;
+            }
+
+            string adb = adbPath;
+            string serial = device.DeviceMark;
+            string folder = string.IsNullOrWhiteSpace(device.DeviceInfo) ? Device.UnknownName : device.DeviceInfo;
+
+            Task.Run(() =>
+            {
+                DeviceScreenCapture.Result result;
+                try
+                {
+                    result = DeviceScreenCapture.Capture(adb, serial, folder);
+                }
+                catch (Exception ex)
+                {
+                    result = DeviceScreenCapture.Result.Fail(ex.Message);
+                }
+
+                try
+                {
+                    Dispatcher.BeginInvoke(new Action(() =>
+                    {
+                        if (result == null || !result.Success)
+                        {
+                            string error = result == null || string.IsNullOrWhiteSpace(result.Error)
+                                ? "未获取到截图"
+                                : result.Error;
+                            operation.Fail(actionName + "失败", device.ShowDeviceName, error);
+                            return;
+                        }
+
+                        operation.Succeed("截屏已保存");
+                        ShowCollectedResult("截屏已保存：", result.Path);
+                    }));
+                }
+                catch
+                {
+                    // 应用已在退出：文件可能已落盘，但界面无需再更新
+                    operation.Dispose();
+                }
             });
         }
 
@@ -2933,6 +3082,12 @@ namespace AdbTools.Windows
                 setup_popup.IsOpen = false;
             }
 
+            RestartAdbServerWithConfirm();
+        }
+
+        /// <summary>重启 adb 服务的公共流程：设置菜单与托盘菜单共用同一段确认文案。</summary>
+        private void RestartAdbServerWithConfirm()
+        {
             if (!Dialogs.Confirm(
                 "重启 adb 服务会中断所有设备的连接，USB 设备会自动恢复，无线设备可能需要重新连接。\r\n确定继续吗？",
                 "提示", this, "重启", icon: MessageBoxImage.Warning))
@@ -3451,7 +3606,13 @@ namespace AdbTools.Windows
             Button item = sender as Button;
             if (item == null) return;
 
-            switch (item.Tag as string)
+            ToggleNotifyOption(item.Tag as string);
+        }
+
+        /// <summary>切换一个消息提醒选项：设置菜单与托盘菜单共用同一份逻辑。</summary>
+        private void ToggleNotifyOption(string tag)
+        {
+            switch (tag)
             {
                 case "device":
                     Globals.AppSettings.NOTIFY_DEVICE_CHANGE = !Globals.AppSettings.NOTIFY_DEVICE_CHANGE;
@@ -3505,7 +3666,16 @@ namespace AdbTools.Windows
             Button item = sender as Button;
             if (item == null) return;
 
-            AutoStartMode mode = ParseAutoStartTag(item.Tag as string);
+            ApplyAutoStartMode(item.Tag as string);
+
+            HideOptionColumns();
+            setup_popup.IsOpen = false;
+        }
+
+        /// <summary>应用开机启动模式：设置菜单与托盘菜单共用同一份逻辑。</summary>
+        private void ApplyAutoStartMode(string tag)
+        {
+            AutoStartMode mode = ParseAutoStartTag(tag);
             if (!AutoStartManager.SetMode(mode, out string error))
             {
                 // 写注册表失败（组策略禁用启动项 / 安全软件拦截）：明确告知，避免用户以为已生效
@@ -3530,9 +3700,6 @@ namespace AdbTools.Windows
             {
                 App.Notify("已开启静默启动，关闭方式已自动改为“最小化到托盘”。");
             }
-
-            HideOptionColumns();
-            setup_popup.IsOpen = false;
         }
 
         /// <summary>把菜单项的 Tag 转成开机启动状态</summary>

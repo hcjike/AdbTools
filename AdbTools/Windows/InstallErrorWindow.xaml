@@ -151,7 +151,7 @@
                                             Margin="8,0,0,0" VerticalAlignment="Center">
                                     <Border Background="#FFFEE2E2" CornerRadius="6" Padding="8,2"
                                             Height="26" VerticalAlignment="Center">
-                                        <TextBlock Text="失败" FontSize="12" FontWeight="SemiBold"
+                                        <TextBlock Text="{Binding InstallStateText}" FontSize="12" FontWeight="SemiBold"
                                                    Foreground="#FFB91C1C"
                                                    HorizontalAlignment="Center"
                                                    VerticalAlignment="Center" />

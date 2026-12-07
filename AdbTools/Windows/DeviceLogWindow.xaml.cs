@@ -126,22 +126,6 @@ namespace AdbTools.Windows
         /// <summary>「全部进程」这一项的文案：选中它等同于不按进程过滤。</summary>
         private const string AllProcessesText = "全部进程";
 
-        /// <summary>临时诊断日志：定位应用过滤框被改回「全部进程」的问题，定位完删掉。</summary>
-        private static void Trace(string message)
-        {
-            try
-            {
-                File.AppendAllText(
-                    Path.Combine(Path.GetTempPath(), "adbtools-logwin-debug.log"),
-                    DateTime.Now.ToString("HH:mm:ss.fff") + "  " + message + Environment.NewLine,
-                    Encoding.UTF8);
-            }
-            catch (Exception)
-            {
-                // 诊断用，写不进去就算了
-            }
-        }
-
         /// <summary>按应用进程过滤时使用的 pid，0 表示不按 pid 过滤。</summary>
         private volatile int _pidFilter;
 
@@ -375,12 +359,10 @@ namespace AdbTools.Windows
         {
             if (_suppressProcessEvent || !IsLoaded)
             {
-                Trace("TextChanged ignored (suppress=" + _suppressProcessEvent + ", loaded=" + IsLoaded + ") text=[" + (processInput.Text ?? string.Empty) + "]");
                 return;
             }
 
             _processFilter = (processInput.Text ?? string.Empty).Trim();
-            Trace("TextChanged filter=[" + _processFilter + "]");
             if (_processFilter == AllProcessesText)
             {
                 _processFilter = string.Empty;
@@ -606,8 +588,6 @@ namespace AdbTools.Windows
                 ? null
                 : (container.Content as string ?? container.DataContext as string);
 
-            Trace("DropDown MouseDown: item=" + (container == null ? "<null>" : "ok") + " name=[" + (name ?? "<null>") + "]");
-
             if (string.IsNullOrEmpty(name))
             {
                 // 点在空白处或滚动条上：交给默认处理，别把面板关掉
@@ -643,7 +623,6 @@ namespace AdbTools.Windows
             }
 
             string name = processList.SelectedItem as string;
-            Trace("SelectionChanged: selected=" + (name ?? "<null>"));
             PickProcess(name);
         }
 
@@ -700,11 +679,6 @@ namespace AdbTools.Windows
         private void SetProcessText(string text)
         {
             string value = string.IsNullOrEmpty(text) ? AllProcessesText : text;
-
-            string[] frames = new StackTrace(1).ToString()
-                .Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
-            string caller = frames.Length > 0 ? frames[0].Trim() : string.Empty;
-            Trace("SetProcessText -> " + value + " | from " + caller);
 
             _suppressProcessEvent = true;
             try
@@ -797,8 +771,6 @@ namespace AdbTools.Windows
             string value = (text ?? string.Empty).Trim();
             if (value.Length == 0) value = AllProcessesText;
 
-            Trace("ApplyProcessFilter in=[" + (text ?? "<null>") + "] value=[" + value + "]");
-
             if (value == AllProcessesText)
             {
                 SetProcessText(AllProcessesText);
@@ -826,7 +798,6 @@ namespace AdbTools.Windows
                     string pidText;
                     string sdkText;
                     ParseMarkedValue(result, out pidText, out sdkText);
-                    Trace("pidof done for [" + value + "] pidText=[" + pidText + "] sdkText=[" + sdkText + "]");
 
                     int sdk;
                     if (int.TryParse((sdkText ?? string.Empty).Trim(), out sdk) && sdk > 0 && sdk < 24)

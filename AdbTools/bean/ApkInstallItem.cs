@@ -1,6 +1,9 @@
 using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.IO;
+using System.Linq;
 using System.Windows.Media;
 
 namespace AdbTools.bean
@@ -13,7 +16,25 @@ namespace AdbTools.bean
         Installing,
         Success,
         Failed,
+        PartiallyFailed,
         Skipped
+    }
+
+    /// <summary>某个设备对一个应用的安装结果，用于状态标签悬停卡片逐设备展示。</summary>
+    public sealed class ApkInstallDeviceResult
+    {
+        public string DeviceName { get; set; }
+        public string StatusText { get; set; }
+        public string Message { get; set; }
+
+        public string DisplayLine
+        {
+            get
+            {
+                string suffix = string.IsNullOrWhiteSpace(Message) ? string.Empty : "：" + Message;
+                return DeviceName + "：" + StatusText + suffix;
+            }
+        }
     }
 
     /// <summary>安装列表中的单个 APK：解析信息、勾选状态与安装结果。</summary>
@@ -39,6 +60,9 @@ namespace AdbTools.bean
         private string _parseState = "等待解析";
         private ApkInstallState _installState = ApkInstallState.Pending;
         private string _errorText;
+        private string _resultDetails;
+        private readonly ObservableCollection<ApkInstallDeviceResult> _deviceResults =
+            new ObservableCollection<ApkInstallDeviceResult>();
         private bool _sdkIncompatible;
         private string _sdkErrorText;
         private ImageSource _icon;
@@ -215,6 +239,7 @@ namespace AdbTools.bean
                     case ApkInstallState.Installing: return "安装中";
                     case ApkInstallState.Success: return "成功";
                     case ApkInstallState.Failed: return "失败";
+                    case ApkInstallState.PartiallyFailed: return "部分失败";
                     case ApkInstallState.Skipped: return "跳过";
                     default: return "待安装";
                 }
@@ -227,9 +252,55 @@ namespace AdbTools.bean
             set { Set(ref _errorText, value, nameof(ErrorText)); }
         }
 
+        /// <summary>每台设备的安装结果，悬停状态 chip 时展示。</summary>
+        public string ResultDetails
+        {
+            get { return _resultDetails; }
+            set { Set(ref _resultDetails, value, nameof(ResultDetails)); }
+        }
+
+        /// <summary>按设备拆分的安装结果，悬停卡片逐条展示。</summary>
+        public ObservableCollection<ApkInstallDeviceResult> DeviceResults
+        {
+            get { return _deviceResults; }
+        }
+
+        /// <summary>替换逐设备结果，并同步生成纯文本供日志/详情复制。</summary>
+        public void SetDeviceResults(IEnumerable<ApkInstallDeviceResult> results)
+        {
+            _deviceResults.Clear();
+            if (results != null)
+            {
+                foreach (ApkInstallDeviceResult result in results)
+                {
+                    if (result != null) _deviceResults.Add(result);
+                }
+            }
+
+            ResultDetails = string.Join("\r\n", _deviceResults.Select(r => r.DisplayLine));
+            Raise(nameof(HasDeviceResults));
+            Raise(nameof(HasStatusTip));
+        }
+
         public bool HasError
         {
             get { return !string.IsNullOrWhiteSpace(_errorText); }
+        }
+
+        public bool HasResultDetails
+        {
+            get { return _deviceResults.Count > 0 || !string.IsNullOrWhiteSpace(_resultDetails); }
+        }
+
+        public bool HasDeviceResults
+        {
+            get { return _deviceResults.Count > 0; }
+        }
+
+        /// <summary>状态 chip 是否需要悬停提示（失败原因或逐设备结果）。</summary>
+        public bool HasStatusTip
+        {
+            get { return HasResultDetails || HasDisplayError; }
         }
 
         /// <summary>用于统计文案：优先应用名，失败时回退文件名。</summary>
@@ -268,10 +339,17 @@ namespace AdbTools.bean
             {
                 Raise(nameof(HasError));
                 Raise(nameof(HasDisplayError));
+                Raise(nameof(HasStatusTip));
+            }
+            else if (propertyName == nameof(ResultDetails))
+            {
+                Raise(nameof(HasResultDetails));
+                Raise(nameof(HasStatusTip));
             }
             else if (propertyName == nameof(SdkIncompatible))
             {
                 Raise(nameof(HasDisplayError));
+                Raise(nameof(HasStatusTip));
             }
         }
 

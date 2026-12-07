@@ -61,6 +61,8 @@
             <MenuItem Header="显示设置" Cursor="Hand" common:MenuIcon.Data="{StaticResource IconMonitor}">
                 <MenuItem x:Name="screenInfoItem" Header="查看显示信息" ToolTip="查看当前分辨率与 DPI（物理值与覆盖值）" Cursor="Hand" Click="screenInfoItem_Click"
                           common:MenuIcon.Data="{StaticResource IconMonitor}"/>
+                <MenuItem x:Name="screenShotItem" Header="一键截屏" ToolTip="按设备原始分辨率截取 PNG，保存到远程控制截屏目录" Cursor="Hand" Click="screenShotItem_Click"
+                          common:MenuIcon.Data="{StaticResource IconCamera}"/>
                 <Separator/>
                 <MenuItem x:Name="setScreenItem" Header="修改分辨率与 DPI" ToolTip="同一窗口内输入宽 × 高与 DPI，只下发改动过的项" Cursor="Hand" Click="setScreenItem_Click"
                           common:MenuIcon.Data="{StaticResource IconSliders}"/>
