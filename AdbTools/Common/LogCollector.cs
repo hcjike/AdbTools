@@ -19,6 +19,9 @@ namespace AdbTools.Common
         /// <summary>命令超时，dumpsys 在负载高的设备上可能较慢。</summary>
         private const int CommandTimeoutMs = 60000;
 
+        /// <summary>bugreport 需要打包全部日志与转储，负载高的设备可能跑几分钟，单独给更长的超时。</summary>
+        private const int BugreportTimeoutMs = 300000;
+
         /// <summary>
         /// 取设备日志目录（%APPDATA%\AdbTools\DeviceLogs\设备名称），不存在时创建。
         /// 与程序运行日志 logs 分开；用设备名称而不是序列号，避免目录里出现连接串。
@@ -81,6 +84,12 @@ namespace AdbTools.Common
                     Run(adbPath, serial, "shell \"dumpsys meminfo | head -n 150\""));
                 WriteFile(work, "cpuinfo.txt",
                     Run(adbPath, serial, "shell dumpsys cpuinfo"));
+                WriteFile(work, "battery.txt",
+                    Run(adbPath, serial, "shell dumpsys battery"));
+                WriteFile(work, "storage.txt",
+                    Run(adbPath, serial, "shell \"df -h\""));
+                WriteFile(work, "network.txt",
+                    Run(adbPath, serial, "shell \"ip -f inet addr show\""));
                 WriteFile(work, "device.txt", BuildDeviceInfo(adbPath, serial));
                 WriteFile(work, "meta.txt", BuildHeader(deviceName, serial, "诊断包"));
 
@@ -95,6 +104,49 @@ namespace AdbTools.Common
                 try { Directory.Delete(work, true); } catch { }
                 return zip;
             }, completed);
+        }
+
+        /// <summary>
+        /// 抓取完整报告（adb bugreport）：由 adb 自己打包系统全部缓冲日志、dumpsys 输出与设备信息，
+        /// 结果是一个 zip。体积大、耗时长，因此单独给足超时。
+        /// </summary>
+        public static void CaptureBugreportAsync(string adbPath, string serial, string deviceName,
+            Action<bool, string, string> completed)
+        {
+            RunAsync(() =>
+            {
+                string dir = GetDeviceLogDirectory(deviceName);
+                string file = Path.Combine(dir, "bugreport-" + Timestamp() + ".zip");
+
+                string output = Run(adbPath, serial, "bugreport \"" + file + "\"", BugreportTimeoutMs);
+
+                // 老版本 adb 不支持 zip 时会改成 .txt 输出，两种都认
+                if (!File.Exists(file))
+                {
+                    string textFile = Path.ChangeExtension(file, ".txt");
+                    if (File.Exists(textFile))
+                    {
+                        return textFile;
+                    }
+
+                    throw new InvalidOperationException(FirstLine(output) ?? "adb bugreport 没有生成文件");
+                }
+
+                return file;
+            }, completed);
+        }
+
+        /// <summary>取输出的第一行有效内容，用于错误提示。</summary>
+        private static string FirstLine(string text)
+        {
+            if (string.IsNullOrWhiteSpace(text)) return null;
+
+            foreach (string raw in text.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                string line = raw.Trim();
+                if (line.Length > 0) return line.Length > 300 ? line.Substring(0, 300) : line;
+            }
+            return null;
         }
 
         /// <summary>清空设备端指定缓冲区的日志。</summary>
@@ -154,11 +206,13 @@ namespace AdbTools.Common
 
             sb.AppendLine("wm size: " + Run(adbPath, serial, "shell wm size").Trim());
             sb.AppendLine("wm density: " + Run(adbPath, serial, "shell wm density").Trim());
+            sb.AppendLine("uptime: " + Run(adbPath, serial, "shell cat /proc/uptime").Trim());
             return sb.ToString();
         }
 
         /// <summary>执行一条 adb 命令并返回标准输出（失败时返回错误信息，不抛异常）。</summary>
-        private static string Run(string adbPath, string serial, string arguments)
+        private static string Run(string adbPath, string serial, string arguments,
+            int timeoutMs = CommandTimeoutMs)
         {
             try
             {
@@ -185,7 +239,7 @@ namespace AdbTools.Common
                     process.BeginErrorReadLine();
                     string output = process.StandardOutput.ReadToEnd();
 
-                    if (!process.WaitForExit(CommandTimeoutMs))
+                    if (!process.WaitForExit(timeoutMs))
                     {
                         try { process.Kill(); } catch { }
                     }

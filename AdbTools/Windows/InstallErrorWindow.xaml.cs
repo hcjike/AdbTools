@@ -15,7 +15,7 @@ namespace AdbTools.Windows
     {
         private readonly ApkInstallItem[] _items;
 
-        public InstallErrorWindow(IEnumerable<ApkInstallItem> items, string deviceName = null)
+        public InstallErrorWindow(IEnumerable<ApkInstallItem> items, string title = null)
         {
             InitializeComponent();
 
@@ -24,14 +24,12 @@ namespace AdbTools.Windows
             CustomWindowHelper.EnableClose(this, windowCloseButton);
 
             // 界面标题与任务栏标题保持同一名称
-            Title = string.IsNullOrEmpty(deviceName)
-                ? "安装失败详情"
-                : "安装失败详情 - " + deviceName;
+            Title = string.IsNullOrWhiteSpace(title) ? "安装异常详情" : title;
 
             _items = items == null ? new ApkInstallItem[0] : items.ToArray();
             errorList.ItemsSource = _items;
-            headerText.Text = "共 " + _items.Length + " 项失败，原因已按应用整理";
-            countText.Text = "共 " + _items.Length + " 项失败";
+            headerText.Text = "共 " + _items.Length + " 项存在失败，原因已按应用和设备整理";
+            countText.Text = "共 " + _items.Length + " 项存在失败";
         }
 
         private void CopyReason_Click(object sender, RoutedEventArgs e)

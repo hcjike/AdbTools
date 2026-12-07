@@ -30,6 +30,8 @@ namespace AdbTools
 
         public void Write(string message)
         {
+            if (string.IsNullOrWhiteSpace(message)) return;
+
             try
             {
                 _queue.Enqueue(DateTime.Now.ToString("HH:mm:ss.fff ") + message);
@@ -75,7 +77,6 @@ namespace AdbTools
 
                 StreamWriter writer = null;
                 string currentDate = null;
-                DateTime lastFlush = DateTime.UtcNow;
 
                 while (true)
                 {
@@ -106,12 +107,7 @@ namespace AdbTools
                         {
                             writer.WriteLine(line);
                         }
-                        DateTime now = DateTime.UtcNow;
-                        if ((now - lastFlush).TotalMilliseconds >= 200)
-                        {
-                            writer.Flush();
-                            lastFlush = now;
-                        }
+                        writer.Flush();
                     }
                 }
             }

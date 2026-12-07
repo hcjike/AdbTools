@@ -11,8 +11,23 @@
         Loaded="Window_Loaded" Unloaded="Window_Unloaded" Closing="Window_Closing" ResizeMode="CanMinimize" >
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BooleanToVisibilityConverter"/>
-        <!-- 设备右键菜单：图标由 common:MenuIcon.Data 统一提供，风格与其它菜单一致 -->
-        <ContextMenu x:Key="ListBoxItemContextMenu">
+        <!-- 连接区四个按钮的小图标：描边色跟随按钮前景色，换底色不用改图标 -->
+        <Style x:Key="ActionButtonIcon" TargetType="Path">
+            <Setter Property="Width" Value="15"/>
+            <Setter Property="Height" Value="15"/>
+            <Setter Property="Stretch" Value="Uniform"/>
+            <Setter Property="Fill" Value="Transparent"/>
+            <Setter Property="Stroke" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+            <Setter Property="StrokeThickness" Value="1.5"/>
+            <Setter Property="StrokeStartLineCap" Value="Round"/>
+            <Setter Property="StrokeEndLineCap" Value="Round"/>
+            <Setter Property="StrokeLineJoin" Value="Round"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Margin" Value="0,0,6,0"/>
+        </Style>
+        <!-- 设备右键菜单：图标由 common:MenuIcon.Data 统一提供，风格与其它菜单一致；
+             打开时按连接方式调整可用项（USB 转无线只对 USB 设备有意义） -->
+        <ContextMenu x:Key="ListBoxItemContextMenu" Opened="DeviceContextMenu_Opened">
             <MenuItem x:Name="installApkItem" Header="安装应用" Click="installApkItem_Click" Cursor="Hand"
                       common:MenuIcon.Data="{StaticResource IconDownload}"/>
             <MenuItem x:Name="remoteControlItem" Header="远程控制" Click="remoteControlItem_Click" Cursor="Hand"
@@ -21,6 +36,10 @@
                       common:MenuIcon.Data="{StaticResource IconApps}"/>
             <MenuItem x:Name="fileManagerItem" Header="文件管理" ToolTip="浏览设备文件，支持上传 / 下载文件与文件夹" Click="fileManagerItem_Click" Cursor="Hand"
                       common:MenuIcon.Data="{StaticResource IconFolder}"/>
+            <MenuItem x:Name="deviceInfoItem" Header="设备信息" ToolTip="查看电池、存储、内存、网络与系统版本" Cursor="Hand" Click="deviceInfoItem_Click"
+                      common:MenuIcon.Data="{StaticResource IconInfo}"/>
+            <MenuItem x:Name="portForwardItem" Header="端口转发" ToolTip="查看、添加与删除 adb forward / reverse 规则" Cursor="Hand" Click="portForwardItem_Click"
+                      common:MenuIcon.Data="{StaticResource IconGlobe}"/>
             <MenuItem x:Name="openShell" Header="Shell窗口" Cursor="Hand" Click="openShell_Click"
                       common:MenuIcon.Data="{StaticResource IconTerminal}"/>
             <Separator/>
@@ -34,15 +53,21 @@
                           common:MenuIcon.Data="{StaticResource IconWarning}"/>
                 <MenuItem x:Name="captureBundleItem" Header="抓取诊断包" Cursor="Hand" Click="captureBundleItem_Click"
                           common:MenuIcon.Data="{StaticResource IconPackage}"/>
+                <MenuItem x:Name="captureBugreportItem" Header="抓取完整报告" ToolTip="adb bugreport，包含系统全部日志与转储，体积较大、耗时较长" Cursor="Hand" Click="captureBugreportItem_Click"
+                          common:MenuIcon.Data="{StaticResource IconFileUpload}"/>
                 <MenuItem x:Name="openLogDirItem" Header="打开日志目录" Cursor="Hand" Click="openLogDirItem_Click"
                           common:MenuIcon.Data="{StaticResource IconFolderOpen}"/>
             </MenuItem>
             <MenuItem Header="显示设置" Cursor="Hand" common:MenuIcon.Data="{StaticResource IconMonitor}">
                 <MenuItem x:Name="screenInfoItem" Header="查看显示信息" ToolTip="查看当前分辨率与 DPI（物理值与覆盖值）" Cursor="Hand" Click="screenInfoItem_Click"
                           common:MenuIcon.Data="{StaticResource IconMonitor}"/>
+                <MenuItem x:Name="screenShotItem" Header="一键截屏" ToolTip="按设备原始分辨率截取 PNG，保存到远程控制截屏目录" Cursor="Hand" Click="screenShotItem_Click"
+                          common:MenuIcon.Data="{StaticResource IconCamera}"/>
                 <Separator/>
                 <MenuItem x:Name="setScreenItem" Header="修改分辨率与 DPI" ToolTip="同一窗口内输入宽 × 高与 DPI，只下发改动过的项" Cursor="Hand" Click="setScreenItem_Click"
                           common:MenuIcon.Data="{StaticResource IconSliders}"/>
+                <MenuItem x:Name="screenPowerItem" Header="屏幕与电源" ToolTip="亮度、休眠时间与自动旋转" Cursor="Hand" Click="screenPowerItem_Click"
+                          common:MenuIcon.Data="{StaticResource IconPhone}"/>
                 <Separator/>
                 <MenuItem x:Name="resetPXItem" Header="恢复默认分辨率" Cursor="Hand" Click="resetPXItem_Click"
                           common:MenuIcon.Data="{StaticResource IconReset}"/>
@@ -51,6 +76,21 @@
                 <MenuItem x:Name="resetDisplayItem" Header="恢复默认显示" ToolTip="同时恢复默认分辨率与 DPI" Cursor="Hand" Click="resetDisplayItem_Click"
                           common:MenuIcon.Data="{StaticResource IconRestoreAll}"/>
             </MenuItem>
+            <MenuItem Header="电源与重启" Cursor="Hand" common:MenuIcon.Data="{StaticResource IconPower}">
+                <MenuItem x:Name="rebootItem" Header="重启设备" ToolTip="重启后连接会短暂断开，稍后自动重新出现" Cursor="Hand" Click="rebootItem_Click"
+                          common:MenuIcon.Data="{StaticResource IconRefresh}"/>
+                <MenuItem x:Name="rebootRecoveryItem" Header="重启到 Recovery" ToolTip="进入恢复模式，需要手动操作才能回到系统" Cursor="Hand" Click="rebootRecoveryItem_Click"
+                          common:MenuIcon.Data="{StaticResource IconWarning}"/>
+                <MenuItem x:Name="rebootBootloaderItem" Header="重启到 Bootloader" ToolTip="进入刷机模式，本工具无法再连接该设备" Cursor="Hand" Click="rebootBootloaderItem_Click"
+                          common:MenuIcon.Data="{StaticResource IconWarning}"/>
+                <Separator/>
+                <MenuItem x:Name="shutdownItem" Header="关机" ToolTip="关闭设备电源" Cursor="Hand" Click="shutdownItem_Click"
+                          common:MenuIcon.Data="{StaticResource IconCircleX}"/>
+            </MenuItem>
+            <Separator/>
+            <MenuItem x:Name="wifiSwitchItem" Tag="wifiSwitch" Header="USB 转无线调试" ToolTip="让 USB 连接的设备开启 5555 无线端口，并自动连接"
+                      ToolTipService.ShowOnDisabled="True" Cursor="Hand" Click="wifiSwitchItem_Click"
+                      common:MenuIcon.Data="{StaticResource IconWifi}"/>
             <Separator/>
             <MenuItem x:Name="disconnectDeviceItem" Header="断开设备" Click="disconnectDeviceItem_Click" Cursor="Hand"
                       common:MenuIcon.Data="{StaticResource IconPower}"/>
@@ -230,6 +270,8 @@
     <Window.InputBindings>
         <KeyBinding Command="{x:Static local:MainWindow.CommandF5}"
                     Key="F5"/>
+        <KeyBinding Command="{x:Static local:MainWindow.CommandF6}"
+                    Key="F6"/>
         <KeyBinding Command="{x:Static local:MainWindow.CommandF8}"
                     Key="F8"/>
     </Window.InputBindings>
@@ -338,6 +380,15 @@
                                         </Grid.ColumnDefinitions>
                                         <TextBlock Text="开机自启" VerticalAlignment="Center"/>
                                         <Path Grid.Column="1" Style="{StaticResource PopupItemArrow}"/>
+                                    </Grid>
+                                </Button>
+                                <!-- 全局动作：与上方配置项用分隔线隔开，不依赖选中的设备 -->
+                                <Rectangle Height="1" Fill="#FFE5E7EB" Margin="8,5" SnapsToDevicePixels="True"/>
+                                <Button x:Name="restartAdbButton" Style="{StaticResource PopupButtonStyle}"
+                                        ToolTip="结束并重新拉起 adb 服务，用于连接卡死或设备不显示；会中断所有设备连接"
+                                        common:MenuIcon.Data="{StaticResource IconReset}" Click="restartAdbItem_Click">
+                                    <Grid MinWidth="96">
+                                        <TextBlock Text="重启 adb 服务" VerticalAlignment="Center"/>
                                     </Grid>
                                 </Button>
                             </StackPanel>
@@ -644,6 +695,7 @@
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
                     <TextBlock Text="IP和端口" VerticalAlignment="Top" Margin="0,8,10,0" Foreground="Black" FontWeight="SemiBold"/>
                     <!-- 包一层纵向 StackPanel：连接地址校验失败时，说明会插到下拉框正下方 -->
@@ -656,17 +708,37 @@
                             </ComboBox.ItemTemplate>
                         </ComboBox>
                     </StackPanel>
+                    <!-- 连接紧贴地址输入框：填完地址顺手回车或点它；快捷键只写在悬停提示里 -->
+                    <Button x:Name="connectDevice" Grid.Column="2" IsDefault="True" Width="88" Height="34" Margin="8,0,0,0"
+                            ToolTip="输入连接的IP和端口进行连接（快捷键 Enter）" Foreground="White" FontWeight="SemiBold" Background="#FF2A9FFF"
+                            Cursor="Hand" TabIndex="1" Click="connectDevice_Click">
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <Path Style="{StaticResource ActionButtonIcon}" Data="{StaticResource IconLink}"/>
+                            <TextBlock Text="连接" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
                 </Grid>
-                <Grid Grid.Row="1" Margin="0,8,0,0">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="*"/>
-                    </Grid.ColumnDefinitions>
-                    <Button x:Name="connectDevice" Grid.Column="0" Content="连接 (Enter)" IsDefault="True" ToolTip="输入连接的IP和端口进行连接" Foreground="White" FontWeight="SemiBold" Background="#FF2A9FFF" Height="34" Margin="0,0,4,0" Cursor="Hand" TabIndex="1" Click="connectDevice_Click"/>
-                    <Button x:Name="pairDevice" Grid.Column="1" Content="配对 (F8)" ToolTip="输入配对的IP和端口和配对码进行配对" Foreground="White" FontWeight="SemiBold" Background="#FFE87D00" Height="34" Margin="4,0" Cursor="Hand" TabIndex="2" Click="pairDevice_Click"/>
-                    <Button x:Name="refreshList" Grid.Column="2" Content="刷新 (F5)" ToolTip="刷新已连接列表" Foreground="White" FontWeight="SemiBold" Background="#FF06AB26" Height="34" Margin="4,0,0,0" Cursor="Hand" TabIndex="3" Click="refreshList_Click"/>
-                </Grid>
+                <!-- 三个主操作等宽排列，不因文案长短产生大小差 -->
+                <UniformGrid Grid.Row="1" Margin="0,8,0,0" Rows="1" Columns="3">
+                    <Button x:Name="discoverDevice" ToolTip="扫描局域网内已开启无线调试的设备（adb mdns services），在弹窗列表里选中后直接填入并连接（快捷键 F6）" Foreground="White" FontWeight="SemiBold" Background="#FF7C3AED" Height="34" Margin="0,0,4,0" Cursor="Hand" TabIndex="2" Click="discoverDevice_Click">
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <Path Style="{StaticResource ActionButtonIcon}" Data="{StaticResource IconRadar}"/>
+                            <TextBlock Text="发现" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="pairDevice" ToolTip="输入配对的IP和端口和配对码进行配对（快捷键 F8）" Foreground="White" FontWeight="SemiBold" Background="#FFE87D00" Height="34" Margin="4,0" Cursor="Hand" TabIndex="3" Click="pairDevice_Click">
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <Path Style="{StaticResource ActionButtonIcon}" Data="{StaticResource IconKey}"/>
+                            <TextBlock Text="配对" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="refreshList" ToolTip="刷新已连接列表（快捷键 F5）" Foreground="White" FontWeight="SemiBold" Background="#FF06AB26" Height="34" Margin="4,0,0,0" Cursor="Hand" TabIndex="4" Click="refreshList_Click">
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <Path Style="{StaticResource ActionButtonIcon}" Data="{StaticResource IconRefresh}"/>
+                            <TextBlock Text="刷新" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+                </UniformGrid>
             </Grid>
         </Border>
 
@@ -723,32 +795,33 @@
                                     </Style>
                                 </Rectangle.Style>
                             </Rectangle>
-                            <Grid Margin="14,10,12,10">
+                            <Grid Margin="12,9,12,9">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto"/>
                                     <ColumnDefinition Width="*"/>
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
                                 <!-- 设备图标（15%连接色圆角底 + 同色手机轮廓） -->
-                                <Grid Grid.Column="0" Width="36" Height="36" VerticalAlignment="Center">
-                                    <Border CornerRadius="9" Background="{Binding Path=ConnectWayColor, Mode=Default}" Opacity="0.15"/>
-                                    <Grid Width="17" Height="17">
+                                <Grid Grid.Column="0" Width="32" Height="32" VerticalAlignment="Center">
+                                    <Border CornerRadius="8" Background="{Binding Path=ConnectWayColor, Mode=Default}" Opacity="0.15"/>
+                                    <Grid Width="16" Height="16">
                                         <Border CornerRadius="3" BorderThickness="1.5" BorderBrush="{Binding Path=ConnectWayColor, Mode=Default}"/>
                                         <Rectangle RadiusX="0.75" RadiusY="0.75" Width="5" Height="1.5" Fill="{Binding Path=ConnectWayColor, Mode=Default}" VerticalAlignment="Top" Margin="0,2.5,0,0"/>
                                         <Ellipse Width="2.2" Height="2.2" Fill="{Binding Path=ConnectWayColor, Mode=Default}" VerticalAlignment="Bottom" Margin="0,0,0,2"/>
                                     </Grid>
                                 </Grid>
                                 <!-- 设备信息 -->
-                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="10,0,0,0">
-                                    <TextBlock Text="{Binding Path=DeviceInfo, Mode=Default}" FontSize="14" FontWeight="SemiBold" Foreground="Black" TextTrimming="CharacterEllipsis" ToolTip="{Binding Path=DeviceInfo, Mode=Default}"/>
-                                    <TextBlock Text="{Binding Path=DeviceMark, Mode=Default}" FontSize="11.5" Foreground="#FF6B7280" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding Path=DeviceMark, Mode=Default}" Visibility="{Binding Path=DeviceMarkVisible, Converter={StaticResource BooleanToVisibilityConverter}}"/>
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="8,0,0,0">
+                                    <TextBlock Text="{Binding Path=DeviceInfo, Mode=Default}" FontSize="13.5" FontWeight="SemiBold" Foreground="Black" TextTrimming="CharacterEllipsis" ToolTip="{Binding Path=DeviceInfo, Mode=Default}"/>
+                                    <TextBlock Text="{Binding Path=DeviceMark, Mode=Default}" FontSize="11" Foreground="#FF6B7280" Margin="0,1,0,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding Path=DeviceMark, Mode=Default}" Visibility="{Binding Path=DeviceMarkVisible, Converter={StaticResource BooleanToVisibilityConverter}}"/>
                                 </StackPanel>
                                 <!-- 连接方式与 SDK 徽章（上下堆叠，未读到 SDK 时隐藏） -->
-                                <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="8,0,0,0">
-                                    <Border MinWidth="56" CornerRadius="9" Padding="8,1" Background="{Binding Path=ConnectWayColor, Mode=Default}">
-                                        <TextBlock Text="{Binding Path=ConnectWay, Mode=Default}" Foreground="White" FontSize="11.5" FontWeight="SemiBold" TextAlignment="Center"/>
+                                <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="6,0,0,0">
+                                    <!-- 两枚徽章固定同宽：宽度随文字变化会让右边缘参差不齐 -->
+                                    <Border Width="52" CornerRadius="8" Padding="0,1" Background="{Binding Path=ConnectWayColor, Mode=Default}">
+                                        <TextBlock Text="{Binding Path=ConnectWay, Mode=Default}" Foreground="White" FontSize="11" FontWeight="SemiBold" TextAlignment="Center"/>
                                     </Border>
-                                    <Border MinWidth="56" CornerRadius="9" Padding="6,1" Margin="0,3,0,0" Background="#FF2563EB">
+                                    <Border Width="52" CornerRadius="8" Padding="0,1" Margin="0,2,0,0" Background="#FF2563EB">
                                         <Border.Style>
                                             <Style TargetType="Border">
                                                 <Style.Triggers>
@@ -758,12 +831,12 @@
                                                 </Style.Triggers>
                                             </Style>
                                         </Border.Style>
-                                        <TextBlock Text="{Binding Path=SdkText, Mode=OneWay}" Foreground="White" FontSize="11.5" FontWeight="SemiBold" TextAlignment="Center"/>
+                                        <TextBlock Text="{Binding Path=SdkText, Mode=OneWay}" Foreground="White" FontSize="11" FontWeight="SemiBold" TextAlignment="Center"/>
                                     </Border>
                                 </StackPanel>
                             </Grid>
-                            <!-- 行底部分隔线（与文字左对齐） -->
-                            <Rectangle Height="1" Fill="#FFEEF0F3" VerticalAlignment="Bottom" Margin="60,0,0,0" IsHitTestVisible="False" SnapsToDevicePixels="True"/>
+                            <!-- 行底部分隔线（与文字左对齐：行内边距 12 + 图标 32 + 间距 8） -->
+                            <Rectangle Height="1" Fill="#FFEEF0F3" VerticalAlignment="Bottom" Margin="52,0,0,0" IsHitTestVisible="False" SnapsToDevicePixels="True"/>
                             <!-- 拖放提示层：居中的深色提示块，与底层内容互不干扰；
                                  不参与命中测试，否则提示块会顶在光标下，反复打断/触发拖拽事件 -->
                             <Border x:Name="dragLabelBorder" Visibility="Collapsed" HorizontalAlignment="Center"

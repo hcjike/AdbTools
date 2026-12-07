@@ -55,6 +55,27 @@
         </Setter>
     </Style>
 
+    <!--
+        对话框操作按钮（全局统一）：只设最小宽度和左右内边距，不设固定宽度。
+        文案短时保持整齐的 88px 最小宽度，文案长（如「重启到 Recovery」）时由内容把按钮撑开，
+        避免固定宽度把文字截断。
+    -->
+    <Style x:Key="DialogButtonStyle" TargetType="{x:Type Button}" BasedOn="{StaticResource UserButtonStyle}">
+        <Setter Property="Height" Value="32"/>
+        <Setter Property="MinWidth" Value="88"/>
+        <Setter Property="Padding" Value="14,0"/>
+        <Setter Property="HorizontalContentAlignment" Value="Center"/>
+        <Setter Property="VerticalContentAlignment" Value="Center"/>
+    </Style>
+
+    <Style x:Key="DialogSecondaryButtonStyle" TargetType="{x:Type Button}" BasedOn="{StaticResource UserSecondaryButtonStyle}">
+        <Setter Property="Height" Value="32"/>
+        <Setter Property="MinWidth" Value="88"/>
+        <Setter Property="Padding" Value="14,0"/>
+        <Setter Property="HorizontalContentAlignment" Value="Center"/>
+        <Setter Property="VerticalContentAlignment" Value="Center"/>
+    </Style>
+
 
     <!--
         ===================================================================
@@ -104,6 +125,8 @@
     <PathGeometry x:Key="IconWarning" Figures="M8,2.2 L14.4,13.6 L1.6,13.6 Z M8,6.2 L8,9.6 M7.7,11.4 L8.3,11.4"/>
     <PathGeometry x:Key="IconPackage" Figures="M8,1.6 L14,4.6 L14,11.4 L8,14.4 L2,11.4 L2,4.6 Z M2,4.6 L8,7.6 L14,4.6 M8,7.6 L8,14.4"/>
     <PathGeometry x:Key="IconMonitor" Figures="M2,3.4 L14,3.4 L14,10.6 L2,10.6 Z M5.6,13.4 L10.4,13.4 M8,10.6 L8,13.4"/>
+    <!-- 截屏：取景角标 + 相机机身 + 镜头，与远程控制窗口的截屏按钮保持同一视觉语言 -->
+    <PathGeometry x:Key="IconCamera" Figures="M2.2,5.6 L2.2,2.6 L5.2,2.6 M10.8,2.6 L13.8,2.6 L13.8,5.6 M13.8,10.4 L13.8,13.4 L10.8,13.4 M5.2,13.4 L2.2,13.4 L2.2,10.4 M4.4,5.6 L11.6,5.6 L11.6,11.6 L4.4,11.6 Z M8,10.2 A2.1,2.1 0 1 1 8,5.8 A2.1,2.1 0 1 1 8,10.2"/>
     <PathGeometry x:Key="IconReset" Figures="M4,4.2 L4,8.6 A3.6,3.6 0 0 0 11.2,8.6 L11.2,4.2 M4,4.2 L1.8,6.4 M4,4.2 L6.2,6.4"/>
     <!-- 百分比（DPI 缩放比例） -->
     <PathGeometry x:Key="IconPercent" Figures="M4.4,4.2 A1.5,1.5 0 0 1 4.4,7.2 A1.5,1.5 0 0 1 4.4,4.2 M11.6,8.8 A1.5,1.5 0 0 1 11.6,11.8 A1.5,1.5 0 0 1 11.6,8.8 M11.6,3.8 L4.4,12.2"/>
@@ -121,6 +144,12 @@
     <PathGeometry x:Key="IconWindow" Figures="M2.5,3 L13.5,3 L13.5,13 L2.5,13 Z M2.5,6 L13.5,6"/>
     <!-- 禁止（不自动启动）：圆 + 斜杠 -->
     <PathGeometry x:Key="IconBan" Figures="M1.5,8 A6.5,6.5 0 0 1 14.5,8 A6.5,6.5 0 0 1 1.5,8 M3.6,3.6 L12.4,12.4"/>
+    <!-- 配对（钥匙）：圆环 + 钥匙杆 + 齿 -->
+    <PathGeometry x:Key="IconKey" Figures="M8.2,5.2 A2.6,2.6 0 1 1 13.4,5.2 A2.6,2.6 0 1 1 8.2,5.2 M9.2,7 L4.2,12 M6.4,9.2 L8,10.8 M4.2,12 L5.6,13.4"/>
+    <!-- 连接（链路）：两节相扣的链环 -->
+    <PathGeometry x:Key="IconLink" Figures="M6.4,9.6 L9.6,6.4 M6.6,12.6 L5.4,13.8 A2.8,2.8 0 0 1 1.8,9.8 L3,8.6 M9.4,3.4 L10.6,2.2 A2.8,2.8 0 0 1 14.2,5.8 L13,7"/>
+    <!-- 发现（雷达）：同心圆 + 扫描线 -->
+    <PathGeometry x:Key="IconRadar" Figures="M1.6,8 A6.4,6.4 0 1 1 14.4,8 A6.4,6.4 0 1 1 1.6,8 M4.4,8 A3.6,3.6 0 1 1 11.6,8 A3.6,3.6 0 1 1 4.4,8 M8,8 L12,4"/>
 
     <!-- 图标列可见性：没设图标的项整列收起 -->
     <common:MenuIconVisibilityConverter x:Key="MenuIconVisibility"/>
@@ -371,6 +400,74 @@
         <Setter Property="Cursor" Value="Hand" />
     </Style>
 
+    <!-- 全局滑块：圆角轨道 + 主色进度 + 圆形拇指，替换掉系统那套灰白工具条风格 -->
+    <Style TargetType="{x:Type Slider}">
+        <Setter Property="Height" Value="22" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="IsMoveToPointEnabled" Value="True" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type Slider}">
+                    <Grid Background="Transparent" SnapsToDevicePixels="True">
+                        <!-- 底轨：左右留出拇指半径，拇指滑到端点也不会被窗口边缘裁掉 -->
+                        <Border Height="4" Margin="8,0" CornerRadius="2" Background="#FFE5E7EB"
+                                VerticalAlignment="Center" />
+                        <Track x:Name="PART_Track" Margin="8,0" VerticalAlignment="Center">
+                            <Track.DecreaseRepeatButton>
+                                <RepeatButton Command="{x:Static Slider.DecreaseLarge}" Focusable="False">
+                                    <RepeatButton.Template>
+                                        <ControlTemplate TargetType="{x:Type RepeatButton}">
+                                            <Border Height="4" CornerRadius="2" Background="#FF2A9FFF"
+                                                    VerticalAlignment="Center" />
+                                        </ControlTemplate>
+                                    </RepeatButton.Template>
+                                </RepeatButton>
+                            </Track.DecreaseRepeatButton>
+                            <Track.Thumb>
+                                <Thumb Width="16" Height="16">
+                                    <Thumb.Template>
+                                        <ControlTemplate TargetType="{x:Type Thumb}">
+                                            <Grid>
+                                                <Ellipse x:Name="ring" Fill="White" Stroke="#FF2A9FFF"
+                                                         StrokeThickness="2" />
+                                                <Ellipse Width="6" Height="6" Fill="#FF2A9FFF" />
+                                            </Grid>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="ring" Property="StrokeThickness" Value="3" />
+                                                </Trigger>
+                                                <Trigger Property="IsDragging" Value="True">
+                                                    <Setter TargetName="ring" Property="StrokeThickness" Value="3" />
+                                                    <Setter TargetName="ring" Property="Fill" Value="#FFF2F7FF" />
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Thumb.Template>
+                                </Thumb>
+                            </Track.Thumb>
+                            <Track.IncreaseRepeatButton>
+                                <RepeatButton Command="{x:Static Slider.IncreaseLarge}" Focusable="False">
+                                    <RepeatButton.Template>
+                                        <ControlTemplate TargetType="{x:Type RepeatButton}">
+                                            <Border Height="16" Background="Transparent" />
+                                        </ControlTemplate>
+                                    </RepeatButton.Template>
+                                </RepeatButton>
+                            </Track.IncreaseRepeatButton>
+                        </Track>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <!-- 禁用（如勾了自动亮度）时整体淡化，仍然能看清当前档位 -->
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Opacity" Value="0.45" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <!--<Style x:Key="UserComboBox" TargetType="{x:Type ComboBox}">
         <Setter Property="Cursor" Value="Hand" />
     </Style>-->
@@ -589,6 +686,8 @@
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsEditable" Value="true">
                             <Setter TargetName="PART_EditableTextBox" Property="Visibility" Value="Visible" />
+                            <!-- 可编辑时只显示输入框，否则选中项的文本会和输入框里的文字叠在一起 -->
+                            <Setter TargetName="ContentSite" Property="Visibility" Value="Collapsed" />
                         </Trigger>
                         <!-- 校验失败：描红边（下拉框的边框由模板里的 _borderbg 绘制） -->
                         <Trigger Property="common:FormField.HasError" Value="True">

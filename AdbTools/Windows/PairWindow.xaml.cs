@@ -1,6 +1,7 @@
 using Hardcodet.Wpf.TaskbarNotification;
 using QRCoder;
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Threading;
@@ -29,6 +30,9 @@ namespace AdbTools.Windows
 
         /// <summary>本次窗口是否完成配对（含扫码配对），供调用方刷新设备列表</summary>
         public bool PairSucceeded { get; private set; }
+
+        /// <summary>配对完成（含自动连接）后通知主窗口刷新设备列表的回调</summary>
+        private Action pairedCallback;
 
         /// <summary>手机扫码后广播的配对服务类型</summary>
         private const string PAIRING_SERVICE = "_adb-tls-pairing._tcp";
@@ -81,6 +85,7 @@ namespace AdbTools.Windows
         {
             if (current != null)
             {
+                current.pairedCallback = paired;
                 BringToFront(current);
                 return;
             }
@@ -88,7 +93,8 @@ namespace AdbTools.Windows
             PairWindow window = new PairWindow
             {
                 AdbPath = adbPath,
-                Address = address
+                Address = address,
+                pairedCallback = paired
             };
             current = window;
             window.Closed += (s, e) =>
@@ -193,11 +199,14 @@ namespace AdbTools.Windows
             if (qr)
             {
                 stopFlag = false;
+                SetDiscoverHint(null);
                 GenerateQr();
             }
             else
             {
                 stopFlag = true;
+                // 配对码方式：先试着自己找配对地址（手机停在「使用配对码配对设备」页面时就会广播配对服务）
+                ProbePairAddress();
             }
         }
 
@@ -238,6 +247,12 @@ namespace AdbTools.Windows
                 {
                     // 配对成功直接关闭窗口，不弹提示（失败情况仍正常提示）
                     PairSucceeded = true;
+
+                    // 无线调试的连接端口是随机的：配对成功后按 mDNS 找该 IP 的连接端口并自动连上，
+                    // 否则回主窗口手填 5555 往往连不上（与扫码方式一致）
+                    string ip = address.Substring(0, address.LastIndexOf(':'));
+                    new Thread(() => AutoConnect(ip)) { IsBackground = true }.Start();
+
                     this.Close();
 
                     // 窗口已关闭，按「设置 → 消息提醒 → 配对结果」决定是否通知；
@@ -252,6 +267,98 @@ namespace AdbTools.Windows
                     Dialogs.Show("设备配对失败！\r\n1.确认IP地址和端口是否处于配对状态；\r\n2.配对码输入是否正确。", "提示", MessageBoxImage.Warning, this);
                 }
             }, null);
+        }
+
+        // ===== 配对地址自动发现 =====
+
+        /// <summary>「发现」按钮：列出局域网内正在广播配对服务的设备，选中后自动填入地址。</summary>
+        private void discoverPairAddress_Click(object sender, RoutedEventArgs e)
+        {
+            DiscoverWindow.ShowSingleton(AdbPath, null, address =>
+            {
+                deviceAddress.Text = address;
+                if (!closed)
+                {
+                    pairCode.Focus();
+                }
+            }, PAIRING_SERVICE);
+
+            SetDiscoverHint(null);
+        }
+
+        /// <summary>
+        /// 切到「配对码」后自动扫一次配对服务：只发现一台就直接填好，省掉手动抄地址；
+        /// 地址框已有内容（主窗口带入）时不覆盖用户输入。
+        /// </summary>
+        private void ProbePairAddress()
+        {
+            if (closed || !string.IsNullOrWhiteSpace(deviceAddress.Text)) return;
+
+            SetDiscoverHint("正在自动查找配对地址…");
+
+            // 扫描要起 adb 进程（冷启动可能几秒），放后台线程，避免冻住窗口
+            new Thread(() =>
+            {
+                List<string> addresses = FindServices(PAIRING_SERVICE);
+
+                try
+                {
+                    Dispatcher.Invoke(new Action(() =>
+                    {
+                        if (closed) return;
+
+                        if (addresses.Count == 1)
+                        {
+                            deviceAddress.Text = addresses[0];
+                            SetDiscoverHint("已自动填入发现的配对地址，输入手机显示的配对码即可配对。");
+                        }
+                        else if (addresses.Count > 1)
+                        {
+                            SetDiscoverHint("发现 " + addresses.Count + " 台可配对设备，点「发现」选择。");
+                        }
+                        else
+                        {
+                            SetDiscoverHint("未发现设备：请先在手机上打开「无线调试 → 使用配对码配对设备」。");
+                        }
+                    }));
+                }
+                catch (Exception)
+                {
+                    // 窗口已关闭时的竞态，忽略
+                }
+            })
+            { IsBackground = true }.Start();
+        }
+
+        /// <summary>配对地址行下方的提示：null 表示收起</summary>
+        private void SetDiscoverHint(string text)
+        {
+            if (closed || discoverHint == null) return;
+
+            discoverHint.Text = text ?? string.Empty;
+            discoverHint.Visibility = string.IsNullOrEmpty(text) ? Visibility.Collapsed : Visibility.Visible;
+        }
+
+        /// <summary>列出指定服务类型当前广播的全部 IP:端口（配对地址候选）。</summary>
+        private List<string> FindServices(string serviceType)
+        {
+            List<string> list = new List<string>();
+            string output = ExecuteAdb("mdns services", 8000);
+            if (string.IsNullOrEmpty(output)) return list;
+
+            foreach (string line in output.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                if (!line.Contains(serviceType)) continue;
+
+                string[] tokens = line.Trim().Split(new[] { '\t', ' ' }, StringSplitOptions.RemoveEmptyEntries);
+                if (tokens.Length < 3) continue;
+
+                string endpoint = tokens[tokens.Length - 1];
+                if (!Globals.IsValidIPEndPoint(endpoint)) continue;
+
+                if (!list.Contains(endpoint)) list.Add(endpoint);
+            }
+            return list;
         }
 
         // ===== 扫码方式 =====
@@ -366,9 +473,28 @@ namespace AdbTools.Windows
                 if (connectAddress != null)
                 {
                     ExecuteAdb($"connect {connectAddress}");
+                    // 连上之后主窗口的设备列表才真正多出这台设备，此时刷新才有意义
+                    NotifyPaired();
                     return;
                 }
                 Thread.Sleep(POLL_INTERVAL_MS);
+            }
+        }
+
+        /// <summary>通知主窗口刷新设备列表（只通知一次，可跨线程调用）</summary>
+        private void NotifyPaired()
+        {
+            Action callback = pairedCallback;
+            pairedCallback = null;
+            if (callback == null) return;
+
+            try
+            {
+                Dispatcher.Invoke(callback);
+            }
+            catch (Exception)
+            {
+                // 应用退出时的竞态，忽略
             }
         }
 
@@ -501,11 +627,19 @@ namespace AdbTools.Windows
             }
         }
 
-        /// <summary>在输入框中按 Enter 直接走「配对码」主路径，无需切换；Esc 关闭窗口。</summary>
+        /// <summary>F6 自动发现配对地址、Enter 走「配对码」主路径、Esc 关闭窗口。</summary>
         private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
         {
             // 配对执行中：Esc 关闭与 Enter 重复提交都屏蔽，等结果回来再恢复交互
             if (pairing) return;
+
+            // F6 与首页「发现」同一键位，但只对「配对码」页签有效（二维码页签用不到配对地址）
+            if (e.Key == Key.F6 && codePanel.Visibility == Visibility.Visible)
+            {
+                e.Handled = true;
+                discoverPairAddress_Click(null, null);
+                return;
+            }
 
             if (e.Key == Key.Escape)
             {

@@ -23,6 +23,10 @@ namespace AdbTools.Tray
         private readonly TaskbarIcon _icon;
         private readonly MenuItem _refreshIntervalMenuItem;
         private readonly List<MenuItem> _refreshIntervalItems = new List<MenuItem>();
+        private readonly MenuItem _notifyMenuItem;
+        private readonly List<MenuItem> _notifyItems = new List<MenuItem>();
+        private readonly MenuItem _autoStartMenuItem;
+        private readonly List<MenuItem> _autoStartItems = new List<MenuItem>();
         /// <summary>托盘菜单顶部动态插入的设备项（每台设备一个二级菜单），每次打开菜单重建。</summary>
         private readonly List<MenuItem> _deviceEntries = new List<MenuItem>();
         /// <summary>设备区之后的固定菜单项，与设备区一起按顺序重建。</summary>
@@ -33,27 +37,44 @@ namespace AdbTools.Tray
 
         public TrayIconHost()
         {
-            // 定时刷新子菜单：与主界面设置共用同一配置，展开时同步勾选
+            // 定时刷新子菜单：图标、文字与勾选项与主界面「设置 → 定时刷新」保持一致
             _refreshIntervalMenuItem = CreateMenuItem("定时刷新", "IconClock");
-            AddRefreshIntervalItem("关闭", 0);
-            AddRefreshIntervalItem("3 秒", 3);
-            AddRefreshIntervalItem("5 秒", 5);
-            AddRefreshIntervalItem("10 秒", 10);
-            AddRefreshIntervalItem("15 秒", 15);
-            AddRefreshIntervalItem("20 秒", 20);
-            AddRefreshIntervalItem("30 秒", 30);
-            AddRefreshIntervalItem("60 秒", 60);
+            AddRefreshIntervalItem("关闭", 0, "IconCircleX");
+            AddRefreshIntervalItem("3秒", 3, "IconClock");
+            AddRefreshIntervalItem("5秒", 5, "IconClock");
+            AddRefreshIntervalItem("10秒", 10, "IconClock");
+            AddRefreshIntervalItem("15秒", 15, "IconClock");
+            AddRefreshIntervalItem("20秒", 20, "IconClock");
+            AddRefreshIntervalItem("30秒", 30, "IconClock");
+            AddRefreshIntervalItem("60秒", 60, "IconClock");
             _refreshIntervalMenuItem.SubmenuOpened += (s, e) => UpdateRefreshIntervalChecks();
+
+            // 消息提醒子菜单：多选，图标与勾选项与主界面「设置 → 消息提醒」一致
+            _notifyMenuItem = CreateMenuItem("消息提醒", "IconBell");
+            AddNotifyItem("设备连接/断开", "device", "IconPhone");
+            AddNotifyItem("安装结果", "install", "IconDownload");
+            AddNotifyItem("远程控制断开", "remote", "IconRemote");
+            AddNotifyItem("配对结果", "pair", "IconWifi");
+            AddNotifyItem("静默启动", "silentStart", "IconMinimize");
+            _notifyMenuItem.SubmenuOpened += (s, e) => UpdateNotifyChecks();
+
+            // 开机启动子菜单：单选，每次展开都读注册表，状态与主界面「开机自启」一致
+            _autoStartMenuItem = CreateMenuItem("开机启动", "IconPower");
+            AddAutoStartItem("不自动启动", "disabled", "IconBan");
+            AddAutoStartItem("正常启动", "normal", "IconWindow");
+            AddAutoStartItem("静默启动", "silent", "IconMinimize");
+            _autoStartMenuItem.SubmenuOpened += (s, e) => UpdateAutoStartChecks();
 
             // 设备区之后的固定项：设备相关操作全部收进设备自己的二级菜单，这里不再重复
             _staticItems.Add(new Separator());
             _staticItems.Add(CreateItem("刷新设备", (s, e) => App.MainWindowInstance?.TrayRefreshDevices(), "IconRefresh"));
-            // 配对窗口是独立窗口，主窗口隐藏时也能直接打开
-            _staticItems.Add(CreateItem("配对设备", (s, e) => PairWindow.ShowSingleton(
-                MainWindow.adbPath, null, () => App.MainWindowInstance?.TrayRefreshDevices()), "IconWifi"));
+            _staticItems.Add(CreateItem("发现设备", (s, e) => App.MainWindowInstance?.TrayDiscoverDevices(), "IconRadar"));
+            _staticItems.Add(CreateItem("配对设备", (s, e) => App.MainWindowInstance?.TrayPairDevices(), "IconKey"));
             _staticItems.Add(_refreshIntervalMenuItem);
-            _staticItems.Add(new Separator());
-            _staticItems.Add(CreateItem("断开全部设备", (s, e) => App.MainWindowInstance?.TrayDisconnectAll(), "IconCircleX"));
+            _staticItems.Add(_notifyMenuItem);
+            _staticItems.Add(_autoStartMenuItem);
+            _staticItems.Add(CreateItem("重启 adb 服务", (s, e) => App.MainWindowInstance?.TrayRestartAdbServer(), "IconReset"));
+            // 「断开所有设备」已包含在每台设备的右键菜单里，这里不再重复一项
             _staticItems.Add(new Separator());
             _staticItems.Add(CreateItem("检查更新", (s, e) => App.MainWindowInstance?.TrayCheckUpdate(), "IconRefresh"));
             _staticItems.Add(new Separator());
@@ -148,7 +169,7 @@ namespace AdbTools.Tray
             }
         }
 
-        /// <summary>单台设备的二级菜单：设备上可做的操作都挂在这里。</summary>
+        /// <summary>单台设备的二级菜单：直接复用设备列表右键菜单的全部层级。</summary>
         private static MenuItem CreateDeviceEntry(Device device)
         {
             MenuItem entry = new MenuItem
@@ -162,15 +183,88 @@ namespace AdbTools.Tray
             ToolTipService.SetInitialShowDelay(entry, 300);
             ToolTipService.SetShowDuration(entry, 30000);
 
+            // 直接读取 MainWindow 的设备右键菜单资源，递归复制菜单项、分隔符和所有子菜单；
+            // 这样右键菜单以后增删项，托盘会自动同步，不用在这里维护第二份菜单结构。
+            ContextMenu source = App.MainWindowInstance?.TryFindResource("ListBoxItemContextMenu") as ContextMenu;
+            if (source == null)
+            {
+                AddFallbackDeviceMenu(entry, device);
+                return entry;
+            }
+
+            foreach (object item in source.Items)
+            {
+                object clone = CloneDeviceMenuItem(item, device);
+                if (clone != null) entry.Items.Add(clone);
+            }
+            return entry;
+        }
+
+        /// <summary>递归复制一个右键菜单项；有子菜单就保留完整层级，叶子项改为转发到托盘设备动作。</summary>
+        private static object CloneDeviceMenuItem(object sourceItem, Device device)
+        {
+            if (sourceItem is Separator) return new Separator();
+
+            MenuItem source = sourceItem as MenuItem;
+            if (source == null) return null;
+
+            MenuItem clone = new MenuItem
+            {
+                Header = source.Header,
+                ToolTip = source.ToolTip,
+                Tag = source.Tag,
+                IsCheckable = source.IsCheckable,
+                IsChecked = source.IsChecked,
+                IsEnabled = source.IsEnabled,
+                InputGestureText = source.InputGestureText,
+                StaysOpenOnClick = source.StaysOpenOnClick,
+                Cursor = source.Cursor
+            };
+            MenuIcon.SetData(clone, MenuIcon.GetData(source));
+            ToolTipService.SetShowOnDisabled(clone, ToolTipService.GetShowOnDisabled(source));
+            ToolTipService.SetShowDuration(clone, ToolTipService.GetShowDuration(source));
+
+            if (source.Items.Count > 0)
+            {
+                foreach (object child in source.Items)
+                {
+                    object clonedChild = CloneDeviceMenuItem(child, device);
+                    if (clonedChild != null) clone.Items.Add(clonedChild);
+                }
+            }
+            else if (!string.IsNullOrEmpty(source.Name))
+            {
+                // 右键菜单项都按当前选中设备工作，托盘入口会先把目标设备设为选中再调用同一个处理函数
+                string action = source.Name;
+                clone.Click += (s, e) => App.MainWindowInstance?.TrayInvokeDeviceAction(device, action);
+            }
+
+            // USB 转无线只对 USB 连接可用，和主界面右键菜单的打开逻辑保持一致
+            if ((source.Tag as string) == "wifiSwitch")
+            {
+                bool usb = device != null && !device.IsWifiConnect;
+                clone.IsEnabled = usb;
+                clone.ToolTip = usb
+                    ? "让 USB 连接的设备开启 5555 无线端口，并自动连接"
+                    : "仅 USB 连接的设备可用：当前设备已经是无线连接";
+                ToolTipService.SetShowOnDisabled(clone, true);
+            }
+
+            return clone;
+        }
+
+        /// <summary>找不到右键菜单资源时的兜底：保留最常用的几项，避免托盘完全不可用。</summary>
+        private static void AddFallbackDeviceMenu(MenuItem entry, Device device)
+        {
             entry.Items.Add(CreateItem("远程控制", (s, e) => RemoteControlDevice(device), "IconRemote"));
             entry.Items.Add(CreateItem("应用列表", (s, e) => OpenAppListDevice(device), "IconApps"));
             entry.Items.Add(CreateItem("安装应用", (s, e) => OpenApkInstallDevice(device), "IconDownload"));
             entry.Items.Add(CreateItem("文件管理", (s, e) => OpenFileBrowserDevice(device), "IconFolder"));
             entry.Items.Add(CreateItem("Shell 窗口", (s, e) => OpenShellDevice(device), "IconTerminal"));
             entry.Items.Add(CreateItem("实时日志", (s, e) => OpenRealtimeLogDevice(device), "IconPulse"));
+            entry.Items.Add(CreateItem("一键截屏", (s, e) => App.MainWindowInstance?.TrayInvokeDeviceAction(device, "screenShotItem"), "IconCamera"));
             entry.Items.Add(new Separator());
             entry.Items.Add(CreateItem("断开设备", (s, e) => DisconnectDevice(device), "IconPower"));
-            return entry;
         }
 
         /// <summary>不可点击的提示项（例如“暂无已连接设备”）。</summary>
@@ -247,9 +341,10 @@ namespace AdbTools.Tray
         }
 
         /// <summary>向定时刷新子菜单追加一个间隔选项（秒，0 表示关闭）。</summary>
-        private void AddRefreshIntervalItem(string header, int seconds)
+        private void AddRefreshIntervalItem(string header, int seconds, string iconKey)
         {
             MenuItem item = new MenuItem { Header = header, IsCheckable = true, Tag = seconds };
+            MenuIcon.SetIcon(item, iconKey);
             item.Click += (s, e) =>
             {
                 App.MainWindowInstance?.TraySetRefreshInterval(seconds);
@@ -266,6 +361,71 @@ namespace AdbTools.Tray
             foreach (MenuItem item in _refreshIntervalItems)
             {
                 item.IsChecked = item.Tag is int && (int)item.Tag == current;
+            }
+        }
+
+        /// <summary>向消息提醒子菜单追加一个多选选项。</summary>
+        private void AddNotifyItem(string header, string tag, string iconKey)
+        {
+            MenuItem item = new MenuItem
+            {
+                Header = header,
+                IsCheckable = true,
+                StaysOpenOnClick = true,
+                Tag = tag
+            };
+            MenuIcon.SetIcon(item, iconKey);
+            item.Click += (s, e) =>
+            {
+                App.MainWindowInstance?.TrayToggleNotifyOption(tag);
+                UpdateNotifyChecks();
+            };
+            _notifyItems.Add(item);
+            _notifyMenuItem.Items.Add(item);
+        }
+
+        /// <summary>同步消息提醒勾选状态：与设置菜单、配置文件共用同一份数据。</summary>
+        private void UpdateNotifyChecks()
+        {
+            foreach (MenuItem item in _notifyItems)
+            {
+                switch (item.Tag as string)
+                {
+                    case "device": item.IsChecked = Globals.AppSettings.NOTIFY_DEVICE_CHANGE; break;
+                    case "install": item.IsChecked = Globals.AppSettings.NOTIFY_INSTALL_RESULT; break;
+                    case "remote": item.IsChecked = Globals.AppSettings.NOTIFY_REMOTE_DISCONNECT; break;
+                    case "pair": item.IsChecked = Globals.AppSettings.NOTIFY_PAIR_RESULT; break;
+                    case "silentStart": item.IsChecked = Globals.AppSettings.NOTIFY_SILENT_START; break;
+                }
+            }
+        }
+
+        /// <summary>向开机启动子菜单追加一个单选选项。</summary>
+        private void AddAutoStartItem(string header, string tag, string iconKey)
+        {
+            MenuItem item = new MenuItem { Header = header, IsCheckable = true, Tag = tag };
+            MenuIcon.SetIcon(item, iconKey);
+            item.Click += (s, e) =>
+            {
+                App.MainWindowInstance?.TraySetAutoStartMode(tag);
+                UpdateAutoStartChecks();
+            };
+            _autoStartItems.Add(item);
+            _autoStartMenuItem.Items.Add(item);
+        }
+
+        /// <summary>同步开机启动勾选状态：以注册表里的实际启动项为准。</summary>
+        private void UpdateAutoStartChecks()
+        {
+            AutoStartMode mode = AutoStartManager.GetMode();
+            foreach (MenuItem item in _autoStartItems)
+            {
+                switch (item.Tag as string)
+                {
+                    case "disabled": item.IsChecked = mode == AutoStartMode.Disabled; break;
+                    case "normal": item.IsChecked = mode == AutoStartMode.Normal; break;
+                    case "silent": item.IsChecked = mode == AutoStartMode.Silent; break;
+                }
             }
         }
 

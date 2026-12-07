@@ -33,14 +33,21 @@ namespace AdbTools.Common
             public string HintText { get; set; }
         }
 
-        /// <summary>是否为可安装的 APK 文件（含 xxx.apk.1 等分改装包名）。</summary>
+        /// <summary>是否为可安装的 APK 文件（含 xxx.apk.1 等分改装包名与 .apks / .xapk / .apkm 拆分包）。</summary>
         internal static bool IsApkFile(string path)
         {
             string name = Path.GetFileName(path);
             if (string.IsNullOrEmpty(name)) return false;
 
-            return name.EndsWith(".apk", StringComparison.OrdinalIgnoreCase)
-                || name.IndexOf(".apk.", StringComparison.OrdinalIgnoreCase) >= 0;
+            if (name.EndsWith(".apk", StringComparison.OrdinalIgnoreCase)
+                || name.IndexOf(".apk.", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                return true;
+            }
+
+            return name.EndsWith(".apks", StringComparison.OrdinalIgnoreCase)
+                || name.EndsWith(".xapk", StringComparison.OrdinalIgnoreCase)
+                || name.EndsWith(".apkm", StringComparison.OrdinalIgnoreCase);
         }
 
         /// <summary>

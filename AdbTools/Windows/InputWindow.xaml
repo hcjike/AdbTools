@@ -64,11 +64,11 @@
                         SnapsToDevicePixels="True">
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right"
                                 Margin="14,10,14,10">
-                        <Button x:Name="cancle" Style="{StaticResource UserSecondaryButtonStyle}" Content="取消"
-                                Width="88" Height="32" Margin="0,0,10,0" TabIndex="2"
+                        <Button x:Name="cancle" Style="{StaticResource DialogSecondaryButtonStyle}" Content="取消"
+                                Margin="0,0,10,0" TabIndex="2"
                                 IsCancel="True" Click="cancle_Click"/>
-                        <Button x:Name="enter" Style="{StaticResource UserButtonStyle}" Content="确定"
-                                Width="88" Height="32" TabIndex="1"
+                        <Button x:Name="enter" Style="{StaticResource DialogButtonStyle}" Content="确定"
+                                TabIndex="1"
                                 Background="#FF2A9FFF" Foreground="White"
                                 IsDefault="True" Click="enter_Click"/>
                     </StackPanel>

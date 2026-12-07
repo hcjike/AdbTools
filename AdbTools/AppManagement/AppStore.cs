@@ -81,7 +81,6 @@ namespace AdbTools
                     }
 
                     _ready = true;
-                    AppLog.Write("应用数据数据库就绪：{0}（schema v{1}）", path, SchemaVersion);
                     return true;
                 }
                 catch (Exception ex)

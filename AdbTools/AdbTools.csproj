@@ -187,6 +187,18 @@
       <Generator>MSBuild:Compile</Generator>
       <SubType>Designer</SubType>
     </Page>
+    <Page Include="Windows\ScreenPowerWindow.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="Windows\DeviceInfoWindow.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="Windows\PortForwardWindow.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
     <Page Include="Windows\UpdateWindow.xaml">
       <SubType>Designer</SubType>
       <Generator>MSBuild:Compile</Generator>
@@ -215,6 +227,7 @@
     <Compile Include="Common\AutoStartManager.cs" />
     <Compile Include="AppManagement\ApkInfoReader.cs" />
     <Compile Include="AppManagement\ApkIconMemoryReader.cs" />
+    <Compile Include="AppManagement\SplitPackage.cs" />
     <Compile Include="Common\ApkDropHelper.cs" />
     <Compile Include="Common\DragHintWatchdog.cs" />
     <Compile Include="AppManagement\ApkLabelReader.cs" />
@@ -269,6 +282,18 @@
       <DependentUpon>ScreenSettingWindow.xaml</DependentUpon>
       <SubType>Code</SubType>
     </Compile>
+    <Compile Include="Windows\ScreenPowerWindow.xaml.cs">
+      <DependentUpon>ScreenPowerWindow.xaml</DependentUpon>
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="Windows\DeviceInfoWindow.xaml.cs">
+      <DependentUpon>DeviceInfoWindow.xaml</DependentUpon>
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="Windows\PortForwardWindow.xaml.cs">
+      <DependentUpon>PortForwardWindow.xaml</DependentUpon>
+      <SubType>Code</SubType>
+    </Compile>
     <Compile Include="RemoteControl\AccessUnitSplitter.cs" />
     <Compile Include="RemoteControl\AdbVideoStream.cs" />
     <Compile Include="RemoteControl\IVideoStream.cs" />
@@ -296,6 +321,10 @@
       <SubType>Designer</SubType>
       <Generator>MSBuild:Compile</Generator>
     </Page>
+    <Page Include="Windows\DiscoverWindow.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
     <Page Include="resource\ControlStyle.xaml">
       <Generator>MSBuild:Compile</Generator>
       <SubType>Designer</SubType>
@@ -304,6 +333,9 @@
   <ItemGroup>
     <Compile Include="Windows\PairWindow.xaml.cs">
       <DependentUpon>PairWindow.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Windows\DiscoverWindow.xaml.cs">
+      <DependentUpon>DiscoverWindow.xaml</DependentUpon>
     </Compile>
     <Compile Include="Windows\UpdateWindow.xaml.cs">
       <DependentUpon>UpdateWindow.xaml</DependentUpon>
