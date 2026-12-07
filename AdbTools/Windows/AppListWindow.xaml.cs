@@ -852,31 +852,70 @@ namespace AdbTools.Windows
             string fileName = (string.IsNullOrWhiteSpace(app.PackageName) ? "app" : app.PackageName) + ".apk";
             string destination = System.IO.Path.Combine(folder, fileName);
 
+            try
+            {
+                if (System.IO.File.Exists(destination)) System.IO.File.Delete(destination);
+            }
+            catch (Exception ex)
+            {
+                SetStatus("导出失败", ErrorBrush);
+                ShowActionTip("无法覆盖旧文件：" + ex.Message, false);
+                return;
+            }
+
+            Action succeed = () =>
+            {
+                SetStatus("已导出到 " + destination, OkBrush);
+                ShowActionTip("已导出 " + fileName, true);
+            };
+
+            Action<string> fail = reason =>
+            {
+                string detail = string.IsNullOrWhiteSpace(reason) ? string.Empty : "：" + reason;
+                SetStatus("导出失败", ErrorBrush);
+                ShowActionTip("导出 " + fileName + " 失败" + detail, false);
+            };
+
             SetStatus("正在导出 " + fileName + "…", NormalBrush, false);
             CmdExecutor.ExecuteCommandAndReturnAsync(
                 Command("pull \"" + app.ApkPath + "\" \"" + destination + "\""),
                 result =>
                 {
-                    if (!System.IO.File.Exists(destination))
+                    if (IsExportedApkValid(destination))
                     {
-                        SetStatus("导出失败", ErrorBrush);
-                        ShowActionTip("导出 " + fileName + " 失败", false);
+                        succeed();
                         return;
                     }
 
-                    SetStatus("已导出到 " + destination, OkBrush);
-                    ShowActionTip("已导出 " + fileName, true);
+                    fail(FirstMeaningfulLine(result));
                 },
                 err =>
                 {
-                    SetStatus("导出失败", ErrorBrush);
-                    ShowActionTip("导出 " + fileName + " 失败，请检查设备连接", false);
+                    if (IsExportedApkValid(destination))
+                    {
+                        succeed();
+                        return true;
+                    }
+
+                    fail(FirstMeaningfulLine(err));
                     return true;
                 });
         }
 
+        private static bool IsExportedApkValid(string path)
+        {
+            try
+            {
+                return System.IO.File.Exists(path) && new System.IO.FileInfo(path).Length > 0;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
         /// <summary>
-        /// 启动并测速：先解析 LAUNCHER 组件，再用 <c>am start -W</c> 启动一次，
+        /// 启动并测速：先解析 LAUNCHER 组件，再停止应用并重新启动一次，
         /// 把 TotalTime / WaitTime / 启动方式展示出来。会真的拉起应用，属于用户主动操作。
         /// </summary>
         private void LaunchTimed(AppInfo app)
@@ -897,50 +936,74 @@ namespace AdbTools.Windows
                         return;
                     }
 
-                    SetStatus("正在启动并测速…", NormalBrush, false);
-                    CmdExecutor.ExecuteCommandAndReturnAsync(
-                        Command("shell am start -W -n " + component),
-                        launchResult =>
-                        {
-                            if (launchResult.IndexOf("Status: ok", StringComparison.OrdinalIgnoreCase) < 0)
-                            {
-                                string reason = FirstMeaningfulLine(launchResult);
-                                SetStatus("启动失败：" + reason, ErrorBrush);
-                                ShowActionTip("启动失败：" + reason, false);
-                                return;
-                            }
-
-                            int total = ExtractNumber(launchResult, "TotalTime:");
-                            int wait = ExtractNumber(launchResult, "WaitTime:");
-                            string state = ExtractWord(launchResult, "LaunchState:");
-
-                            StringBuilder text = new StringBuilder();
-                            text.AppendLine("应用：" + DescribeAppLabel(app.PackageName));
-                            text.AppendLine("组件：" + component);
-                            if (!string.IsNullOrEmpty(state))
-                            {
-                                text.AppendLine("启动方式：" + DescribeLaunchState(state));
-                            }
-                            text.AppendLine("TotalTime：" + total + " ms（应用自身启动耗时）");
-                            text.AppendLine("WaitTime：" + wait + " ms（包含系统调度与首帧）");
-
-                            SetStatus("启动完成：TotalTime " + total + " ms", OkBrush);
-                            Dialogs.Show(text.ToString().TrimEnd(), "启动测速",
-                                MessageBoxImage.Information, this);
-                        },
-                        err =>
-                        {
-                            string reason = FirstMeaningfulLine(err);
-                            SetStatus("启动失败：" + reason, ErrorBrush);
-                            ShowActionTip("启动失败：" + reason, false);
-                            return true;
-                        });
+                    StopAndLaunchTimed(app, component);
                 },
                 err =>
                 {
                     string reason = FirstMeaningfulLine(err);
                     SetStatus("解析启动组件失败：" + reason, ErrorBrush);
                     ShowActionTip("解析启动组件失败：" + reason, false);
+                    return true;
+                });
+        }
+
+        private void StopAndLaunchTimed(AppInfo app, string component)
+        {
+            SetStatus("正在停止应用以便重新测速…", NormalBrush, false);
+            CmdExecutor.ExecuteCommandAndReturnAsync(
+                Command("shell am force-stop \"" + app.PackageName + "\""),
+                result => StartTimed(app, component),
+                err =>
+                {
+                    StartTimed(app, component);
+                    return true;
+                });
+        }
+
+        private void StartTimed(AppInfo app, string component)
+        {
+            SetStatus("正在启动并测速…", NormalBrush, false);
+            CmdExecutor.ExecuteCommandAndReturnAsync(
+                Command("shell am start -W -n " + component),
+                launchResult =>
+                {
+                    int total = ExtractNumber(launchResult, "TotalTime:");
+                    int wait = ExtractNumber(launchResult, "WaitTime:");
+                    bool started = launchResult.IndexOf("Status: ok", StringComparison.OrdinalIgnoreCase) >= 0
+                        || total > 0
+                        || wait > 0;
+                    if (!started)
+                    {
+                        string reason = FirstMeaningfulLine(launchResult);
+                        SetStatus("启动失败：" + reason, ErrorBrush);
+                        ShowActionTip("启动失败：" + reason, false);
+                        return;
+                    }
+
+                    string state = ExtractWord(launchResult, "LaunchState:");
+                    StringBuilder text = new StringBuilder();
+                    text.AppendLine("应用：" + DescribeAppLabel(app.PackageName));
+                    text.AppendLine("组件：" + component);
+                    if (!string.IsNullOrEmpty(state))
+                    {
+                        text.AppendLine("启动方式：" + DescribeLaunchState(state));
+                    }
+                    text.AppendLine(total > 0
+                        ? "TotalTime：" + total + " ms（应用自身启动耗时）"
+                        : "TotalTime：本次未返回计时数据");
+                    text.AppendLine(wait > 0
+                        ? "WaitTime：" + wait + " ms（包含系统调度与首帧）"
+                        : "WaitTime：本次未返回计时数据");
+
+                    SetStatus(total > 0 ? "启动完成：TotalTime " + total + " ms" : "启动完成", OkBrush);
+                    Dialogs.Show(text.ToString().TrimEnd(), "启动测速",
+                        MessageBoxImage.Information, this);
+                },
+                err =>
+                {
+                    string reason = FirstMeaningfulLine(err);
+                    SetStatus("启动失败：" + reason, ErrorBrush);
+                    ShowActionTip("启动失败：" + reason, false);
                     return true;
                 });
         }
