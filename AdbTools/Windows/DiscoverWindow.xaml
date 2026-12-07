@@ -1,0 +1,210 @@
+<Window x:Class="AdbTools.Windows.DiscoverWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        mc:Ignorable="d"
+        Title="发现设备" Width="400" Height="430" FontSize="14"
+        WindowStyle="None" AllowsTransparency="True" Background="Transparent"
+        ResizeMode="NoResize" WindowStartupLocation="CenterScreen"
+        Loaded="Window_Loaded" Closing="Window_Closing" PreviewKeyDown="Window_PreviewKeyDown">
+
+    <Window.Resources>
+        <!-- 次要操作按钮：淡紫底 + 紫边紫字，与右侧实心紫的「填入」同色系但不抢眼 -->
+        <Style x:Key="DiscoverSecondaryButton" TargetType="{x:Type Button}">
+            <Setter Property="Foreground" Value="#FF7C3AED"/>
+            <Setter Property="Background" Value="#FFF9F6FF"/>
+            <Setter Property="BorderBrush" Value="#FFE4D9FB"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="{x:Type Button}">
+                        <Border x:Name="bg" CornerRadius="6" Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1"
+                                Padding="{TemplateBinding Padding}" SnapsToDevicePixels="True">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="bg" Property="Background" Value="#FFF0E9FF"/>
+                                <Setter TargetName="bg" Property="BorderBrush" Value="#FFC9AFF7"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="bg" Property="Background" Value="#FFE6DAFF"/>
+                                <Setter TargetName="bg" Property="BorderBrush" Value="#FFB79BF0"/>
+                            </Trigger>
+                            <!-- 扫描中禁用：留在原地变淡，按钮不跳动也不消失 -->
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="bg" Property="Background" Value="#FFFAF8FE"/>
+                                <Setter TargetName="bg" Property="BorderBrush" Value="#FFEDE7F9"/>
+                                <Setter Property="Foreground" Value="#FFC3B4E6"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
+    <!-- 外层留出 16px 给投影，否则阴影会被透明窗口边缘裁掉 -->
+    <Grid Margin="16">
+        <Border Background="White" CornerRadius="10" BorderBrush="#FFE5E7EB" BorderThickness="1"
+                SnapsToDevicePixels="True">
+            <Border.Effect>
+                <DropShadowEffect BlurRadius="20" ShadowDepth="0" Color="#FF1F2937" Opacity="0.18"/>
+            </Border.Effect>
+
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+
+                <!-- 自绘标题栏：空白处可拖动窗口，右侧是关闭按钮 -->
+                <Border Grid.Row="0" Background="#FFF1F3F6" CornerRadius="9,9,0,0"
+                        BorderBrush="#FFE5E7EB" BorderThickness="0,0,0,1"
+                        SnapsToDevicePixels="True">
+                    <Grid Margin="14,8,8,8" Background="Transparent"
+                          MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
+                        <TextBlock x:Name="titleText" Text="发现设备" FontSize="15" FontWeight="SemiBold"
+                                   Foreground="#FF1F2937" VerticalAlignment="Center"/>
+                        <Button x:Name="closeButton" Style="{StaticResource WindowCloseButton}"
+                                HorizontalAlignment="Right" VerticalAlignment="Center"
+                                ToolTip="关闭" Click="closeButton_Click">
+                            <Path Style="{StaticResource WindowIconClose}"/>
+                        </Button>
+                    </Grid>
+                </Border>
+
+                <!-- 说明 + 扫描状态：说明条与配对窗口同一套写法（浅色底 + 圆角 + 居中加粗），底色取本窗口的紫 -->
+                <StackPanel Grid.Row="1" Margin="14,12,14,0">
+                    <Border Background="#FFF6F1FF" CornerRadius="8" Padding="10,8">
+                        <!-- 文字用深灰黑而不是紫：浅紫底上的紫字对比度不够，看久了发虚 -->
+                        <TextBlock x:Name="hintText" Text="扫描局域网内已开启「无线调试」的设备，选中后点「填入」写入地址框。"
+                                   TextWrapping="Wrap" TextAlignment="Center"
+                                   Foreground="#FF1F2937" FontWeight="Bold" FontSize="13"/>
+                    </Border>
+                    <TextBlock x:Name="statusText" Margin="2,6,2,0" FontSize="12"
+                               Foreground="#FF6B7280" TextWrapping="Wrap" TextAlignment="Center"/>
+                </StackPanel>
+
+                <!-- 设备列表：扫描结果一次性铺开，双击直接填入 -->
+                <Border Grid.Row="2" Margin="14,10,14,0" Background="#FFFAFBFC"
+                        BorderBrush="#FFE5E7EB" BorderThickness="1" CornerRadius="6">
+                    <Grid>
+                        <ListBox x:Name="deviceList" BorderThickness="0" Background="Transparent"
+                                 Padding="2" ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                 MouseDoubleClick="deviceList_MouseDoubleClick">
+                            <ListBox.ItemContainerStyle>
+                                <Style TargetType="ListBoxItem">
+                                    <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                                    <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+                                    <Setter Property="Template">
+                                        <Setter.Value>
+                                            <ControlTemplate TargetType="ListBoxItem">
+                                                <!-- 选中态：紫边 + 淡紫底 + 左侧竖条 + 右侧勾选徽标，四重加粗提示 -->
+                                                <Border x:Name="itemBorder" Background="Transparent"
+                                                        BorderBrush="Transparent" BorderThickness="1"
+                                                        CornerRadius="6" Margin="3,2">
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="Auto"/>
+                                                            <ColumnDefinition Width="*"/>
+                                                            <ColumnDefinition Width="Auto"/>
+                                                        </Grid.ColumnDefinitions>
+
+                                                        <!-- 竖条常驻占位（仅切透明度），选中时不会把文字挤动 -->
+                                                        <Border x:Name="selectedBar" Grid.Column="0" Width="3"
+                                                                Margin="0,7" CornerRadius="1.5" Opacity="0"
+                                                                Background="#FF7C3AED"/>
+
+                                                        <ContentPresenter Grid.Column="1" Margin="8,0,0,0"/>
+
+                                                        <Grid x:Name="checkBadge" Grid.Column="2" Width="16" Height="16"
+                                                              Margin="6,0,10,0" VerticalAlignment="Center"
+                                                              Visibility="Collapsed">
+                                                            <Ellipse Fill="#FF7C3AED"/>
+                                                            <Path Data="M4.4,8.2 L7,10.7 L11.6,5.5" Stroke="White"
+                                                                  StrokeThickness="1.8" StrokeStartLineCap="Round"
+                                                                  StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
+                                                        </Grid>
+                                                    </Grid>
+                                                </Border>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter TargetName="itemBorder" Property="Background" Value="#FFF3F6FA"/>
+                                                    </Trigger>
+                                                    <Trigger Property="IsSelected" Value="True">
+                                                        <Setter TargetName="itemBorder" Property="Background" Value="#FFF2ECFF"/>
+                                                        <Setter TargetName="itemBorder" Property="BorderBrush" Value="#FF7C3AED"/>
+                                                        <Setter TargetName="selectedBar" Property="Opacity" Value="1"/>
+                                                        <Setter TargetName="checkBadge" Property="Visibility" Value="Visible"/>
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Setter.Value>
+                                    </Setter>
+                                </Style>
+                            </ListBox.ItemContainerStyle>
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <StackPanel Margin="0,7">
+                                        <TextBlock Text="{Binding Address}" FontSize="13.5"
+                                                   FontWeight="SemiBold" TextTrimming="CharacterEllipsis">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Foreground" Value="#FF1F2937"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Value="True"
+                                                                     Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}">
+                                                            <Setter Property="Foreground" Value="#FF6D28D9"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                        <TextBlock Text="{Binding Note}" FontSize="11.5"
+                                                   Foreground="#FF9CA3AF" Margin="0,2,0,0"
+                                                   TextTrimming="CharacterEllipsis"/>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+
+                        <!-- 空状态 / 扫描中：盖在列表上，不参与命中测试 -->
+                        <TextBlock x:Name="emptyText" Text="正在扫描…" FontSize="12.5"
+                                   Foreground="#FF9CA3AF" TextAlignment="Center" TextWrapping="Wrap"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center"
+                                   Margin="22,0" IsHitTestVisible="False"/>
+                    </Grid>
+                </Border>
+
+                <!-- 按钮区 -->
+                <Border Grid.Row="3" Background="#FFF8FAFC" CornerRadius="0,0,9,9" Margin="0,12,0,0"
+                        BorderBrush="#FFEEF0F3" BorderThickness="0,1,0,0"
+                        SnapsToDevicePixels="True">
+                    <Grid Margin="14,10,14,10">
+                        <Button x:Name="rescanButton" Height="32" Padding="12,0"
+                                Style="{StaticResource DiscoverSecondaryButton}"
+                                HorizontalAlignment="Left" ToolTip="重新执行 adb mdns services"
+                                Click="rescanButton_Click">
+                            <StackPanel Orientation="Horizontal">
+                                <Path Style="{StaticResource MenuIconInlinePath}"
+                                      Data="{StaticResource IconRefresh}"
+                                      Margin="0,0,6,0" VerticalAlignment="Center"/>
+                                <TextBlock Text="重新扫描" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="fillButton" Content="填入" Height="32" Padding="16,0"
+                                HorizontalAlignment="Right" Foreground="White" FontWeight="SemiBold"
+                                Background="#FF7C3AED" ToolTip="把选中的地址填入主窗口地址框（快捷键 Enter）"
+                                Click="fillButton_Click"/>
+                    </Grid>
+                </Border>
+            </Grid>
+        </Border>
+    </Grid>
+</Window>

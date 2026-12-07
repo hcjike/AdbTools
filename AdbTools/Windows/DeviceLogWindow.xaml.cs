@@ -9,6 +9,8 @@ using System.Text;
 using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -121,6 +123,53 @@ namespace AdbTools.Windows
         private bool _suppressAutoWrapEvent;
         private int _streamGeneration;
 
+        /// <summary>「全部进程」这一项的文案：选中它等同于不按进程过滤。</summary>
+        private const string AllProcessesText = "全部进程";
+
+        /// <summary>临时诊断日志：定位应用过滤框被改回「全部进程」的问题，定位完删掉。</summary>
+        private static void Trace(string message)
+        {
+            try
+            {
+                File.AppendAllText(
+                    Path.Combine(Path.GetTempPath(), "adbtools-logwin-debug.log"),
+                    DateTime.Now.ToString("HH:mm:ss.fff") + "  " + message + Environment.NewLine,
+                    Encoding.UTF8);
+            }
+            catch (Exception)
+            {
+                // 诊断用，写不进去就算了
+            }
+        }
+
+        /// <summary>按应用进程过滤时使用的 pid，0 表示不按 pid 过滤。</summary>
+        private volatile int _pidFilter;
+
+        /// <summary>
+        /// 按 UID 过滤时使用的 uid，0 表示不用。
+        /// 应用当前没有运行时 pid 查不到，用 UID 过滤依然能收到它之后启动产生的日志。
+        /// </summary>
+        private volatile int _uidFilter;
+
+        /// <summary>包名 → uid，来自 pm list packages -U，应用没进程时用它退回 UID 过滤。</summary>
+        private readonly Dictionary<string, int> _packageUid = new Dictionary<string, int>(StringComparer.Ordinal);
+
+        /// <summary>当前过滤的包名，用于「重连」时重新解析 pid（进程重启后 pid 会变）。</summary>
+        private string _processPackage;
+
+        /// <summary>包名列表回填期间抑制组合框事件，避免清空重填时反复重启日志流。</summary>
+        private bool _suppressProcessEvent;
+        private bool _loadingPackages;
+
+        /// <summary>全部候选（第一项是「全部进程」）；输入时按关键字从这份原始列表筛下拉项。</summary>
+        private readonly List<string> _allProcessItems = new List<string>();
+
+        /// <summary>下拉框的过滤视图：只改可见项，不动原始列表，也不重建输入框。</summary>
+        private ListCollectionView _processView;
+
+        /// <summary>当前用于筛选的输入关键字（空表示全部）。</summary>
+        private string _processFilter = string.Empty;
+
         /// <summary>状态栏临时提示（复制成功等），到期后自动恢复常规状态。</summary>
         private string _flashMessage;
         private DateTime _flashUntil;
@@ -156,6 +205,7 @@ namespace AdbTools.Windows
 
             InitBuffers();
             InitLevels();
+            InitProcessBox();
 
             if (!string.IsNullOrEmpty(initialKeyword))
             {
@@ -179,6 +229,15 @@ namespace AdbTools.Windows
         {
             _flushTimer.Start();
             StartStream();
+            LoadPackages();
+
+            // 打开时不预设焦点：WPF 会自动聚焦第一个可聚焦元素（这里是过滤框/应用输入框），
+            // 用 Input 优先级等这一步做完再清掉，之后点哪儿才聚焦到哪儿
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                FocusManager.SetFocusedElement(this, null);
+                Keyboard.ClearFocus();
+            }), DispatcherPriority.Input);
         }
 
         /// <summary>自动换行开关：切换行模板并持久化。</summary>
@@ -263,6 +322,615 @@ namespace AdbTools.Windows
             };
             ToolTipService.SetShowDuration(item, 20000);
             levelBox.Items.Add(item);
+        }
+
+        /// <summary>
+        /// 应用过滤框：独立输入框 + 弹出候选列表。
+        /// 输入时只筛 popup 里的列表，绝不改动输入框本身，光标和组合输入都不会被打断。
+        /// </summary>
+        private void InitProcessBox()
+        {
+            _allProcessItems.Clear();
+            _allProcessItems.Add(AllProcessesText);
+
+            _processView = new ListCollectionView(_allProcessItems);
+            _processView.Filter = FilterProcessItem;
+            processList.ItemsSource = _processView;
+
+            _suppressProcessEvent = true;
+            processInput.Text = AllProcessesText;
+            _suppressProcessEvent = false;
+
+            // 这里只填包名（纯 ASCII），关掉输入法：中文输入法会把字母吃成拼音，搜不到东西
+            InputMethod.SetIsInputMethodEnabled(processInput, false);
+
+            processInput.ToolTip = "按应用进程过滤（logcat --pid）：输入关键字筛选，选中后按 Enter 生效，留空为全部进程";
+        }
+
+        /// <summary>视图过滤器：按当前输入的关键字（包含匹配、不区分大小写）筛包名。</summary>
+        private bool FilterProcessItem(object item)
+        {
+            string name = item as string;
+            if (name == null)
+            {
+                return false;
+            }
+
+            if (_processFilter.Length == 0)
+            {
+                return true;
+            }
+
+            // 有关键字时把「全部进程」排除掉，避免方向键/回车误选到它，导致“选了又变回全部”
+            if (string.Equals(name, AllProcessesText, StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            return name.IndexOf(_processFilter, StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        /// <summary>输入时只刷新弹出列表，输入框的文字和光标完全由用户自己控制。</summary>
+        private void ProcessInput_TextChanged(object sender, TextChangedEventArgs e)
+        {
+            if (_suppressProcessEvent || !IsLoaded)
+            {
+                Trace("TextChanged ignored (suppress=" + _suppressProcessEvent + ", loaded=" + IsLoaded + ") text=[" + (processInput.Text ?? string.Empty) + "]");
+                return;
+            }
+
+            _processFilter = (processInput.Text ?? string.Empty).Trim();
+            Trace("TextChanged filter=[" + _processFilter + "]");
+            if (_processFilter == AllProcessesText)
+            {
+                _processFilter = string.Empty;
+            }
+
+            // 改选中项会触发 SelectionChanged，必须在这里挡掉，否则输入一个字就会被当成“选中了某条”
+            _suppressProcessEvent = true;
+            try
+            {
+                _processView.Refresh();
+
+                if (_processFilter.Length == 0 || _processView.Count == 0)
+                {
+                    processList.SelectedIndex = -1;
+                    CloseProcessDropDown();
+                    return;
+                }
+
+                // 不预选：预选后点同一条目不会触发 SelectionChanged，鼠标点击就“没反应”
+                processList.SelectedIndex = -1;
+                OpenProcessDropDown();
+            }
+            finally
+            {
+                _suppressProcessEvent = false;
+            }
+        }
+
+        /// <summary>候选面板是否展开。</summary>
+        private bool IsDropDownOpen
+        {
+            get { return processDropDown != null && processDropDown.Visibility == Visibility.Visible; }
+        }
+
+        /// <summary>把候选面板摆到输入框正下方（覆盖层是窗口内的 Canvas，不走 Popup）。</summary>
+        private void OpenProcessDropDown()
+        {
+            if (_processView == null || _processView.Count == 0)
+            {
+                return;
+            }
+
+            // 卡片自带 1px 描边 + 4px 内边距（左右各一份），补进去内部列表宽度才和输入框对齐
+            processDropDown.Width = Math.Max(processInput.ActualWidth, 320) + 10;
+
+            // TranslatePoint 会处理外层 Margin，得到的是 Canvas 坐标系
+            Point point = processInput.TranslatePoint(
+                new Point(0, processInput.ActualHeight), processOverlay);
+            Canvas.SetLeft(processDropDown, point.X);
+            Canvas.SetTop(processDropDown, point.Y + 2);
+
+            processDropDown.Visibility = Visibility.Visible;
+        }
+
+        private void CloseProcessDropDown()
+        {
+            if (processDropDown != null)
+            {
+                processDropDown.Visibility = Visibility.Collapsed;
+            }
+        }
+
+        /// <summary>
+        /// 用 PreviewKeyDown 而不是 KeyDown：单行 TextBox 会先吃掉上下键并标记 Handled，
+        /// 普通 KeyDown 根本收不到，方向键就切不了候选。
+        /// </summary>
+        private void ProcessInput_PreviewKeyDown(object sender, KeyEventArgs e)
+        {
+            switch (e.Key)
+            {
+                case Key.Escape:
+                    if (IsDropDownOpen)
+                    {
+                        CloseProcessDropDown();
+                        e.Handled = true;
+                    }
+
+                    return;
+
+                case Key.Down:
+                    MoveProcessSelection(1);
+                    e.Handled = true;
+                    return;
+
+                case Key.Up:
+                    MoveProcessSelection(-1);
+                    e.Handled = true;
+                    return;
+
+                case Key.Enter:
+                    e.Handled = true;
+
+                    string picked = IsDropDownOpen ? processList.SelectedItem as string : null;
+
+                    // 没手动选过就用第一条匹配项，回车即取最匹配的那个
+                    if (string.IsNullOrEmpty(picked) && IsDropDownOpen && _processView != null && _processView.Count > 0)
+                    {
+                        picked = _processView.GetItemAt(0) as string;
+                    }
+
+                    CloseProcessDropDown();
+                    ApplyProcessFilter(string.IsNullOrEmpty(picked) ? processInput.Text : picked);
+                    return;
+            }
+        }
+
+        /// <summary>上下键在候选列表里移动，列表本身不吃焦点，所以只能这样手动挪。</summary>
+        private void MoveProcessSelection(int delta)
+        {
+            if (_processView == null || _processView.Count == 0)
+            {
+                return;
+            }
+
+            _suppressProcessEvent = true;
+            try
+            {
+                if (!IsDropDownOpen)
+                {
+                    processList.SelectedIndex = 0;
+                    OpenProcessDropDown();
+                    processList.ScrollIntoView(processList.SelectedItem);
+                    return;
+                }
+
+                int index = processList.SelectedIndex + delta;
+                if (index < 0)
+                {
+                    index = _processView.Count - 1;
+                }
+                else if (index >= _processView.Count)
+                {
+                    index = 0;
+                }
+
+                processList.SelectedIndex = index;
+                processList.ScrollIntoView(processList.SelectedItem);
+            }
+            finally
+            {
+                _suppressProcessEvent = false;
+            }
+        }
+
+        /// <summary>点输入框就展开候选列表（此时通常是完整列表），方便直接用鼠标浏览。</summary>
+        private void ProcessInput_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            if (_processView == null || _processView.Count == 0)
+            {
+                return;
+            }
+
+            // 不设 e.Handled，让点击继续落到文本框，光标定位照常
+            OpenProcessDropDown();
+        }
+
+        private void ProcessInput_LostKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
+        {
+            // 鼠标停在候选面板上、或焦点落到面板内部时说明用户正在点选，别抢着关掉
+            if (IsPointerInProcessDropDown() || IsInsideProcessPanel(e.NewFocus as DependencyObject))
+            {
+                return;
+            }
+
+            CloseProcessDropDown();
+            TryApplyTypedPackage();
+        }
+
+        /// <summary>窗口失去激活（切到别的程序）时收起候选列表。</summary>
+        private void Window_Deactivated(object sender, EventArgs e)
+        {
+            CloseProcessDropDown();
+        }
+
+        /// <summary>鼠标是否正停在候选面板上。</summary>
+        private bool IsPointerInProcessDropDown()
+        {
+            return IsDropDownOpen && processDropDown.IsMouseOver;
+        }
+
+        /// <summary>source 是否落在候选面板（含输入框）内部。命中的元素可能不是 Visual（如 Run），两种树都尝试向上找。</summary>
+        private bool IsInsideProcessPanel(DependencyObject source)
+        {
+            DependencyObject node = source;
+            while (node != null)
+            {
+                if (ReferenceEquals(node, processDropDown) || ReferenceEquals(node, processInput))
+                {
+                    return true;
+                }
+
+                DependencyObject parent = null;
+                Visual visual = node as Visual;
+                if (visual != null)
+                {
+                    parent = VisualTreeHelper.GetParent(visual);
+                }
+                if (parent == null)
+                {
+                    parent = LogicalTreeHelper.GetParent(node);
+                }
+
+                node = parent;
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// 直接按命中的候选项应用过滤：不依赖 ListBox 的选中语义。
+        /// 候选项容器不吃焦点、窗口级 PreviewMouseDown 又可能先把面板收起来，
+        /// 只靠 SelectionChanged 会出现「点了没反应」，这里按鼠标命中的那一条算。
+        /// </summary>
+        private void ProcessDropDown_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            if (e.ChangedButton != MouseButton.Left)
+            {
+                return;
+            }
+
+            ListBoxItem container = ItemsControl.ContainerFromElement(processList, e.OriginalSource as DependencyObject) as ListBoxItem;
+            string name = container == null
+                ? null
+                : (container.Content as string ?? container.DataContext as string);
+
+            Trace("DropDown MouseDown: item=" + (container == null ? "<null>" : "ok") + " name=[" + (name ?? "<null>") + "]");
+
+            if (string.IsNullOrEmpty(name))
+            {
+                // 点在空白处或滚动条上：交给默认处理，别把面板关掉
+                return;
+            }
+
+            e.Handled = true;
+            PickProcess(name);
+        }
+
+        /// <summary>选定某个包名并应用过滤，鼠标点击、选中变化、回车共用。</summary>
+        private void PickProcess(string name)
+        {
+            if (string.IsNullOrEmpty(name))
+            {
+                return;
+            }
+
+            CloseProcessDropDown();
+            processInput.Focus();
+            ApplyProcessFilter(name);
+        }
+
+        /// <summary>
+        /// 选中变化兜底（键盘、程序内改选中都会走到这里）。
+        /// 程序内部改选中项时用 _suppressProcessEvent 挡掉，不会误触发。
+        /// </summary>
+        private void ProcessList_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (_suppressProcessEvent)
+            {
+                return;
+            }
+
+            string name = processList.SelectedItem as string;
+            Trace("SelectionChanged: selected=" + (name ?? "<null>"));
+            PickProcess(name);
+        }
+
+        /// <summary>点窗口其他地方时收起候选列表（不改输入框内容，避免把选中的值冲掉）。</summary>
+        private void Window_PreviewMouseDown(object sender, MouseButtonEventArgs e)
+        {
+            if (!IsDropDownOpen)
+            {
+                return;
+            }
+
+            // 按点击源判断，别用 IsMouseOver：面板刚展开时该属性还是旧值，
+            // 会把「点候选项」当成「点窗口空白」先收起来，点了就没反应
+            if (IsInsideProcessPanel(e.OriginalSource as DependencyObject) || processInput.IsMouseOver)
+            {
+                return;
+            }
+
+            CloseProcessDropDown();
+        }
+
+        /// <summary>
+        /// 失焦时只处理「输入框里已经是完整包名」的情况；半截搜索词原样留着，
+        /// 不改过滤条件也不改文字，避免一次失焦就把刚选中的值还原成「全部进程」。
+        /// </summary>
+        private void TryApplyTypedPackage()
+        {
+            if (!IsLoaded)
+            {
+                return;
+            }
+
+            string text = (processInput.Text ?? string.Empty).Trim();
+
+            if (text.Length == 0)
+            {
+                // 输入框清空只是清搜索词，不改动正在生效的过滤条件，也不动文字
+                return;
+            }
+
+            if (string.Equals(text, AllProcessesText, StringComparison.Ordinal)
+                || string.Equals(text, _processPackage, StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            if (_allProcessItems.Contains(text))
+            {
+                ApplyProcessFilter(text);
+            }
+        }
+
+        /// <summary>程序内部切换输入框内容：文字换成指定值，候选列表恢复成完整列表。</summary>
+        private void SetProcessText(string text)
+        {
+            string value = string.IsNullOrEmpty(text) ? AllProcessesText : text;
+
+            string[] frames = new StackTrace(1).ToString()
+                .Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+            string caller = frames.Length > 0 ? frames[0].Trim() : string.Empty;
+            Trace("SetProcessText -> " + value + " | from " + caller);
+
+            _suppressProcessEvent = true;
+            try
+            {
+                _processFilter = string.Empty;
+                _processView.Refresh();
+                processInput.Text = value;
+            }
+            finally
+            {
+                _suppressProcessEvent = false;
+            }
+
+            processList.SelectedIndex = -1;
+            CloseProcessDropDown();
+        }
+
+        /// <summary>异步读取设备上的包名，回填到应用下拉框。</summary>
+        private void LoadPackages()
+        {
+            if (_loadingPackages) return;
+            _loadingPackages = true;
+
+            CmdExecutor.ExecuteCommandAndReturnAsync(
+                // 带 -U 一次拿到 uid：应用没在运行时用它退回 UID 过滤
+                new[] { _adbPath + " -s " + Globals.QuoteSerial(_serial) + " shell pm list packages -U" },
+                result =>
+                {
+                    _loadingPackages = false;
+
+                    List<string> packages = new List<string>();
+                    _packageUid.Clear();
+
+                    foreach (string raw in result.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+                    {
+                        string line = raw.Trim();
+                        if (!line.StartsWith("package:", StringComparison.Ordinal)) continue;
+
+                        // pm list packages -U 的输出形如：package:com.xxx uid:10123
+                        string body = line.Substring("package:".Length).Trim();
+                        string name = body;
+
+                        int uidAt = body.IndexOf(" uid:", StringComparison.Ordinal);
+                        if (uidAt > 0)
+                        {
+                            name = body.Substring(0, uidAt).Trim();
+
+                            int uid;
+                            if (int.TryParse(body.Substring(uidAt + " uid:".Length).Trim(), out uid) && uid > 0)
+                            {
+                                _packageUid[name] = uid;
+                            }
+                        }
+
+                        if (name.Length > 0) packages.Add(name);
+                    }
+
+                    if (packages.Count == 0) return;
+                    packages.Sort(StringComparer.OrdinalIgnoreCase);
+
+                    _allProcessItems.Clear();
+                    _allProcessItems.Add(AllProcessesText);
+                    _allProcessItems.AddRange(packages);
+
+                    // 只回填候选列表，绝不改动输入框里已有的内容：
+                    // 包名列表是异步来的，回填时用户可能已经输入并选中过应用了
+                    _suppressProcessEvent = true;
+                    try
+                    {
+                        _processView.Refresh();
+                    }
+                    finally
+                    {
+                        _suppressProcessEvent = false;
+                    }
+                },
+                err =>
+                {
+                    _loadingPackages = false;
+                    return true;
+                });
+        }
+
+        /// <summary>
+        /// 应用进程过滤：解析包名对应的 pid 后重启日志流。
+        /// 应用没有运行中的进程时不切换过滤条件，避免日志流变成空白而看不出原因。
+        /// </summary>
+        private void ApplyProcessFilter(string text)
+        {
+            string value = (text ?? string.Empty).Trim();
+            if (value.Length == 0) value = AllProcessesText;
+
+            Trace("ApplyProcessFilter in=[" + (text ?? "<null>") + "] value=[" + value + "]");
+
+            if (value == AllProcessesText)
+            {
+                SetProcessText(AllProcessesText);
+
+                if (_pidFilter == 0 && _uidFilter == 0 && _processPackage == null) return;
+
+                _pidFilter = 0;
+                _uidFilter = 0;
+                _processPackage = null;
+                ClearLocal();
+                StartStream();
+                return;
+            }
+
+            // 先把输入框切到选中值：查 pid 是异步的，这段时间里任何一次失焦都会把旧文字还原回去，
+            // 表现就是「选了但马上变成全部进程」
+            SetProcessText(value);
+
+            // pidof 与系统版本一次问完：Android 7.0 以下没有 logcat --pid，提前拦下比让日志流空跑更清楚
+            string script = "echo @@P; pidof " + value + "; echo @@S; getprop ro.build.version.sdk";
+            CmdExecutor.ExecuteCommandAndReturnAsync(
+                new[] { _adbPath + " -s " + Globals.QuoteSerial(_serial) + " shell \"" + script + "\"" },
+                result =>
+                {
+                    string pidText;
+                    string sdkText;
+                    ParseMarkedValue(result, out pidText, out sdkText);
+                    Trace("pidof done for [" + value + "] pidText=[" + pidText + "] sdkText=[" + sdkText + "]");
+
+                    int sdk;
+                    if (int.TryParse((sdkText ?? string.Empty).Trim(), out sdk) && sdk > 0 && sdk < 24)
+                    {
+                        _processPackage = null;
+                        _pidFilter = 0;
+                        _uidFilter = 0;
+                        SetProcessText(AllProcessesText);
+                        ClearLocal();
+                        StartStream();
+
+                        UpdateStatus("设备为 Android " + sdk + "，不支持 logcat 按进程过滤，仍显示全部进程日志");
+                        return;
+                    }
+
+                    int pid = ParseFirstPid(pidText);
+                    if (pid <= 0)
+                    {
+                        // 应用没在跑：pidof 查不到，改用 UID 过滤，它之后启动的日志也能收到
+                        int uid;
+                        if (_packageUid.TryGetValue(value, out uid) && uid > 0)
+                        {
+                            _processPackage = value;
+                            _pidFilter = 0;
+                            _uidFilter = uid;
+                            SetProcessText(value);
+
+                            ClearLocal();
+                            StartStream();
+                            UpdateStatus("应用「" + value + "」当前没有运行中的进程，已按 UID " + uid
+                                + " 过滤，它启动后的日志会显示在这里");
+                            return;
+                        }
+
+                        _processPackage = null;
+                        _pidFilter = 0;
+                        _uidFilter = 0;
+                        SetProcessText(AllProcessesText);
+
+                        ClearLocal();
+                        StartStream();
+                        UpdateStatus("应用「" + value + "」当前没有运行中的进程，仍显示全部进程日志");
+                        return;
+                    }
+
+                    _processPackage = value;
+                    _pidFilter = pid;
+                    _uidFilter = 0;
+                    SetProcessText(value);
+
+                    ClearLocal();
+                    StartStream();
+                },
+                err =>
+                {
+                    UpdateStatus("查询「" + value + "」的进程失败：" + FirstLineOf(err));
+                    return true;
+                });
+        }
+
+        /// <summary>从 pidof 输出里取第一个整数（多个进程时取首个）。</summary>
+        private static int ParseFirstPid(string output)
+        {
+            if (string.IsNullOrWhiteSpace(output)) return 0;
+
+            foreach (string raw in output.Split(new[] { ' ', '\t', '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                int pid;
+                if (int.TryParse(raw.Trim(), out pid) && pid > 0) return pid;
+            }
+            return 0;
+        }
+
+        /// <summary>按 @@P / @@S 标记拆出 pidof 与系统版本两段输出。</summary>
+        private static void ParseMarkedValue(string output, out string pidText, out string sdkText)
+        {
+            pidText = string.Empty;
+            sdkText = string.Empty;
+            if (string.IsNullOrWhiteSpace(output)) return;
+
+            string section = null;
+            foreach (string raw in output.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                string line = raw.Trim();
+                if (line.Length == 0) continue;
+
+                if (line.StartsWith("@@", StringComparison.Ordinal))
+                {
+                    // 命令回显行同时含 shell 与多个标记，跳过
+                    if (line.IndexOf("shell", StringComparison.OrdinalIgnoreCase) >= 0) continue;
+                    section = line.Substring(2).Trim();
+                    continue;
+                }
+
+                if (section == "P") pidText += line;
+                else if (section == "S") sdkText += line;
+            }
+        }
+
+        private static string FirstLineOf(string text)
+        {
+            if (string.IsNullOrWhiteSpace(text)) return "未知错误";
+            string[] lines = text.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+            return lines.Length == 0 ? text.Trim() : lines[0].Trim();
         }
 
         /// <summary>按当前缓冲更新组合框本身的悬停说明。</summary>
@@ -455,6 +1123,11 @@ namespace AdbTools.Windows
                 sb.AppendLine("设备名称：" + _deviceName);
                 sb.AppendLine("序列号：" + _serial);
                 sb.AppendLine("缓冲：" + _buffer);
+                sb.AppendLine("进程：" + (string.IsNullOrEmpty(_processPackage)
+                    ? "-"
+                    : _processPackage
+                      + (_pidFilter > 0 ? "（pid " + _pidFilter + "）"
+                          : (_uidFilter > 0 ? "（uid " + _uidFilter + "，未运行）" : "（未过滤）"))));
                 sb.AppendLine("关键字：" + (_keyword.Length > 0 ? _keyword : "-"));
                 sb.AppendLine(new string('-', 60));
                 foreach (LogLine line in _visible)
@@ -491,6 +1164,15 @@ namespace AdbTools.Windows
 
         private void Restart_Click(object sender, RoutedEventArgs e)
         {
+            // 按进程过滤时先重新解析 pid：应用重启后 pid 会变，直接重连会收不到日志
+            if (!string.IsNullOrEmpty(_processPackage))
+            {
+                _pidFilter = 0;
+                _uidFilter = 0;
+                ApplyProcessFilter(_processPackage);
+                return;
+            }
+
             ClearLocal();
             StartStream();
         }
@@ -508,8 +1190,12 @@ namespace AdbTools.Windows
             if (_closing || generation != _streamGeneration) return;
 
             bool useTail = !_tailDisabled;
+            int pid = _pidFilter;
+            int uid = _uidFilter;
             string arguments = "-s " + Globals.QuoteSerial(_serial)
                 + " logcat -b " + _buffer
+                + (pid > 0 ? " --pid=" + pid : string.Empty)
+                + (uid > 0 ? " --uid=" + uid : string.Empty)
                 + (useTail ? " -T " + InitialTailLines : string.Empty)
                 + " -v threadtime";
 
@@ -859,6 +1545,14 @@ namespace AdbTools.Windows
 
             string text = hint ??
                 ("缓冲 " + _buffer + "    共接收 " + rawCount + " 行，显示 " + _visible.Count + " 行");
+            if (hint == null && _pidFilter > 0)
+            {
+                text += "    PID " + _pidFilter;
+            }
+            if (hint == null && _uidFilter > 0)
+            {
+                text += "    UID " + _uidFilter;
+            }
             if (hint == null && _paused) text += "（已暂停）";
 
             if (hint == null)

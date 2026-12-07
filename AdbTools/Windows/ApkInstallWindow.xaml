@@ -399,6 +399,19 @@
                                 Style="{StaticResource RemoveToolButtonStyle}"
                                 ToolTip="从安装列表中移除当前勾选的 APK"
                                 Click="RemoveButton_Click" />
+                        <Rectangle Width="1" Height="18" Fill="#FFE5E7EB" Margin="10,0,8,0"
+                                   VerticalAlignment="Center" />
+                        <CheckBox x:Name="overwriteCheck" Content="覆盖安装" FontSize="12.5"
+                                  Foreground="#FF374151" VerticalAlignment="Center" Cursor="Hand"
+                                  ToolTip="adb install -r：设备上已存在同包名应用时保留数据覆盖安装"/>
+                        <CheckBox x:Name="grantCheck" Content="授予全部权限" FontSize="12.5"
+                                  Foreground="#FF374151" Margin="10,0,0,0" VerticalAlignment="Center"
+                                  Cursor="Hand"
+                                  ToolTip="adb install -g：安装时授予该应用声明的全部运行时权限（Android 6.0 及以上）"/>
+                        <CheckBox x:Name="distributeCheck" Content="同时装到其他设备" FontSize="12.5"
+                                  Foreground="#FF374151" Margin="10,0,0,0" VerticalAlignment="Center"
+                                  Cursor="Hand"
+                                  ToolTip="主设备安装成功后，把同一批安装成功的应用按相同参数再装到其余已连接设备"/>
                     </StackPanel>
 
                     <!-- 中：状态文字，共N项·已选M 合并显示 -->

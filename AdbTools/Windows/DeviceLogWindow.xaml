@@ -3,13 +3,16 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:customcontrol="clr-namespace:AdbTools.CustomControl"
         mc:Ignorable="d"
-        Title="设备日志" Height="752" Width="1056" MinHeight="552" MinWidth="852"
+        Title="设备日志" Height="752" Width="1100" MinHeight="552" MinWidth="940"
         WindowStartupLocation="CenterScreen" Background="Transparent" FontSize="13"
         WindowStyle="None" AllowsTransparency="True" ResizeMode="CanResize"
         UseLayoutRounding="True" SnapsToDevicePixels="True"
         TextOptions.TextFormattingMode="Display" TextOptions.TextRenderingMode="ClearType"
-        Loaded="Window_Loaded" Closing="Window_Closing">
+        Loaded="Window_Loaded" Closing="Window_Closing"
+        PreviewMouseDown="Window_PreviewMouseDown"
+        Deactivated="Window_Deactivated">
     <Window.Resources>
         <!-- 标签文字 -->
         <Style x:Key="FieldLabel" TargetType="TextBlock">
@@ -17,6 +20,41 @@
             <Setter Property="FontSize" Value="13"/>
             <Setter Property="VerticalAlignment" Value="Center"/>
             <Setter Property="Margin" Value="0,0,5,0"/>
+        </Style>
+
+        <!-- 包名候选项：观感对齐全局下拉框（UserComboBox 的 ComboBoxItem），
+             只是不吃焦点（焦点必须留在输入框里，否则点击/方向键会打断输入） -->
+        <Style x:Key="PackageListItem" TargetType="ListBoxItem">
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="MinHeight" Value="25"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="Foreground" Value="#FF1F2937"/>
+            <Setter Property="ToolTip" Value="{Binding}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Grid Background="Transparent">
+                            <Border x:Name="itemBg" Background="Transparent" CornerRadius="4" Margin="2"/>
+                            <ContentPresenter Margin="12,6" HorizontalAlignment="Left" VerticalAlignment="Center"/>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="itemBg" Property="Background" Value="#FFEFF6FF"/>
+                                <Setter Property="Foreground" Value="#FF2A9FFF"/>
+                            </Trigger>
+                            <MultiTrigger>
+                                <MultiTrigger.Conditions>
+                                    <Condition Property="IsSelected" Value="False"/>
+                                    <Condition Property="IsMouseOver" Value="True"/>
+                                </MultiTrigger.Conditions>
+                                <Setter TargetName="itemBg" Property="Background" Value="#FFEFF6FF"/>
+                                <Setter Property="Foreground" Value="#FF2A9FFF"/>
+                            </MultiTrigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
 
         <!-- 通用按钮：白底 + 描边 + 圆角；悬停/按下用半透明遮罩统一加深，
@@ -198,6 +236,7 @@
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="*"/>
                 </Grid.ColumnDefinitions>
 
@@ -209,13 +248,28 @@
                 </StackPanel>
 
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="应用" Style="{StaticResource FieldLabel}"/>
+                    <!-- 输入框和候选列表分开：ComboBox 的可编辑模式在候选项变化时会重写自己的文本框，
+                         光标会被顶回开头、输入也被打断，这里用独立 TextBox + Popup 列表，输入期间不碰它 -->
+                    <Grid Width="264" Height="28" Margin="0,0,16,0">
+                        <TextBox x:Name="processInput" Style="{StaticResource UserTextBox}"
+                                 Height="28" Padding="8,0" VerticalContentAlignment="Center"
+                                 ToolTipService.ShowDuration="20000"
+                                 TextChanged="ProcessInput_TextChanged"
+                                 PreviewKeyDown="ProcessInput_PreviewKeyDown"
+                                 PreviewMouseLeftButtonDown="ProcessInput_PreviewMouseLeftButtonDown"
+                                 LostKeyboardFocus="ProcessInput_LostKeyboardFocus"/>
+                    </Grid>
+                </StackPanel>
+
+                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
                     <TextBlock Text="级别" Style="{StaticResource FieldLabel}"/>
                     <ComboBox x:Name="levelBox" Width="132" Height="28" Margin="0,0,16,0"
                               IsEditable="False" ToolTipService.ShowDuration="20000"
                               SelectionChanged="Level_SelectionChanged"/>
                 </StackPanel>
 
-                <Grid Grid.Column="2" VerticalAlignment="Center">
+                <Grid Grid.Column="3" VerticalAlignment="Center">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="*"/>
@@ -304,5 +358,22 @@
         </Grid>
         </Border>
       </Grid>
+
+      <!-- 候选列表是窗口内的覆盖层，不再用 Popup：Popup 属于独立窗口，
+           点它会让主窗口失活、输入框丢焦点，点击会被吞掉，选中值还会被还原。
+           外壳直接用 MenuCard，和全局下拉框（UserComboBox 的弹出层）同一套白底/圆角/描边/投影 -->
+      <Canvas x:Name="processOverlay" Margin="16" Panel.ZIndex="200">
+          <customcontrol:MenuCard x:Name="processDropDown" Visibility="Collapsed"
+                                  HorizontalContentAlignment="Stretch"
+                                  PreviewMouseLeftButtonDown="ProcessDropDown_PreviewMouseLeftButtonDown">
+              <ListBox x:Name="processList" MaxHeight="280" Margin="4,2"
+                       BorderThickness="0" Background="Transparent"
+                       Focusable="False"
+                       ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                       ScrollViewer.VerticalScrollBarVisibility="Auto"
+                       ItemContainerStyle="{StaticResource PackageListItem}"
+                       SelectionChanged="ProcessList_SelectionChanged"/>
+          </customcontrol:MenuCard>
+      </Canvas>
     </Grid>
 </Window>

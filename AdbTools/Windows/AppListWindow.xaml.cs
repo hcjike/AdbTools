@@ -787,6 +787,9 @@ namespace AdbTools.Windows
             menu.Items.Add(new Separator());
             menu.Items.Add(CreateMenuItem("复制包名", itemStyle, () => CopyText(app.PackageName, "包名"), "IconCopy"));
             menu.Items.Add(CreateMenuItem("复制 APK 路径", itemStyle, () => CopyText(app.ApkPath, "APK 路径"), "IconCopy"));
+            menu.Items.Add(new Separator());
+            menu.Items.Add(CreateMenuItem("导出 APK", itemStyle, () => ExportApk(app), "IconDownload"));
+            menu.Items.Add(CreateMenuItem("启动并测速", itemStyle, () => LaunchTimed(app), "IconPulse"));
             menu.Items.Add(CreateMenuItem("解析应用", itemStyle, () => ReResolveName(app), "IconSearch"));
 
             menu.PlacementTarget = button;
@@ -818,6 +821,226 @@ namespace AdbTools.Windows
                 SetStatus("复制" + name + "失败", ErrorBrush);
                 ShowActionTip("复制" + name + "失败", false);
             }
+        }
+
+        /// <summary>
+        /// 导出已安装应用：把设备上的 APK 拉到用户选择的文件夹，文件名用包名。
+        /// 只导出列表里记录的那一个路径（split 包为 base.apk），不改动设备。
+        /// </summary>
+        private void ExportApk(AppInfo app)
+        {
+            if (app == null) return;
+
+            if (string.IsNullOrWhiteSpace(app.ApkPath))
+            {
+                SetStatus("该应用没有可导出的 APK 路径", ErrorBrush);
+                ShowActionTip("该应用没有可导出的 APK 路径", false);
+                return;
+            }
+
+            string folder;
+            using (var dialog = new System.Windows.Forms.FolderBrowserDialog())
+            {
+                dialog.Description = "选择 APK 导出位置";
+                dialog.ShowNewFolderButton = true;
+                if (dialog.ShowDialog() != System.Windows.Forms.DialogResult.OK) return;
+                folder = dialog.SelectedPath;
+            }
+
+            if (string.IsNullOrWhiteSpace(folder)) return;
+
+            string fileName = (string.IsNullOrWhiteSpace(app.PackageName) ? "app" : app.PackageName) + ".apk";
+            string destination = System.IO.Path.Combine(folder, fileName);
+
+            SetStatus("正在导出 " + fileName + "…", NormalBrush, false);
+            CmdExecutor.ExecuteCommandAndReturnAsync(
+                Command("pull \"" + app.ApkPath + "\" \"" + destination + "\""),
+                result =>
+                {
+                    if (!System.IO.File.Exists(destination))
+                    {
+                        SetStatus("导出失败", ErrorBrush);
+                        ShowActionTip("导出 " + fileName + " 失败", false);
+                        return;
+                    }
+
+                    SetStatus("已导出到 " + destination, OkBrush);
+                    ShowActionTip("已导出 " + fileName, true);
+                },
+                err =>
+                {
+                    SetStatus("导出失败", ErrorBrush);
+                    ShowActionTip("导出 " + fileName + " 失败，请检查设备连接", false);
+                    return true;
+                });
+        }
+
+        /// <summary>
+        /// 启动并测速：先解析 LAUNCHER 组件，再用 <c>am start -W</c> 启动一次，
+        /// 把 TotalTime / WaitTime / 启动方式展示出来。会真的拉起应用，属于用户主动操作。
+        /// </summary>
+        private void LaunchTimed(AppInfo app)
+        {
+            if (app == null) return;
+
+            SetStatus("正在解析启动组件…", NormalBrush, false);
+            CmdExecutor.ExecuteCommandAndReturnAsync(
+                Command("shell cmd package resolve-activity --brief -c android.intent.category.LAUNCHER "
+                    + app.PackageName),
+                result =>
+                {
+                    string component = FindLauncherComponent(result);
+                    if (component == null)
+                    {
+                        SetStatus("没有找到可启动的界面", ErrorBrush);
+                        ShowActionTip("该应用没有可启动的界面，可能是服务或已卸载", false);
+                        return;
+                    }
+
+                    SetStatus("正在启动并测速…", NormalBrush, false);
+                    CmdExecutor.ExecuteCommandAndReturnAsync(
+                        Command("shell am start -W -n " + component),
+                        launchResult =>
+                        {
+                            if (launchResult.IndexOf("Status: ok", StringComparison.OrdinalIgnoreCase) < 0)
+                            {
+                                string reason = FirstMeaningfulLine(launchResult);
+                                SetStatus("启动失败：" + reason, ErrorBrush);
+                                ShowActionTip("启动失败：" + reason, false);
+                                return;
+                            }
+
+                            int total = ExtractNumber(launchResult, "TotalTime:");
+                            int wait = ExtractNumber(launchResult, "WaitTime:");
+                            string state = ExtractWord(launchResult, "LaunchState:");
+
+                            StringBuilder text = new StringBuilder();
+                            text.AppendLine("应用：" + DescribeAppLabel(app.PackageName));
+                            text.AppendLine("组件：" + component);
+                            if (!string.IsNullOrEmpty(state))
+                            {
+                                text.AppendLine("启动方式：" + DescribeLaunchState(state));
+                            }
+                            text.AppendLine("TotalTime：" + total + " ms（应用自身启动耗时）");
+                            text.AppendLine("WaitTime：" + wait + " ms（包含系统调度与首帧）");
+
+                            SetStatus("启动完成：TotalTime " + total + " ms", OkBrush);
+                            Dialogs.Show(text.ToString().TrimEnd(), "启动测速",
+                                MessageBoxImage.Information, this);
+                        },
+                        err =>
+                        {
+                            string reason = FirstMeaningfulLine(err);
+                            SetStatus("启动失败：" + reason, ErrorBrush);
+                            ShowActionTip("启动失败：" + reason, false);
+                            return true;
+                        });
+                },
+                err =>
+                {
+                    string reason = FirstMeaningfulLine(err);
+                    SetStatus("解析启动组件失败：" + reason, ErrorBrush);
+                    ShowActionTip("解析启动组件失败：" + reason, false);
+                    return true;
+                });
+        }
+
+        /// <summary>从缓存里取应用名，取不到就用包名。</summary>
+        private string DescribeAppLabel(string packageName)
+        {
+            try
+            {
+                Dictionary<string, string> labels = AppLabelStore.GetLabels(_deviceKey, new[] { packageName });
+                string label;
+                if (labels.TryGetValue(packageName, out label) && !string.IsNullOrWhiteSpace(label))
+                {
+                    return label;
+                }
+            }
+            catch (Exception)
+            {
+                // 取不到名称不影响测速结果
+            }
+            return packageName;
+        }
+
+        /// <summary>解析 resolve-activity 的输出：最后一行形如 com.pkg/.MainActivity。</summary>
+        private static string FindLauncherComponent(string output)
+        {
+            if (string.IsNullOrWhiteSpace(output)) return null;
+
+            string found = null;
+            foreach (string raw in output.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                string line = raw.Trim();
+                if (line.Length == 0) continue;
+                if (line.IndexOf('/') < 0) continue;
+                if (line.IndexOf(' ') >= 0) continue;
+                if (!line.Contains(".")) continue;
+
+                found = line;
+            }
+            return found;
+        }
+
+        /// <summary>取「关键字 数字」里的数字，取不到返回 0。</summary>
+        private static int ExtractNumber(string text, string key)
+        {
+            if (string.IsNullOrEmpty(text)) return 0;
+
+            int index = text.IndexOf(key, StringComparison.OrdinalIgnoreCase);
+            if (index < 0) return 0;
+
+            int start = index + key.Length;
+            while (start < text.Length && (text[start] == ' ' || text[start] == '\t')) start++;
+
+            int end = start;
+            while (end < text.Length && char.IsDigit(text[end])) end++;
+
+            int value;
+            return end > start && int.TryParse(text.Substring(start, end - start), out value) ? value : 0;
+        }
+
+        /// <summary>取「关键字 单词」里的单词，取不到返回 null。</summary>
+        private static string ExtractWord(string text, string key)
+        {
+            if (string.IsNullOrEmpty(text)) return null;
+
+            int index = text.IndexOf(key, StringComparison.OrdinalIgnoreCase);
+            if (index < 0) return null;
+
+            int start = index + key.Length;
+            while (start < text.Length && (text[start] == ' ' || text[start] == '\t')) start++;
+
+            int end = start;
+            while (end < text.Length && !char.IsWhiteSpace(text[end])) end++;
+
+            return end > start ? text.Substring(start, end - start).Trim() : null;
+        }
+
+        private static string DescribeLaunchState(string state)
+        {
+            switch ((state ?? string.Empty).Trim().ToUpperInvariant())
+            {
+                case "COLD": return "冷启动";
+                case "WARM": return "温启动";
+                case "HOT": return "热启动（已在前台）";
+                default: return state;
+            }
+        }
+
+        /// <summary>挑一行适合放进提示的错误信息。</summary>
+        private static string FirstMeaningfulLine(string text)
+        {
+            if (string.IsNullOrWhiteSpace(text)) return "未知错误";
+
+            foreach (string raw in text.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                string line = raw.Trim();
+                if (line.Length == 0) continue;
+                return line.Length > 160 ? line.Substring(0, 160) : line;
+            }
+            return text.Trim();
         }
 
         /// <summary>单条/多选统一执行入口：顺序执行、逐条更新行状态、最后汇总结果。</summary>

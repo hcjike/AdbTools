@@ -1,3 +1,4 @@
+using AdbTools.AppManagement;
 using AdbTools.bean;
 using Microsoft.Win32;
 using System;
@@ -39,6 +40,9 @@ namespace AdbTools.Windows
         private readonly ICollectionView _view;
         private readonly Device _device;
         private readonly string _adbPath;
+
+        /// <summary>分发安装时用来取当前已连接设备；为空表示不支持分发。</summary>
+        private readonly Func<IEnumerable<Device>> _deviceProvider;
         private int _deviceSdk;
         private readonly SemaphoreSlim _parseSemaphore = new SemaphoreSlim(ParseConcurrency);
 
@@ -72,7 +76,8 @@ namespace AdbTools.Windows
         private bool _lastDropValid;
         private string _lastDropHint;
 
-        public ApkInstallWindow(IEnumerable<string> paths, Device device, string adbPath)
+        public ApkInstallWindow(IEnumerable<string> paths, Device device, string adbPath,
+            Func<IEnumerable<Device>> deviceProvider = null)
         {
             InitializeComponent();
 
@@ -85,6 +90,10 @@ namespace AdbTools.Windows
 
             _device = device;
             _adbPath = adbPath;
+            _deviceProvider = deviceProvider;
+
+            // 没有设备来源时不提供分发选项，避免出现无效开关
+            if (deviceProvider == null) distributeCheck.Visibility = Visibility.Collapsed;
             _deviceSdk = device == null ? 0 : device.SdkVersion;
             deviceText.Text = device == null ? string.Empty : device.ShowDeviceName;
 
@@ -175,14 +184,32 @@ namespace AdbTools.Windows
                     {
                         if (_closed) return;
 
+                        // 拆分安装包（.apks / .xapk / .apkm）先解包：用 base APK 读取信息，全部 APK 留给 install-multiple
+                        string parsePath = item.FilePath;
+                        if (SplitPackage.IsSplitPackage(item.FilePath))
+                        {
+                            try
+                            {
+                                SplitPackage.Extracted extracted = SplitPackage.Extract(item.FilePath);
+                                item.SplitApkPaths = extracted.ApkPaths;
+                                item.SplitDirectory = extracted.Directory;
+                                parsePath = extracted.BaseApkPath;
+                            }
+                            catch (Exception)
+                            {
+                                // 解包失败时保留文件名兜底，安装阶段会给出明确原因
+                                item.SplitApkPaths = null;
+                            }
+                        }
+
                         string label;
                         string packageName;
                         int minSdkVersion;
                         string versionName;
-                        ApkInfoReader.Read(item.FilePath, out label, out packageName, out minSdkVersion, out versionName);
+                        ApkInfoReader.Read(parsePath, out label, out packageName, out minSdkVersion, out versionName);
 
                         // 图标只读到内存，不做缓存、不落盘；失败时保持占位图
-                        ImageSource icon = ApkIconMemoryReader.Read(item.FilePath);
+                        ImageSource icon = ApkIconMemoryReader.Read(parsePath);
 
                         if (!_closed)
                         {
@@ -416,6 +443,10 @@ namespace AdbTools.Windows
             invertButton.IsEnabled = editable;
             addButton.IsEnabled = editable;
             removeButton.IsEnabled = editable && SelectedCount > 0;
+            // 安装选项在安装期间锁定，避免中途改变本批次的安装方式
+            overwriteCheck.IsEnabled = editable;
+            grantCheck.IsEnabled = editable;
+            distributeCheck.IsEnabled = editable;
             startButton.Content = _finished ? "再次安装" : "开始安装";
             startButton.IsEnabled = editable && _parsingDone && SelectedCount > 0;
             cancelButton.Content = _finished ? "关闭" : "取消";
@@ -601,7 +632,7 @@ namespace AdbTools.Windows
 
             OpenFileDialog dialog = new OpenFileDialog
             {
-                Filter = "APK 文件 (*.apk;*.apk.*)|*.apk;*.apk.*",
+                Filter = "安装包 (*.apk;*.apk.*;*.apks;*.xapk;*.apkm)|*.apk;*.apk.*;*.apks;*.xapk;*.apkm",
                 FilterIndex = 1,
                 Multiselect = true,
                 RestoreDirectory = true
@@ -847,10 +878,26 @@ namespace AdbTools.Windows
             }));
 
             string original = item.FilePath;
-            string installPath;
+            bool isSplit = item.SplitApkPaths != null && item.SplitApkPaths.Length > 0;
+            string installPath = null;
+            string[] installPaths;
             try
             {
-                installPath = PrepareInstallFile(original);
+                if (SplitPackage.IsSplitPackage(original))
+                {
+                    if (!isSplit)
+                    {
+                        throw new InvalidOperationException("拆分安装包解包失败，请确认文件完整后重新添加");
+                    }
+
+                    // 拆分包已经解到缓存目录，直接整组安装，不再复制
+                    installPaths = item.SplitApkPaths;
+                }
+                else
+                {
+                    installPath = PrepareInstallFile(original);
+                    installPaths = new[] { installPath };
+                }
             }
             catch (Exception ex)
             {
@@ -864,8 +911,17 @@ namespace AdbTools.Windows
             }
 
             string serialArg = Globals.QuoteSerial(_device == null ? null : _device.DeviceMark);
+
+            // 安装参数在开始时确定，整批一致：-r 覆盖安装保留数据，-g 安装时授予全部权限
+            string installArgs = (overwriteCheck.IsChecked == true ? " -r" : string.Empty)
+                + (grantCheck.IsChecked == true ? " -g" : string.Empty);
+
+            // 拆分包走 install-multiple，一次下发 base 与全部 split
+            string verb = isSplit ? "install-multiple" : "install";
+            string fileArgs = string.Join(" ", installPaths.Select(path => "\"" + path + "\""));
+
             CmdExecutor.ExecuteCommandAndReturnAsync(
-                new[] { $"{_adbPath} -s {serialArg} install \"{installPath}\"" },
+                new[] { $"{_adbPath} -s {serialArg} {verb}{installArgs} {fileArgs}" },
                 result =>
                 {
                     DeleteTempInstallFile(installPath, original);
@@ -923,9 +979,121 @@ namespace AdbTools.Windows
             int skipped = _items.Count(i => i.InstallState == ApkInstallState.Skipped
                 || i.InstallState == ApkInstallState.Unselected);
 
+            // 分发只针对本轮安装成功的应用，先取出来再清空本轮状态
+            ApkInstallItem[] installed = _installItems == null
+                ? new ApkInstallItem[0]
+                : _installItems.Where(i => i.InstallState == ApkInstallState.Success).ToArray();
+
             Finish(success, fail, skipped);
             ReportInstallSummary();
             _installItems = null;
+
+            StartDistribution(installed);
+        }
+
+        /// <summary>
+        /// 批量分发：把本轮安装成功的应用按相同参数再装到其余已连接设备。
+        /// 一次下发全部命令，按输出里的 Success / Failure 统计结果，避免逐条回调拖慢流程。
+        /// </summary>
+        private void StartDistribution(ApkInstallItem[] installed)
+        {
+            if (_closed || installed == null || installed.Length == 0) return;
+            if (distributeCheck.IsChecked != true || _deviceProvider == null) return;
+
+            List<Device> targets = _deviceProvider()
+                .Where(d => d != null && !string.IsNullOrEmpty(d.DeviceMark))
+                .Where(d => _device == null
+                    || !string.Equals(d.DeviceMark, _device.DeviceMark, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+
+            if (targets.Count == 0)
+            {
+                summaryText.Text = "没有其他已连接设备，未分发";
+                return;
+            }
+
+            string installArgs = (overwriteCheck.IsChecked == true ? " -r" : string.Empty)
+                + (grantCheck.IsChecked == true ? " -g" : string.Empty);
+
+            List<string> commands = new List<string>();
+            List<string> tempFiles = new List<string>();
+
+            try
+            {
+                foreach (Device target in targets)
+                {
+                    foreach (ApkInstallItem item in installed)
+                    {
+                        bool isSplit = item.SplitApkPaths != null && item.SplitApkPaths.Length > 0;
+                        string[] paths;
+                        if (isSplit)
+                        {
+                            paths = item.SplitApkPaths;
+                        }
+                        else
+                        {
+                            string temp = PrepareInstallFile(item.FilePath);
+                            tempFiles.Add(temp);
+                            paths = new[] { temp };
+                        }
+
+                        string fileArgs = string.Join(" ", paths.Select(path => "\"" + path + "\""));
+                        commands.Add(_adbPath + " -s " + target.SerialArg
+                            + (isSplit ? " install-multiple" : " install") + installArgs + " " + fileArgs);
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                foreach (string file in tempFiles) DeleteTempInstallFile(file, null);
+                summaryText.Text = "分发准备失败：" + Globals.DescribeInstallError(ex.Message);
+                return;
+            }
+
+            _busy = true;
+            UpdateButtons();
+            summaryText.Text = "正在分发到 " + targets.Count + " 台设备，共 " + commands.Count + " 个任务…";
+
+            CmdExecutor.ExecuteCommandAndReturnAsync(commands.ToArray(),
+                result =>
+                {
+                    foreach (string file in tempFiles) DeleteTempInstallFile(file, null);
+
+                    int ok = CountOccurrences(result, "Success");
+                    int bad = CountOccurrences(result, "Failure");
+
+                    _busy = false;
+                    UpdateButtons();
+                    summaryText.Text = "已分发到 " + targets.Count + " 台设备：成功 " + ok
+                        + " 个" + (bad > 0 ? "，失败 " + bad + " 个" : string.Empty);
+                    InstallLog.Write("分发安装：{0} 台设备 / {1} 个应用，成功 {2}，失败 {3}",
+                        targets.Count, installed.Length, ok, bad);
+                },
+                err =>
+                {
+                    foreach (string file in tempFiles) DeleteTempInstallFile(file, null);
+
+                    _busy = false;
+                    UpdateButtons();
+                    summaryText.Text = "分发失败：" + Globals.DescribeInstallError(err);
+                    InstallLog.Write("分发安装失败：{0}", err);
+                    return true;
+                });
+        }
+
+        /// <summary>统计输出里某关键字出现的次数（adb 每个任务输出一行 Success 或 Failure）。</summary>
+        private static int CountOccurrences(string text, string keyword)
+        {
+            if (string.IsNullOrEmpty(text)) return 0;
+
+            int count = 0;
+            int index = 0;
+            while ((index = text.IndexOf(keyword, index, StringComparison.OrdinalIgnoreCase)) >= 0)
+            {
+                count++;
+                index += keyword.Length;
+            }
+            return count;
         }
 
         private void ReportInstallSummary()
@@ -1031,6 +1199,8 @@ namespace AdbTools.Windows
 
         private static void DeleteTempInstallFile(string installPath, string originalPath)
         {
+            // 拆分安装包没有单份临时 APK，installPath 为空
+            if (string.IsNullOrEmpty(installPath)) return;
             if (string.Equals(installPath, originalPath, StringComparison.OrdinalIgnoreCase)) return;
 
             string cacheRoot = Globals.CacheDirectory.TrimEnd(Path.DirectorySeparatorChar)
@@ -1058,6 +1228,16 @@ namespace AdbTools.Windows
             }
             catch { }
             _errorWindow = null;
+
+            // 拆分包的解包目录随窗口关闭一起清理，失败留给启动时的缓存清理
+            foreach (ApkInstallItem item in _items)
+            {
+                if (!string.IsNullOrEmpty(item.SplitDirectory))
+                {
+                    SplitPackage.Cleanup(item.SplitDirectory);
+                    item.SplitDirectory = null;
+                }
+            }
         }
 
         private static string FormatSize(string path)

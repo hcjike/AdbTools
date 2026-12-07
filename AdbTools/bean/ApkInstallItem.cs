@@ -52,6 +52,15 @@ namespace AdbTools.bean
 
         public string FilePath { get; }
 
+        /// <summary>
+        /// split 安装包（.apks / .xapk）解出的 APK 列表；null 表示普通单 APK。
+        /// 由解析阶段填充，安装时改走 install-multiple。
+        /// </summary>
+        public string[] SplitApkPaths { get; set; }
+
+        /// <summary>split 包的解包目录，窗口关闭时整体删除。</summary>
+        public string SplitDirectory { get; set; }
+
         public string Label
         {
             get { return _label; }

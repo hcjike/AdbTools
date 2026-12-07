@@ -14,6 +14,9 @@ namespace AdbTools.Common
     public delegate void ExecuteResult(string result);
     public delegate bool ExecuteErrResult(string err);
 
+    /// <summary>流式输出回调：一次拿到若干行（已按时间/长度合并），不保证整行对齐。</summary>
+    public delegate void ExecuteChunkResult(string chunk);
+
     public class CmdExecutor
     {
         /// <summary>
@@ -65,7 +68,29 @@ namespace AdbTools.Common
             if (timeout <= 0) timeout = DefaultTimeoutSeconds;
 
             // 命令最长可能阻塞到超时，用后台线程：既不会拖住进程退出，也不占用线程池
-            var worker = new Thread(() => RunCommands(commands, executeResult, errorResult, timeout))
+            var worker = new Thread(() => RunCommands(commands, executeResult, errorResult, null, timeout))
+            {
+                IsBackground = true,
+                Name = "cmd-executor"
+            };
+            worker.Start();
+        }
+
+        /// <summary>
+        /// 流式执行：输出边产生边通过 chunkResult 回调（同样切回 UI 线程），
+        /// 进程结束后仍以 executeResult 回传完整输出。用于边读边渲染的场景。
+        /// </summary>
+        public static void ExecuteCommandStreamingAsync(string[] commands, ExecuteChunkResult chunkResult,
+            ExecuteResult executeResult, ExecuteErrResult errorResult, int timeout = DefaultTimeoutSeconds)
+        {
+            if (commands == null || commands.Length == 0)
+            {
+                NotifyUi(executeResult, string.Empty);
+                return;
+            }
+            if (timeout <= 0) timeout = DefaultTimeoutSeconds;
+
+            var worker = new Thread(() => RunCommands(commands, executeResult, errorResult, chunkResult, timeout))
             {
                 IsBackground = true,
                 Name = "cmd-executor"
@@ -75,7 +100,7 @@ namespace AdbTools.Common
 
         /// <summary>在后台线程执行命令并回传结果。</summary>
         private static void RunCommands(string[] commands, ExecuteResult executeResult,
-            ExecuteErrResult errorResult, int timeout)
+            ExecuteErrResult errorResult, ExecuteChunkResult chunkResult, int timeout)
         {
             string ret = string.Empty;
             string err = string.Empty;
@@ -105,7 +130,12 @@ namespace AdbTools.Common
                     // 例如 pm list packages / dumpsys 这类输出较大的命令会一直卡到超时。
                     var stdout = new StringBuilder();
                     var stderr = new StringBuilder();
-                    process.OutputDataReceived += (s, e) => AppendLine(stdout, e.Data);
+                    var pump = new ChunkPump(chunkResult);
+                    process.OutputDataReceived += (s, e) =>
+                    {
+                        AppendLine(stdout, e.Data);
+                        pump.Push(e.Data);
+                    };
                     process.ErrorDataReceived += (s, e) => AppendLine(stderr, e.Data);
 
                     process.Start();
@@ -146,6 +176,8 @@ namespace AdbTools.Common
                     }
 
                     WaitForOutputDrain(process);
+                    // 收尾时把缓冲区里剩下的行推出去，保证流式回调拿到最后一段
+                    pump.Flush();
 
                     ret = stdout.ToString();
                     err = stderr.ToString();
@@ -185,6 +217,113 @@ namespace AdbTools.Common
             catch
             {
                 // 无控制台或不允许修改时忽略，后续写入保持原行为
+            }
+        }
+
+        /// <summary>
+        /// 把每行输出攒成小块再推送：每行都切一次 UI 线程的话，
+        /// 像 thermal_zone、/proc/cpuinfo 这种上百行的输出会挤爆消息队列。
+        /// </summary>
+        private sealed class ChunkPump
+        {
+            /// <summary>距离上次推送超过该时长就合并推一次。</summary>
+            private const int FlushMs = 40;
+
+            /// <summary>缓冲区超过该长度立刻推送，避免读大段输出时延迟变大。</summary>
+            private const int FlushChars = 4096;
+
+            private readonly ExecuteChunkResult _callback;
+            private readonly StringBuilder _pending = new StringBuilder();
+            private readonly object _gate = new object();
+            private int _lastFlushTick;
+
+            public ChunkPump(ExecuteChunkResult callback)
+            {
+                _callback = callback;
+                _lastFlushTick = Environment.TickCount;
+            }
+
+            public void Push(string line)
+            {
+                if (_callback == null || line == null)
+                {
+                    return;
+                }
+
+                string chunk = null;
+                lock (_gate)
+                {
+                    _pending.AppendLine(line);
+
+                    int now = Environment.TickCount;
+                    if (_pending.Length >= FlushChars || unchecked(now - _lastFlushTick) >= FlushMs)
+                    {
+                        chunk = Take();
+                        _lastFlushTick = now;
+                    }
+                }
+
+                if (chunk != null)
+                {
+                    NotifyUiChunk(_callback, chunk);
+                }
+            }
+
+            public void Flush()
+            {
+                if (_callback == null)
+                {
+                    return;
+                }
+
+                string chunk;
+                lock (_gate)
+                {
+                    chunk = Take();
+                }
+
+                if (chunk != null)
+                {
+                    NotifyUiChunk(_callback, chunk);
+                }
+            }
+
+            /// <summary>取走缓冲区内容并清空；调用方需持有 _gate。</summary>
+            private string Take()
+            {
+                if (_pending.Length == 0)
+                {
+                    return null;
+                }
+
+                string text = _pending.ToString();
+                _pending.Clear();
+                return text;
+            }
+        }
+
+        /// <summary>把流式片段切回 UI 线程；应用正在退出时直接丢弃。</summary>
+        private static void NotifyUiChunk(ExecuteChunkResult callback, string chunk)
+        {
+            Application app = Application.Current;
+            if (app == null)
+            {
+                return;
+            }
+
+            Dispatcher dispatcher = app.Dispatcher;
+            if (dispatcher == null || dispatcher.HasShutdownStarted || dispatcher.HasShutdownFinished)
+            {
+                return;
+            }
+
+            try
+            {
+                dispatcher.BeginInvoke((Action)(() => callback(chunk)));
+            }
+            catch (Exception)
+            {
+                // 应用正在退出，忽略
             }
         }
 

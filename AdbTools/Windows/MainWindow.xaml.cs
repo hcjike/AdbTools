@@ -7,10 +7,13 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Net;
+using System.Net.Sockets;
 using System.Text;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -31,6 +34,7 @@ namespace AdbTools.Windows
     public partial class MainWindow : Window
     {
         public static RoutedCommand CommandF5 = new RoutedCommand();
+        public static RoutedCommand CommandF6 = new RoutedCommand();
         public static RoutedCommand CommandF8 = new RoutedCommand();
 
         public static string adbPath = "";
@@ -105,6 +109,11 @@ namespace AdbTools.Windows
                 CommandF5_Executed,
                 CommandF5_CanExecute);
 
+            CommandBinding commandF6Binding = new CommandBinding(
+                CommandF6,
+                CommandF6_Executed,
+                CommandF6_CanExecute);
+
             CommandBinding commandF8Binding = new CommandBinding(
                 CommandF8,
                 CommandF8_Executed,
@@ -112,6 +121,7 @@ namespace AdbTools.Windows
 
 
             this.CommandBindings.Add(commandF5Binding);
+            this.CommandBindings.Add(commandF6Binding);
             this.CommandBindings.Add(commandF8Binding);
 
             // 表头状态位是后台操作的观察者：操作清单变化时刷新显示
@@ -130,6 +140,16 @@ namespace AdbTools.Windows
         private void CommandF5_CanExecute(object sender, CanExecuteRoutedEventArgs e)
         {
             e.CanExecute = true; // 始终可以执行
+        }
+
+        private void CommandF6_Executed(object sender, ExecutedRoutedEventArgs e)
+        {
+            discoverDevice_Click(null, null);
+        }
+
+        private void CommandF6_CanExecute(object sender, CanExecuteRoutedEventArgs e)
+        {
+            e.CanExecute = true; // 始终可以执行：窗口已打开时重复按会带到前台并重新扫描
         }
 
         private void CommandF8_Executed(object sender, ExecutedRoutedEventArgs e)
@@ -325,6 +345,9 @@ namespace AdbTools.Windows
 
             // 屏幕参数窗口不依附主窗口，主界面退出时一并关闭
             ScreenSettingWindow.CloseOpen();
+            ScreenPowerWindow.CloseOpen();
+            DeviceInfoWindow.CloseOpen();
+            PortForwardWindow.CloseOpen();
 
             // 关闭所有远程控制窗口（按序列号登记），释放 adb 取流与解码资源
             RemoteControlWindow.CloseAll();
@@ -721,14 +744,14 @@ namespace AdbTools.Windows
                 return;
             }
 
-            const string failTip = "请检查 IP 与端口是否正确，设备是否已完成配对。";
-            CmdExecutor.ExecuteCommandAndReturnAsync($"{adbPath} connect {address}", result =>
+            CmdExecutor.ExecuteCommandAndReturnAsync(new[] { $"{adbPath} connect {address}" }, result =>
             {
-                if (string.IsNullOrWhiteSpace(result) || Globals.ContainsAny(result, "(10060)", "(10061)", "failed to connect"))
+                if (IsConnectFailure(result))
                 {
-                    operation.Fail("设备连接失败", address, failTip);
+                    DiagnoseConnectFailure(operation, address, result);
                     return;
                 }
+
                 Globals.AppSettings.LAST_DEVICE_ADDRESS = address;
 
                 string ip = address.Split(':')[0];
@@ -743,9 +766,311 @@ namespace AdbTools.Windows
                 operation.Succeed("连接成功");
             }, err =>
             {
-                operation.Fail("设备连接失败", address, FirstLine(err) + "\r\n" + failTip, err);
+                DiagnoseConnectFailure(operation, address, err);
                 return true;
+            }, 30);
+        }
+
+        /// <summary>adb connect 的输出是否为失败（空输出按失败处理，避免静默当作成功）。</summary>
+        private static bool IsConnectFailure(string output)
+        {
+            if (string.IsNullOrWhiteSpace(output)) return true;
+
+            // ContainsAny 区分大小写，adb 与系统报错的大小写并不统一，统一转小写再比
+            string text = output.ToLowerInvariant();
+
+            return Globals.ContainsAny(text,
+                "failed to connect", "failed to authenticate", "cannot connect", "unable to connect",
+                "connection refused", "actively refused", "积极拒绝", "拒绝",
+                "timed out", "timeout", "没有正确答复", "超时",
+                "no route to host", "network is unreachable", "unreachable",
+                "unable to resolve host", "name or service not known",
+                "unauthorized", "protocol fault", "connection reset",
+                "(10060)", "(10061)", "(10065)");
+        }
+
+        /// <summary>
+        /// 把 adb connect 的常见失败翻译成「原因 + 下一步怎么做」。
+        /// needsPairing 为 true 表示是认证/配对问题，调用方可以引导用户去配对。
+        /// </summary>
+        private static void DescribeConnectFailure(string output, out string title, out string detail,
+            out bool needsPairing)
+        {
+            needsPairing = false;
+            string text = output ?? string.Empty;
+            string lower = text.ToLowerInvariant();
+            string firstLine = FirstLine(text);
+
+            // 1. 认证失败：Android 11+ 未配对，或 adb 密钥变化导致配对失效
+            if (Globals.ContainsAny(lower, "failed to authenticate", "authentication", "unauthorized", "not authorized"))
+            {
+                needsPairing = true;
+                title = "设备未配对";
+                detail = "adb 拒绝认证：这台设备还没有和本机配对，或配对密钥已失效。\r\n"
+                    + "请在手机「开发者选项 → 无线调试 → 使用配对码配对设备」里取得配对码，点「配对」完成后再连接；"
+                    + "配对后端口可能变化，可以重新点「发现」获取新地址。";
+                return;
+            }
+
+            // 2. 端口未监听：无线调试关闭、设备重启、端口变了
+            //    老版本 adb 只输出 "failed to connect to x" 不带原因，归到这里最常见；
+            //    未配对时部分 adb 版本也会报 10061，所以这里不能直接断定，交给 TCP 探测再定性
+            if (Globals.ContainsAny(lower, "(10061)", "connection refused", "actively refused", "积极拒绝", "failed to connect"))
+            {
+                title = "端口未开放";
+                detail = "目标端口没有在监听，adb 无法建立连接。\r\n"
+                    + "常见原因：无线调试已关闭、设备重启后端口变化，或填写的是上一次的旧端口；"
+                    + "如果刚「发现」到这台设备，也可能是还没有与本机配对。"
+                    + "请重新点「发现」获取当前地址，或在手机上重新查看「无线调试」里的端口。";
+                return;
+            }
+
+            // 3. 超时：IP 不可达或防火墙拦截
+            if (Globals.ContainsAny(lower, "(10060)", "timed out", "timeout", "没有正确答复", "超时"))
+            {
+                title = "连接超时";
+                detail = "网络能解析到地址，但设备一直没有响应。\r\n"
+                    + "请确认手机与电脑在同一个 Wi-Fi、IP 没有变化，并检查电脑防火墙是否拦截了 adb。"
+                    + "USB 连接的设备可以先点设备右键「USB 转无线调试」。";
+                return;
+            }
+
+            // 4. 网络不可达/地址解析失败
+            if (Globals.ContainsAny(lower, "no route to host", "network is unreachable", "unreachable"))
+            {
+                title = "网络不可达";
+                detail = "本机到该地址没有可用路由：检查是否连错 Wi-Fi、手机是否开了热点隔离（AP 隔离）或 VPN。";
+                return;
+            }
+            if (Globals.ContainsAny(lower, "unable to resolve host", "name or service not known", "unknown host"))
+            {
+                title = "地址无法解析";
+                detail = "地址里的主机名解析失败，请改成手机当前局域网 IP，或重新点「发现」获取地址。";
+                return;
+            }
+
+            // 5. adb 自身异常：协议错误、连接被重置、服务版本冲突
+            if (Globals.ContainsAny(lower, "protocol fault", "connection reset", "adb server version", "daemon"))
+            {
+                title = "adb 服务异常";
+                detail = "adb 服务在握手阶段出了问题，建议右键设备菜单选择「重启 adb 服务」后重试。";
+                return;
+            }
+
+            title = "设备连接失败";
+            detail = "请检查 IP 与端口是否正确、手机是否开启无线调试并已配对。"
+                + (string.IsNullOrEmpty(firstLine) ? string.Empty : "\r\nadb 输出：" + firstLine);
+        }
+
+        /// <summary>
+        /// 认证失败时主动引导去配对：配对窗口默认扫码配对，配对成功后会自动按 IP 尝试连接并刷新列表。
+        /// 不预填地址——配对端口与连接端口不是同一个，填连接端口反而容易误导。
+        /// </summary>
+        private void OfferPairing(string address)
+        {
+            bool go = Dialogs.Confirm(
+                "这台设备还没有和本机配对（或配对已失效），adb 拒绝了连接。\r\n\r\n"
+                + "是否现在打开配对窗口？\r\n"
+                + "手机路径：开发者选项 → 无线调试 → 使用配对码配对设备。\r\n"
+                + "配对端口与连接端口不同，请以手机上的显示为准；配对成功后会自动尝试连接。",
+                "需要先配对", this, "去配对", icon: MessageBoxImage.Question);
+
+            if (!go) return;
+
+            PairWindow.ShowSingleton(adbPath, null, () => RefreshDevices(false));
+        }
+
+        /// <summary>
+        /// 连接失败后的定性：文本能确定原因就直接报。
+        /// 「端口未开放」和「未配对」在部分 adb 版本里都会报 (10061)，光看文本分不出来，
+        /// 因此再用 TCP 探测区分：端口能连上却连不通 adb，就是认证/配对问题；
+        /// 端口真的不通，再查 mDNS 看是不是端口变了。
+        /// </summary>
+        private void DiagnoseConnectFailure(OperationScope operation, string address, string output)
+        {
+            string title;
+            string detail;
+            bool needsPairing;
+            DescribeConnectFailure(output, out title, out detail, out needsPairing);
+
+            if (needsPairing || title == "连接超时" || title == "网络不可达"
+                || title == "地址无法解析" || title == "adb 服务异常")
+            {
+                operation.Fail(title, address, detail, output);
+                if (needsPairing) OfferPairing(address);
+                return;
+            }
+
+            string host;
+            int port;
+            if (!TrySplitEndpoint(address, out host, out port))
+            {
+                operation.Fail(title, address, detail, output);
+                return;
+            }
+
+            // 探测最多等 1.2 秒，放到线程池，避免卡住界面
+            Task.Run(() => TryTcpConnect(host, port, 1200)).ContinueWith(task =>
+            {
+                bool open = task.Status == TaskStatus.RanToCompletion && task.Result;
+
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    if (open)
+                    {
+                        operation.Fail("设备未配对", address,
+                            "端口可以连通，但 adb 认证被拒绝：这台电脑还没有与该设备配对，或配对密钥已失效。\r\n"
+                            + "请在手机「开发者选项 → 无线调试 → 使用配对码配对设备」里完成配对后再连接，"
+                            + "配对成功后会自动尝试连接。", output);
+                        OfferPairing(address);
+                        return;
+                    }
+
+                    RefineByMdns(operation, address, output, host);
+                }));
             });
+        }
+
+        /// <summary>
+        /// 端口不通时的补充判断：mDNS 里换个端口还能找到 → 端口已变化（顺手填入新地址）；
+        /// 同端口仍在广播 → 未配对；完全找不到 → 无线调试没开。
+        /// </summary>
+        private void RefineByMdns(OperationScope operation, string address, string output, string host)
+        {
+            CmdExecutor.ExecuteCommandAndReturnAsync(new[] { adbPath + " mdns services" },
+                result =>
+                {
+                    // 设备还在等着配对：优先提示，这类情况连接一定失败
+                    string pairing = FindMdnsEndpointForHost(result, "_adb-tls-pairing._tcp", host);
+                    if (pairing != null)
+                    {
+                        operation.Fail("设备正在配对", address,
+                            "设备正处于配对模式（还在显示配对码或二维码），此时还连不上。\r\n"
+                            + "请先在配对窗口完成配对，配对成功后会自动尝试连接。", output);
+                        OfferPairing(address);
+                        return;
+                    }
+
+                    string connectEndpoint = FindMdnsEndpointForHost(result, "_adb-tls-connect._tcp", host);
+
+                    if (connectEndpoint != null
+                        && !string.Equals(connectEndpoint, address, StringComparison.OrdinalIgnoreCase))
+                    {
+                        string ip = address.Split(':')[0];
+                        List<string> history = Globals.AppSettings.DEVICE_ADDRESS_HISTORY
+                            .Where(item => !item.StartsWith(ip)).ToList();
+                        history.Insert(0, connectEndpoint);
+                        Globals.AppSettings.DEVICE_ADDRESS_HISTORY = history;
+                        refreshDeviceAddressHistory();
+                        deviceAddress.Text = connectEndpoint;
+
+                        operation.Fail("端口已变化", address,
+                            "设备仍在广播无线调试服务，但端口已经变了（常见于关闭再打开无线调试、或设备重启）。\r\n"
+                            + "已把最新地址填入输入框：" + connectEndpoint + "，请再点「连接」。", output);
+                        return;
+                    }
+
+                    if (connectEndpoint != null)
+                    {
+                        operation.Fail("设备未配对", address,
+                            "端口与设备广播的一致，但连接被拒绝：这台电脑还没有与该设备配对。\r\n"
+                            + "请在手机「无线调试 → 使用配对码配对设备」完成配对后再连接。", output);
+                        OfferPairing(address);
+                        return;
+                    }
+
+                    if (!HasAnyMdnsService(result))
+                    {
+                        // mDNS 一条服务都没查到：可能被防火墙挡了，也可能没收开无线调试，
+                        // 这时不能断言原因，把两种可能都说清楚
+                        operation.Fail("端口未开放", address,
+                            "目标端口没有在监听，局域网里也没有发现任何无线调试服务。\r\n"
+                            + "请确认手机「无线调试」已开启且与本机同一 Wi-Fi；"
+                            + "如果设备是刚刚「发现」到的，也可能还没有与本机配对，可以点「配对」后再试。", output);
+                        return;
+                    }
+
+                    operation.Fail("无线调试未开启", address,
+                        "局域网里有其它无线调试服务，但没有这台设备：无线调试可能已关闭、设备已休眠，或 IP 变了。\r\n"
+                        + "请在手机上确认「无线调试」处于开启状态，再点「发现」重新获取地址。", output);
+                },
+                err =>
+                {
+                    // mDNS 查询失败（被防火墙拦或 adb 不支持）时退回文本结论，并把两种常见原因都写清楚
+                    operation.Fail("端口未开放", address,
+                        "目标端口没有在监听。常见原因：无线调试已关闭、设备重启后端口变化；"
+                        + "如果刚「发现」到这台设备，也可能是还没有与本机配对。\r\n"
+                        + "可以点「发现」重新获取地址，或点「配对」完成配对后再试。", output);
+                    return true;
+                }, 15);
+        }
+
+        /// <summary>在 mDNS 输出里找指定服务类型、且属于该主机的地址；找不到返回 null。</summary>
+        private static string FindMdnsEndpointForHost(string output, string service, string host)
+        {
+            if (string.IsNullOrWhiteSpace(output)) return null;
+
+            foreach (string raw in output.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                string line = raw.Trim();
+                if (line.IndexOf(service, StringComparison.OrdinalIgnoreCase) < 0) continue;
+
+                string[] parts = line.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
+                if (parts.Length == 0) continue;
+
+                string endpoint = parts[parts.Length - 1].Trim();
+                if (EndpointHostEquals(endpoint, host)) return endpoint;
+            }
+            return null;
+        }
+
+        /// <summary>mDNS 输出里是否至少有一条 adb 服务记录（用来区分「mDNS 不可用」与「服务没开」）。</summary>
+        private static bool HasAnyMdnsService(string output)
+        {
+            if (string.IsNullOrWhiteSpace(output)) return false;
+
+            return output.IndexOf("_adb", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        /// <summary>按最后一个冒号拆出主机与端口；端口非法时返回 false。</summary>
+        private static bool TrySplitEndpoint(string address, out string host, out int port)
+        {
+            host = null;
+            port = 0;
+            if (string.IsNullOrWhiteSpace(address)) return false;
+
+            int index = address.LastIndexOf(':');
+            if (index <= 0 || index >= address.Length - 1) return false;
+
+            host = address.Substring(0, index).Trim();
+            return int.TryParse(address.Substring(index + 1).Trim(), out port)
+                && port > 0 && port <= 65535;
+        }
+
+        private static bool EndpointHostEquals(string endpoint, string host)
+        {
+            string itemHost;
+            int itemPort;
+            return TrySplitEndpoint(endpoint, out itemHost, out itemPort)
+                && string.Equals(itemHost, host, StringComparison.OrdinalIgnoreCase);
+        }
+
+        /// <summary>探测 ip:port 能否建立 TCP 连接；超时或异常都按「不通」处理。</summary>
+        private static bool TryTcpConnect(string host, int port, int timeoutMs)
+        {
+            try
+            {
+                using (TcpClient client = new TcpClient())
+                {
+                    Task connect = client.ConnectAsync(host, port);
+                    if (!connect.Wait(timeoutMs)) return false;
+                    return client.Connected;
+                }
+            }
+            catch (Exception)
+            {
+                return false;
+            }
         }
 
         private void pairDevice_Click(object sender, RoutedEventArgs e)
@@ -755,12 +1080,37 @@ namespace AdbTools.Windows
                 () => RefreshDevices(false));
         }
 
+        /// <summary>
+        /// 发现设备：打开独立窗口扫描 adb 的 mDNS 广播（_adb-tls-connect._tcp），
+        /// 选中一台即填入地址并直接连接，省掉「填入地址 → 再点连接」这一步。
+        /// </summary>
+        private void discoverDevice_Click(object sender, RoutedEventArgs e)
+        {
+            HashSet<string> connected = new HashSet<string>(
+                deviceAddressList.Select(d => d.DeviceMark).Where(m => !string.IsNullOrEmpty(m)),
+                StringComparer.OrdinalIgnoreCase);
+
+            DiscoverWindow.ShowSingleton(adbPath, connected, ApplyDiscoveredAddressAndConnect);
+        }
+
+        /// <summary>
+        /// 把发现窗口选中的地址填进地址框并立刻连接：
+        /// 直接复用「连接」的完整流程（格式校验、失败诊断、成功后写历史），不另走一套逻辑。
+        /// </summary>
+        private void ApplyDiscoveredAddressAndConnect(string address)
+        {
+            if (string.IsNullOrWhiteSpace(address)) return;
+
+            deviceAddress.Text = address;
+            connectDevice_Click(null, null);
+        }
+
         private string[] SelectApkFile()
         {
             OpenFileDialog openFileDialog = new OpenFileDialog
             {
-                // 只认标准 APK 与分批改名文件（xxx.apk.1），不提供"所有文件"
-                Filter = "APK 文件 (*.apk;*.apk.*)|*.apk;*.apk.*",
+                // 只认标准 APK、分批改名文件（xxx.apk.1）与拆分包（.apks/.xapk/.apkm），不提供"所有文件"
+                Filter = "安装包 (*.apk;*.apk.*;*.apks;*.xapk;*.apkm)|*.apk;*.apk.*;*.apks;*.xapk;*.apkm",
                 FilterIndex = 1,
                 Multiselect = true,
                 RestoreDirectory = true
@@ -795,8 +1145,15 @@ namespace AdbTools.Windows
             if (device == null) return;
             if (paths == null) paths = new List<string>();
 
-            ApkInstallWindow window = new ApkInstallWindow(paths, device, adbPath);
+            // 传入设备来源：安装窗口据此提供「同时装到其他设备」的批量分发
+            ApkInstallWindow window = new ApkInstallWindow(paths, device, adbPath, GetConnectedDevices);
             window.Show();
+        }
+
+        /// <summary>当前列表中的全部设备（含被分发的目标），由安装窗口自行排除自身。</summary>
+        private IEnumerable<Device> GetConnectedDevices()
+        {
+            return deviceAddressList.Where(d => d != null && !string.IsNullOrEmpty(d.DeviceMark)).ToList();
         }
 
         /// <summary>
@@ -1709,6 +2066,38 @@ namespace AdbTools.Windows
         }
 
         /// <summary>
+        /// 设备右键菜单打开时：先把被右键的那一行设为选中（菜单项都按选中设备操作，
+        /// 不先选中就会作用到上一次选中的设备上），再按连接方式调整可用项。
+        /// </summary>
+        private void DeviceContextMenu_Opened(object sender, RoutedEventArgs e)
+        {
+            ContextMenu menu = sender as ContextMenu;
+            FrameworkElement target = menu == null ? null : menu.PlacementTarget as FrameworkElement;
+            Device device = target == null ? null : target.DataContext as Device;
+
+            if (device != null)
+            {
+                deviceList.SelectedItem = device;
+            }
+
+            // 菜单项在资源字典里，取不到字段，按 Tag 找
+            MenuItem wifiSwitch = menu == null
+                ? null
+                : menu.Items.OfType<MenuItem>().FirstOrDefault(item => (item.Tag as string) == "wifiSwitch");
+            if (wifiSwitch == null)
+            {
+                return;
+            }
+
+            // USB 转无线只对 USB 连接有意义：无线设备置灰并说明原因（配合 ToolTipService.ShowOnDisabled）
+            bool usb = device != null && !device.IsWifiConnect;
+            wifiSwitch.IsEnabled = usb;
+            wifiSwitch.ToolTip = usb
+                ? "让 USB 连接的设备开启 5555 无线端口，并自动连接"
+                : "仅 USB 连接的设备可用：当前设备已经是无线连接";
+        }
+
+        /// <summary>
         /// 对选中设备执行设置类命令（统一确认、执行、成功/失败提示流程）
         /// </summary>
         /// <param name="actionName">操作名称，如“恢复默认DPI”</param>
@@ -2029,16 +2418,559 @@ namespace AdbTools.Windows
             ExecuteDeviceSetting("恢复默认DPI", d => $"{adbPath} -s {d.SerialArg} shell wm density reset", "检查设备是否已离线。");
         }
 
+        /// <summary>
+        /// 恢复默认显示：两条 reset 放进同一个设备 shell 顺序执行，执行完再把结果读回来验证。
+        /// 拆成两个 adb 进程时，第一条 reset 会重启显示配置，第二条容易在过渡期里丢掉，
+        /// 表现为「只恢复了一半」；回读校验能避免把这种半成功报成成功。
+        /// </summary>
         private void resetDisplayItem_Click(object sender, RoutedEventArgs e)
         {
-            ExecuteDeviceSettings("恢复默认显示",
-                d => new[]
+            Device device = GetSelectedDevice();
+            if (device == null)
+            {
+                return;
+            }
+            if (!Dialogs.Confirm($"确定要对设备【{device.ShowDeviceName}】执行【恢复默认显示】吗？", "提示", this, "确定", icon: MessageBoxImage.Question))
+            {
+                return;
+            }
+
+            const string actionName = "恢复默认显示";
+            OperationScope operation = OperationHub.Begin(actionName,
+                "正在对 " + device.ShowDeviceName + " 执行" + actionName,
+                device.ShowDeviceName, WmLockPrefix + device.DeviceMark);
+            if (operation == null)
+            {
+                ReportOperationBusy(actionName, device.ShowDeviceName, WmLockPrefix + device.DeviceMark, null);
+                return;
+            }
+
+            const string script = "wm size reset; wm density reset; echo @@S; wm size; echo @@D; wm density";
+            CmdExecutor.ExecuteCommandAndReturnAsync(
+                $"{adbPath} -s {device.SerialArg} shell \"{script}\"",
+                result =>
                 {
-                    $"{adbPath} -s {d.SerialArg} shell wm size reset",
-                    $"{adbPath} -s {d.SerialArg} shell wm density reset"
+                    string residual;
+                    if (TryFindResidualOverride(result, out residual))
+                    {
+                        operation.Fail(actionName + "未完全生效", device.ShowDeviceName,
+                            "以下项仍有覆盖值：" + residual + "。\r\n可稍等几秒重试，或先单独执行「恢复默认分辨率 / 恢复默认DPI」。", null);
+                        RefreshOpenScreenInfo(device);
+                        return;
+                    }
+
+                    operation.Succeed(actionName + "成功");
+                    RefreshOpenScreenInfo(device);
                 },
-                "检查设备是否已离线。");
+                err =>
+                {
+                    operation.Fail(actionName + "失败", device.ShowDeviceName,
+                        FirstLine(err) + "\r\n检查设备是否已离线。", err);
+                    return true;
+                });
         }
+
+        /// <summary>从 reset 之后的回读结果里找出仍然存在的 Override 项（分辨率与 DPI 都查）。</summary>
+        private static bool TryFindResidualOverride(string output, out string residual)
+        {
+            residual = null;
+            if (string.IsNullOrWhiteSpace(output))
+            {
+                return false;
+            }
+
+            bool densitySection = false;
+            foreach (string raw in output.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                string line = raw.Trim();
+                if (line == "@@S")
+                {
+                    densitySection = false;
+                    continue;
+                }
+                if (line == "@@D")
+                {
+                    densitySection = true;
+                    continue;
+                }
+
+                if (!line.StartsWith("Override", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                int colon = line.IndexOf(':');
+                string value = colon > 0 ? line.Substring(colon + 1).Trim() : line;
+                residual = (residual == null ? string.Empty : residual + "、")
+                    + (densitySection ? "DPI " : "分辨率 ") + value;
+            }
+
+            return residual != null;
+        }
+
+        #region 《设备信息与电源》
+
+        /// <summary>屏幕与电源设置的同类互斥键前缀：不会与抓日志、文件传输互斥。</summary>
+        private const string ScreenLockPrefix = "screen:";
+
+        /// <summary>
+        /// 设备信息：打开只读概览窗口（电池、存储、内存、处理器、网络与屏幕），
+        /// 窗口自己拉取数据并支持刷新，不占用主界面状态位。
+        /// </summary>
+        private void deviceInfoItem_Click(object sender, RoutedEventArgs e)
+        {
+            Device device = GetSelectedDevice();
+            if (device == null)
+            {
+                return;
+            }
+
+            DeviceInfoWindow.ShowSingle(new DeviceInfoWindow(
+                adbPath, device.DeviceMark, device.ShowDeviceName,
+                string.IsNullOrEmpty(device.HardwareKey) ? device.DeviceMark : device.HardwareKey));
+        }
+
+        /// <summary>端口转发：打开该设备的转发面板，查看、添加与删除 forward / reverse 规则。</summary>
+        private void portForwardItem_Click(object sender, RoutedEventArgs e)
+        {
+            Device device = GetSelectedDevice();
+            if (device == null)
+            {
+                return;
+            }
+
+            PortForwardWindow.ShowSingle(new PortForwardWindow(
+                adbPath, device.DeviceMark, device.ShowDeviceName,
+                string.IsNullOrEmpty(device.HardwareKey) ? device.DeviceMark : device.HardwareKey));
+        }
+
+        /// <summary>
+        /// 屏幕与电源：一次读回亮度、休眠时间与自动旋转，在同一个窗口里编辑，
+        /// 确认后只下发实际改动过的项。
+        /// </summary>
+        private void screenPowerItem_Click(object sender, RoutedEventArgs e)
+        {
+            Device device = GetSelectedDevice();
+            if (device == null)
+            {
+                return;
+            }
+
+            OperationScope operation = OperationHub.Begin("读取屏幕设置",
+                "正在读取 " + device.ShowDeviceName + " 的屏幕与电源设置",
+                device.ShowDeviceName, ScreenLockPrefix + device.DeviceMark);
+            if (operation == null)
+            {
+                ReportOperationBusy("读取屏幕设置", device.ShowDeviceName, ScreenLockPrefix + device.DeviceMark, null);
+                return;
+            }
+
+            CmdExecutor.ExecuteCommandAndReturnAsync(
+                ScreenPowerState.BuildCommand(adbPath, device.SerialArg),
+                result =>
+                {
+                    operation.Succeed();
+
+                    ScreenPowerState state = ScreenPowerState.Parse(result);
+                    ScreenPowerWindow window = new ScreenPowerWindow(device.ShowDeviceName, state, device.DeviceMark);
+
+                    // 非模态窗口：设备在打开时就固定下来，之后主界面切换选中也不会影响这次设置
+                    window.Confirmed += value => ApplyScreenPower(device, state, value);
+                    window.ResetRequested += () => ResetScreenPower(device);
+                    ScreenPowerWindow.ShowSingle(window);
+                },
+                err =>
+                {
+                    operation.Fail("读取屏幕设置失败", device.ShowDeviceName, FirstLine(err), err);
+                    return true;
+                });
+        }
+
+        /// <summary>下发屏幕与电源设置：只处理与当前值不同的项，多条命令在同一 shell 会话里顺序执行。</summary>
+        private void ApplyScreenPower(Device device, ScreenPowerState current, ScreenPowerResult result)
+        {
+            if (device == null || result == null || current == null)
+            {
+                return;
+            }
+
+            List<string> commands = new List<string>();
+            if (result.Brightness != current.Brightness)
+            {
+                commands.Add($"{adbPath} -s {device.SerialArg} shell settings put system screen_brightness "
+                    + result.Brightness.ToString(CultureInfo.InvariantCulture));
+            }
+            if (result.AutoBrightness != current.AutoBrightness)
+            {
+                commands.Add($"{adbPath} -s {device.SerialArg} shell settings put system screen_brightness_mode "
+                    + (result.AutoBrightness ? "1" : "0"));
+            }
+            if (result.TimeoutMs != current.TimeoutMs)
+            {
+                commands.Add($"{adbPath} -s {device.SerialArg} shell settings put system screen_off_timeout "
+                    + result.TimeoutMs.ToString(CultureInfo.InvariantCulture));
+            }
+            if (result.AutoRotate != current.AutoRotate)
+            {
+                commands.Add($"{adbPath} -s {device.SerialArg} shell settings put system accelerometer_rotation "
+                    + (result.AutoRotate ? "1" : "0"));
+            }
+
+            // 什么也没改：直接返回，不刷状态位
+            if (commands.Count == 0)
+            {
+                return;
+            }
+
+            const string actionName = "修改屏幕设置";
+            RunScreenCommand(device, actionName, commands.ToArray(),
+                "检查设备是否已离线，或该设置是否被设备策略限制。");
+        }
+
+        /// <summary>恢复默认：删除三项系统覆盖值，回到设备自身默认。</summary>
+        private void ResetScreenPower(Device device)
+        {
+            if (device == null)
+            {
+                return;
+            }
+
+            RunScreenCommand(device, "恢复屏幕默认设置", new[]
+            {
+                $"{adbPath} -s {device.SerialArg} shell settings delete system screen_brightness",
+                $"{adbPath} -s {device.SerialArg} shell settings delete system screen_brightness_mode",
+                $"{adbPath} -s {device.SerialArg} shell settings delete system screen_off_timeout",
+                $"{adbPath} -s {device.SerialArg} shell settings delete system accelerometer_rotation"
+            }, "检查设备是否已离线。");
+        }
+
+        private void RunScreenCommand(Device device, string actionName, string[] commands, string failTip)
+        {
+            OperationScope operation = OperationHub.Begin(actionName,
+                "正在对 " + device.ShowDeviceName + " 执行" + actionName,
+                device.ShowDeviceName, ScreenLockPrefix + device.DeviceMark);
+            if (operation == null)
+            {
+                ReportOperationBusy(actionName, device.ShowDeviceName, ScreenLockPrefix + device.DeviceMark, null);
+                return;
+            }
+
+            CmdExecutor.ExecuteCommandAndReturnAsync(commands,
+                result => operation.Succeed(actionName + "成功"),
+                err =>
+                {
+                    operation.Fail(actionName + "失败", device.ShowDeviceName, FirstLine(err) + "\r\n" + failTip, err);
+                    return true;
+                });
+        }
+
+        private void rebootItem_Click(object sender, RoutedEventArgs e)
+        {
+            ExecutePowerAction("重启设备", d => $"{adbPath} -s {d.SerialArg} reboot",
+                "重启后设备的 adb 连接会短暂断开，稍后刷新即可重新出现。", false);
+        }
+
+        private void rebootRecoveryItem_Click(object sender, RoutedEventArgs e)
+        {
+            ExecutePowerAction("重启到 Recovery", d => $"{adbPath} -s {d.SerialArg} reboot recovery",
+                "设备会进入恢复模式，需要在手机上手动操作才能重新进入系统。", true);
+        }
+
+        private void rebootBootloaderItem_Click(object sender, RoutedEventArgs e)
+        {
+            ExecutePowerAction("重启到 Bootloader", d => $"{adbPath} -s {d.SerialArg} reboot bootloader",
+                "设备会进入 Bootloader，本工具将无法再连接它，需要用按键或 fastboot 退出。", true);
+        }
+
+        private void shutdownItem_Click(object sender, RoutedEventArgs e)
+        {
+            ExecutePowerAction("关机", d => $"{adbPath} -s {d.SerialArg} shell svc power shutdown",
+                "设备会立即关机，需要手动按电源键才能开机。", true);
+        }
+
+        /// <summary>
+        /// 电源类操作：会中断设备连接，必须作为「独占设备」执行，
+        /// 等该设备上正在跑的命令结束后再下发。
+        /// </summary>
+        private void ExecutePowerAction(string actionName, Func<Device, string> commandFactory,
+            string confirmTip, bool danger)
+        {
+            Device device = GetSelectedDevice();
+            if (device == null)
+            {
+                return;
+            }
+
+            if (!Dialogs.Confirm($"确定要对设备【{device.ShowDeviceName}】执行【{actionName}】吗？\r\n" + confirmTip,
+                "提示", this, actionName, danger: danger, icon: MessageBoxImage.Warning))
+            {
+                return;
+            }
+
+            OperationScope operation = OperationHub.Begin(actionName,
+                "正在对 " + device.ShowDeviceName + " 执行" + actionName,
+                device.ShowDeviceName, null, device.DeviceMark);
+            if (operation == null)
+            {
+                ReportOperationBusy(actionName, device.ShowDeviceName, null, device.DeviceMark);
+                return;
+            }
+
+            CmdExecutor.ExecuteCommandAndReturnAsync(commandFactory(device),
+                result =>
+                {
+                    operation.Succeed(actionName + "命令已发送");
+                    // 设备即将或已经离线，刷新一次让列表尽快反映真实状态
+                    RefreshDevices(false);
+                },
+                err =>
+                {
+                    operation.Fail(actionName + "失败", device.ShowDeviceName, FirstLine(err), err);
+                    return true;
+                });
+        }
+
+        /// <summary>
+        /// USB 转无线调试：读取设备局域网 IP → 开启 5555 端口 → 等 adbd 重启后自动连接。
+        /// 全程作为「独占设备」执行，因为 tcpip 会重启 adbd 并打断当前连接。
+        /// </summary>
+        private void wifiSwitchItem_Click(object sender, RoutedEventArgs e)
+        {
+            Device device = GetSelectedDevice();
+            if (device == null)
+            {
+                return;
+            }
+
+            if (device.IsWifiConnect)
+            {
+                Dialogs.Show("当前设备已经是无线连接，不需要再切换。", "提示", MessageBoxImage.Information, this);
+                return;
+            }
+
+            if (!Dialogs.Confirm(
+                "确定要让设备【" + device.ShowDeviceName + "】切换到无线调试吗？\r\n"
+                + "需要设备已连上与本机同一局域网的 WiFi；切换过程中 adb 连接会短暂中断。",
+                "提示", this, "切换", icon: MessageBoxImage.Question))
+            {
+                return;
+            }
+
+            OperationScope operation = OperationHub.Begin("USB 转无线调试",
+                "正在读取 " + device.ShowDeviceName + " 的局域网地址",
+                device.ShowDeviceName, null, device.DeviceMark);
+            if (operation == null)
+            {
+                ReportOperationBusy("USB 转无线调试", device.ShowDeviceName, null, device.DeviceMark);
+                return;
+            }
+
+            CmdExecutor.ExecuteCommandAndReturnAsync(
+                $"{adbPath} -s {device.SerialArg} shell \"ip -f inet addr show\"",
+                result =>
+                {
+                    string address = TryGetLanAddress(result);
+                    if (address == null)
+                    {
+                        operation.Fail("USB 转无线调试失败", device.ShowDeviceName,
+                            "没有取到设备的局域网 IP，请先让设备连上 WiFi 再试。");
+                        return;
+                    }
+
+                    CmdExecutor.ExecuteCommandAndReturnAsync(
+                        $"{adbPath} -s {device.SerialArg} tcpip 5555",
+                        result2 =>
+                        {
+                            if (Globals.ContainsAny(result2, "error", "cannot", "not found"))
+                            {
+                                operation.Fail("USB 转无线调试失败", device.ShowDeviceName, FirstLine(result2), result2);
+                                return;
+                            }
+
+                            // adbd 会重启并重新监听端口，等它恢复后再连接，避免刚断开就连接失败
+                            DispatcherTimer delay = new DispatcherTimer
+                            {
+                                Interval = TimeSpan.FromMilliseconds(1500)
+                            };
+                            delay.Tick += (s2, e2) =>
+                            {
+                                delay.Stop();
+                                ConnectWirelessDevice(device, address, operation);
+                            };
+                            delay.Start();
+                        },
+                        err2 =>
+                        {
+                            operation.Fail("USB 转无线调试失败", device.ShowDeviceName, FirstLine(err2), err2);
+                            return true;
+                        });
+                },
+                err =>
+                {
+                    operation.Fail("USB 转无线调试失败", device.ShowDeviceName, FirstLine(err), err);
+                    return true;
+                });
+        }
+
+        /// <summary>tcpip 之后连接无线地址：成功则提示并刷新列表，失败给出排查建议。</summary>
+        private void ConnectWirelessDevice(Device device, string address, OperationScope operation)
+        {
+            string endpoint = address + ":5555";
+            CmdExecutor.ExecuteCommandAndReturnAsync(
+                new[] { $"{adbPath} connect {endpoint}" },
+                result =>
+                {
+                    if (IsConnectFailure(result))
+                    {
+                        string title;
+                        string detail;
+                        bool needsPairing;
+                        DescribeConnectFailure(result, out title, out detail, out needsPairing);
+
+                        operation.Fail("USB 转无线调试失败", device.ShowDeviceName,
+                            "已开启无线端口，但连接 " + endpoint + " 失败。\r\n" + detail);
+                        return;
+                    }
+
+                    operation.Succeed("已切换到无线调试");
+                    RefreshDevices(false);
+                    Dialogs.Show(
+                        "已开启无线调试：" + endpoint + "\r\n"
+                        + "现在可以拔掉 USB 线，设备会保留在列表中；"
+                        + "若拔线后掉线，用这个地址手动连接即可。",
+                        "完成", MessageBoxImage.Information, this);
+                },
+                err =>
+                {
+                    string title;
+                    string detail;
+                    bool needsPairing;
+                    DescribeConnectFailure(err, out title, out detail, out needsPairing);
+
+                    operation.Fail("USB 转无线调试失败", device.ShowDeviceName,
+                        "已开启无线端口，但连接 " + endpoint + " 失败。\r\n" + detail, err);
+                    return true;
+                });
+        }
+
+        /// <summary>
+        /// 从 `ip -f inet addr show` 的输出里取局域网 IPv4：
+        /// 优先 wlan，其次 eth / ap / rmnet，跳过回环地址。
+        /// </summary>
+        private static string TryGetLanAddress(string output)
+        {
+            if (string.IsNullOrWhiteSpace(output))
+            {
+                return null;
+            }
+
+            string current = null;
+            Dictionary<string, string> found = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (string raw in output.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                string line = raw.Trim();
+
+                int inet = line.IndexOf("inet ", StringComparison.Ordinal);
+                if (inet < 0)
+                {
+                    // 网卡行形如「2: wlan0: <BROADCAST,MULTICAST,UP>」
+                    if (line.IndexOf(':') > 0 && line.IndexOf("mtu", StringComparison.OrdinalIgnoreCase) > 0)
+                    {
+                        string[] parts = line.Split(':');
+                        if (parts.Length >= 2)
+                        {
+                            current = parts[1].Trim();
+                        }
+                    }
+                    continue;
+                }
+
+                string address = line.Substring(inet + 5).Trim();
+                int space = address.IndexOf(' ');
+                if (space > 0) address = address.Substring(0, space);
+                int slash = address.IndexOf('/');
+                if (slash > 0) address = address.Substring(0, slash);
+
+                if (address.Length == 0 || address.StartsWith("127.", StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                string key = string.IsNullOrEmpty(current) ? "?" : current;
+                if (!found.ContainsKey(key))
+                {
+                    found[key] = address;
+                }
+            }
+
+            foreach (string prefix in new[] { "wlan", "eth", "ap", "rmnet" })
+            {
+                foreach (KeyValuePair<string, string> item in found)
+                {
+                    if (item.Key.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                    {
+                        return item.Value;
+                    }
+                }
+            }
+
+            foreach (KeyValuePair<string, string> item in found)
+            {
+                return item.Value;
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// 重启 adb 服务（全局动作，入口在「设置」菜单）：kill-server 再 start-server，用于连接卡死或设备不显示。
+        /// </summary>
+        private void restartAdbItem_Click(object sender, RoutedEventArgs e)
+        {
+            // 从设置弹窗点出来时先收起弹窗，避免确认框关掉后菜单还挂着
+            if (setup_popup != null)
+            {
+                setup_popup.IsOpen = false;
+            }
+
+            if (!Dialogs.Confirm(
+                "重启 adb 服务会中断所有设备的连接，USB 设备会自动恢复，无线设备可能需要重新连接。\r\n确定继续吗？",
+                "提示", this, "重启", icon: MessageBoxImage.Warning))
+            {
+                return;
+            }
+
+            RestartAdbServer();
+        }
+
+        /// <summary>
+        /// 杀掉并重新拉起 adb 服务（USB transport 重新枚举，无线设备需要重新连接）。
+        /// </summary>
+        private void RestartAdbServer()
+        {
+            OperationScope operation = OperationHub.Begin("重启 adb 服务",
+                "正在重启 adb 服务", null, null, OperationHub.AllDevicesKey);
+            if (operation == null)
+            {
+                ReportOperationBusy("重启 adb 服务", "全部设备", null, OperationHub.AllDevicesKey);
+                return;
+            }
+
+            CmdExecutor.ExecuteCommandAndReturnAsync(
+                new[] { $"{adbPath} kill-server", $"{adbPath} start-server" },
+                result =>
+                {
+                    operation.Succeed("adb 服务已重启");
+                    RefreshDevices(false);
+                },
+                err =>
+                {
+                    operation.Fail("重启 adb 服务失败", "全部设备", FirstLine(err), err);
+                    return true;
+                });
+        }
+
+        #endregion
 
         private void logcatItem_Click(object sender, RoutedEventArgs e)
         {
@@ -2115,6 +3047,45 @@ namespace AdbTools.Windows
                     }
                     operation.Succeed();
                     ShowCollectedResult("诊断包已保存：", path);
+                });
+        }
+
+        /// <summary>
+        /// 抓取完整报告：adb bugreport，包含系统全部缓冲日志、转储与设备信息，
+        /// 体积可达几十 MB、耗时数分钟，失败时只影响本次导出。
+        /// </summary>
+        private void captureBugreportItem_Click(object sender, RoutedEventArgs e)
+        {
+            Device device = GetSelectedDevice();
+            if (device == null) return;
+
+            if (!Dialogs.Confirm(
+                "完整报告包含设备全部日志与系统转储，体积可能达到几十 MB，抓取通常需要 1 到 3 分钟。\r\n"
+                + "抓取期间请保持设备连接。确定继续吗？",
+                "提示", this, "开始抓取", icon: MessageBoxImage.Question))
+            {
+                return;
+            }
+
+            OperationScope operation = OperationHub.Begin("抓取完整报告",
+                "正在从 " + device.ShowDeviceName + " 抓取完整报告", device.ShowDeviceName,
+                LogLockPrefix + device.DeviceMark);
+            if (operation == null)
+            {
+                ReportOperationBusy("抓取完整报告", device.ShowDeviceName, LogLockPrefix + device.DeviceMark, null);
+                return;
+            }
+
+            LogCollector.CaptureBugreportAsync(adbPath, device.DeviceMark, device.DeviceInfo,
+                (ok, error, path) =>
+                {
+                    if (!ok)
+                    {
+                        operation.Fail("抓取完整报告失败", device.ShowDeviceName, error);
+                        return;
+                    }
+                    operation.Succeed();
+                    ShowCollectedResult("完整报告已保存：", path);
                 });
         }
 
