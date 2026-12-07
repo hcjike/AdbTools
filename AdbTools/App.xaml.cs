@@ -128,8 +128,6 @@ namespace AdbTools
             Process current = Process.GetCurrentProcess();
             Process[] processes = Process.GetProcessesByName(current.ProcessName);
             Process running = Array.Find(processes, p => p.Id != current.Id);
-            AppExceptionLog.WriteMessage("单实例",
-                "启动检查：同名进程 " + processes.Length + " 个，已有实例=" + (running != null ? running.Id.ToString() : "无"));
 
             if (running != null)
             {
@@ -285,7 +283,6 @@ namespace AdbTools
                     (state, timedOut) =>
                     {
                         if (timedOut) return;
-                        AppExceptionLog.WriteMessage("单实例", "收到唤出主窗口事件");
                         Application app = Current;
                         if (app != null)
                         {
@@ -295,7 +292,6 @@ namespace AdbTools
                     null,
                     Timeout.Infinite,
                     false);
-                AppExceptionLog.WriteMessage("单实例", "唤出事件监听已注册");
             }
             catch (Exception ex)
             {
@@ -335,8 +331,7 @@ namespace AdbTools
         private void HandleRunningInstance(Process instance)
         {
             // 首选命名事件：与窗口消息无关，静默启动的隐藏窗口同样能被唤醒
-            bool signalled = SignalShowMainWindow();
-            AppExceptionLog.WriteMessage("单实例", "通知已运行实例唤出主窗口，命名事件=" + signalled);
+            SignalShowMainWindow();
 
             int targetPid = 0;
             try { targetPid = instance.Id; } catch { }
