@@ -151,6 +151,23 @@
                                   Padding="16,14,12,4">
                         <StackPanel>
 
+                            <!-- 部分读取失败：保留已读到的数据，同时在顶部提示失败的子命令 -->
+                            <Border x:Name="partialWarning" Visibility="Collapsed"
+                                    Background="#FFFFF7ED" BorderBrush="#FFFDE3C0" BorderThickness="1"
+                                    CornerRadius="8" Padding="10,8,10,8" Margin="0,0,0,12">
+                                <StackPanel Orientation="Horizontal">
+                                    <Border Width="18" Height="18" CornerRadius="9" Margin="0,0,8,0"
+                                            Background="#FFFDE3C0" VerticalAlignment="Top">
+                                        <TextBlock Text="!" FontSize="11" FontWeight="SemiBold"
+                                                   Foreground="#FFB45309" HorizontalAlignment="Center"
+                                                   VerticalAlignment="Center"/>
+                                    </Border>
+                                    <TextBlock x:Name="partialWarningText" FontSize="12"
+                                               Foreground="#FF92400E" TextWrapping="Wrap"
+                                               VerticalAlignment="Top"/>
+                                </StackPanel>
+                            </Border>
+
                             <!-- 顶部概览：型号 + 关键信息胶囊 -->
                             <Border x:Name="heroCard" Visibility="Collapsed"
                                     BorderBrush="#FFDCE6FA" BorderThickness="1" CornerRadius="9"

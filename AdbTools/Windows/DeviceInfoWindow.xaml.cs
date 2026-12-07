@@ -114,7 +114,9 @@ namespace AdbTools.Windows
                 + "; echo @@BM; settings get system screen_brightness_mode"
                 + "; echo @@TO; settings get system screen_off_timeout"
                 + "; echo @@AR; settings get system accelerometer_rotation"
-                + "; echo @@ACT; dumpsys activity activities | grep -m 1 mResumedActivity"
+                // 不用 grep -m 1：grep 提前退出会让 dumpsys 写管道时收到 SIGPIPE（Broken pipe），
+                //  stderr 被当成读取失败；过滤出全部匹配行后由 ParseForeground 取第一条即可。
+                + "; echo @@ACT; dumpsys activity activities | grep mResumedActivity"
                 + "; echo @@BAT; dumpsys battery"
                 + "; echo @@BATF; cat /sys/class/power_supply/battery/charge_full 2>/dev/null"
                 + " || cat /sys/class/power_supply/bms/charge_full 2>/dev/null"
@@ -1385,6 +1387,9 @@ namespace AdbTools.Windows
 
         private bool _loading;
 
+        /// <summary>命令报错但已有部分数据时，暂存错误文本，等收尾回调一起显示。</summary>
+        private string _pendingError;
+
         /// <summary>读取令牌：刷新/重开窗口后，旧的流式回调凭令牌自动失效。</summary>
         private int _loadToken;
 
@@ -1549,7 +1554,9 @@ namespace AdbTools.Windows
             }
 
             _loading = true;
+            _pendingError = null;
             refreshButton.IsEnabled = false;
+            statusText.ClearValue(TextBlock.ForegroundProperty);
             statusText.Text = "正在读取…";
 
             RenderSkeleton();
@@ -1586,8 +1593,18 @@ namespace AdbTools.Windows
                         return true;
                     }
 
+                    // 已有段落到达说明命令只是中途某个子命令报错（如 dumpsys 断管），
+                    // 不能把前面读到的数据全丢掉。暂存错误并返回 false，
+                    // 让成功回调照常收尾，再显示「部分读取失败」；完全没有数据才走全失败界面。
+                    if (_seenSections.Count > 0)
+                    {
+                        _pendingError = err.Trim();
+                        return false;
+                    }
+
                     _loading = false;
                     refreshButton.IsEnabled = true;
+                    statusText.Foreground = ErrorBrush;
                     statusText.Text = "读取失败";
 
                     _plainMuted = false;
@@ -1610,10 +1627,31 @@ namespace AdbTools.Windows
         {
             _loading = false;
             refreshButton.IsEnabled = true;
-            statusText.Text = string.Empty;
 
             FillAllCards(info);
             BuildPlainText(info);
+
+            string error = _pendingError;
+            _pendingError = null;
+            if (string.IsNullOrWhiteSpace(error))
+            {
+                partialWarning.Visibility = Visibility.Collapsed;
+                statusText.ClearValue(TextBlock.ForegroundProperty);
+                statusText.Text = string.Empty;
+            }
+            else
+            {
+                partialWarningText.Text = "部分信息读取失败：" + FirstLine(error)
+                    + "。已显示读到的数据，可点「刷新」重试。";
+                partialWarning.Visibility = Visibility.Visible;
+                statusText.Foreground = ErrorBrush;
+                statusText.Text = "部分信息读取失败";
+
+                _plainText.AppendLine();
+                _plainText.AppendLine("部分信息读取失败：");
+                _plainText.AppendLine(error);
+            }
+
             copyButton.IsEnabled = true;
         }
 
@@ -1677,6 +1715,7 @@ namespace AdbTools.Windows
         {
             StopSpinner();
             hintPanel.Visibility = Visibility.Collapsed;
+            partialWarning.Visibility = Visibility.Collapsed;
             cardsGrid.Visibility = Visibility.Visible;
             copyButton.IsEnabled = false;
 
@@ -2434,6 +2473,7 @@ namespace AdbTools.Windows
             heroCard.Visibility = Visibility.Collapsed;
             overviewHost.Visibility = Visibility.Collapsed;
             overviewHost.Children.Clear();
+            partialWarning.Visibility = Visibility.Collapsed;
             cardsGrid.Visibility = Visibility.Collapsed;
             leftColumn.Children.Clear();
             rightColumn.Children.Clear();
