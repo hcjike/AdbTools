@@ -305,6 +305,7 @@ namespace AdbTools.Common
             private static List<string> _DEVICE_ADDRESS_HISTORY;
             private static string _GITHUB_PROXY;
             private static string _REFRESH_INTERVAL;
+            private static string _DEVICE_INFO_REFRESH_INTERVAL;
             private static string _CLOSE_TO_TRAY;
             private static string _TRAY_TIP_SHOWN;
             private static string _NOTIFY_DEVICE_CHANGE;
@@ -370,6 +371,29 @@ namespace AdbTools.Common
                     return int.TryParse(value, out int seconds) && seconds > 0 ? seconds : 0;
                 }
                 set => SetValue("REFRESH_INTERVAL", value.ToString(), v => _REFRESH_INTERVAL = v);
+            }
+
+            /// <summary>
+            /// 设备信息窗口的定时刷新间隔（秒），0 表示不刷新；默认 3 秒，下次打开沿用
+            /// </summary>
+            public static int DEVICE_INFO_REFRESH_INTERVAL
+            {
+                get
+                {
+                    string value = GetString(ref _DEVICE_INFO_REFRESH_INTERVAL, "DEVICE_INFO_REFRESH_INTERVAL", "3");
+                    int seconds;
+                    if (!int.TryParse(value, out seconds))
+                    {
+                        return 3;
+                    }
+
+                    // 只认下拉框里有的档位，配置被手工改坏时回到默认值
+                    bool valid = seconds == 0 || seconds == 3 || seconds == 5 || seconds == 10
+                        || seconds == 15 || seconds == 30 || seconds == 60;
+                    return valid ? seconds : 3;
+                }
+                set => SetValue("DEVICE_INFO_REFRESH_INTERVAL", value.ToString(),
+                    v => _DEVICE_INFO_REFRESH_INTERVAL = v);
             }
 
             /// <summary>

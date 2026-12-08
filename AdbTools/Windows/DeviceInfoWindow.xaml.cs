@@ -187,12 +187,12 @@ namespace AdbTools.Windows
                 + "; echo @@MEM; cat /proc/meminfo"
                 + "; echo @@DISK; df -k /data"
                 + "; echo @@CPU; cat /proc/cpuinfo"
-                // 取全部 cpu 行（聚合行 + 每个核心）各采样两次，既能算总占用也能算各核心占用；
-                // 采样间隔 0.15 秒：够 jiffies（10ms）分辨出占用比例，又省掉一半固定等待
-                + "; echo @@CPUSTAT; grep '^cpu' /proc/stat; sleep 0.15; grep '^cpu' /proc/stat"
-                // 各核心的总频率（硬件最高）与当前频率：cpufreq 节点对 shell 一般可读，
-                // 读不到就跳过（不影响其它项）；cpuinfo_max_freq 缺失时退回 scaling_max_freq
-                + "; echo @@FREQ; for d in /sys/devices/system/cpu/cpu[0-9]*; do [ -r $d/cpufreq/scaling_cur_freq ] || continue; echo $(basename $d) $(cat $d/cpufreq/scaling_cur_freq) $(cat $d/cpufreq/cpuinfo_max_freq 2>/dev/null || cat $d/cpufreq/scaling_max_freq 2>/dev/null); done"
+                // CPU 使用率要两轮采样：第一次放在这里，第二次放到命令末尾，
+                // 中间的命令天然构成间隔，省掉固定的 sleep 等待
+                + "; echo @@CPUSTAT; grep '^cpu' /proc/stat"
+                // 各核心的当前频率与最高频率：一次 grep 批量读，
+                // 不要按核心起子进程，8 核能省掉二十多次 fork
+                + "; echo @@FREQ; grep -H . /sys/devices/system/cpu/cpu*/cpufreq/scaling_cur_freq /sys/devices/system/cpu/cpu*/cpufreq/cpuinfo_max_freq /sys/devices/system/cpu/cpu*/cpufreq/scaling_max_freq 2>/dev/null"
                 + "; echo @@IP; ip -f inet addr show"
                 + "; echo @@WM; wm size; wm density"
                 // 屏幕刷新率：显示管理模式里默认值与峰值两个字段，比 settings 里的 null 靠谱
@@ -201,6 +201,8 @@ namespace AdbTools.Windows
                 + "; echo @@GPU; dumpsys SurfaceFlinger 2>/dev/null | grep -E 'GLES:'"
                 // WiFi 名称、信号、速率与频段；部分机型没有 cmd wifi，报错直接丢弃
                 + "; echo @@WIFI; cmd wifi status 2>/dev/null"
+                // 第二轮 CPU 采样：放在温度之前，让指标早点出结果
+                + "; echo @@CPUSTAT2; grep '^cpu' /proc/stat"
                 // 温度放最后：thermal_zone 多的设备这一项最慢，不能拖住前面的字段。
                 // 用一次 grep 批量读全部 zone，别在 for 循环里对每个 zone 起两次子 shell
                 // （94 个 zone 的循环要 2.4 秒，批量读只要约 0.1 秒）。
@@ -214,14 +216,16 @@ namespace AdbTools.Windows
         }
 
         /// <summary>
-        /// 定时刷新用的轻量命令：只读会变化的统计项（运行时长、前台应用、电池、内存、存储、
-        /// CPU 占用与频率、温度），品牌/型号/系统版本等固定信息不再重读，命令耗时明显短于全量读取。
-        /// 标记与解析规则和全量命令一致，可以走同一个增量解析器。
+        /// 定时刷新用的轻量命令：只读会变化的统计项，包括运行时长、前台应用、电池、内存、存储、
+        /// CPU 占用与频率；品牌、型号、系统版本等固定信息不再重读，温度也留给手动刷新，
+        /// 免得每轮都被 thermalservice 拖住。标记与解析规则和全量命令一致，走同一个增量解析器。
         /// </summary>
         public static string BuildLiveCommand(string adbPath, string serialArg)
         {
             const string script =
                 "echo @@T; cat /proc/uptime"
+                // 第一次 CPU 采样放在开头，第二次放末尾，中间的命令充当采样间隔
+                + "; echo @@CPUSTAT; grep '^cpu' /proc/stat"
                 + "; echo @@ACT; dumpsys activity activities | grep mResumedActivity"
                 + "; echo @@BAT; dumpsys battery"
                 // 满电容量与设计容量一起读：健康度要两者都在才能算，且这两个文件读起来几乎不耗时
@@ -231,11 +235,10 @@ namespace AdbTools.Windows
                 + " || cat /sys/class/power_supply/bms/charge_full_design 2>/dev/null"
                 + "; echo @@MEM; cat /proc/meminfo"
                 + "; echo @@DISK; df -k /data"
-                + "; echo @@CPUSTAT; grep '^cpu' /proc/stat; sleep 0.15; grep '^cpu' /proc/stat"
-                + "; echo @@FREQ; for d in /sys/devices/system/cpu/cpu[0-9]*; do [ -r $d/cpufreq/scaling_cur_freq ] || continue; echo $(basename $d) $(cat $d/cpufreq/scaling_cur_freq) $(cat $d/cpufreq/cpuinfo_max_freq 2>/dev/null || cat $d/cpufreq/scaling_max_freq 2>/dev/null); done"
-                + "; echo @@THERM; grep -H . /sys/class/thermal/thermal_zone*/type /sys/class/thermal/thermal_zone*/temp 2>/dev/null"
-                + "; [ -r /sys/class/thermal/thermal_zone0/temp ] || echo @@THS"
-                + "; [ -r /sys/class/thermal/thermal_zone0/temp ] || dumpsys thermalservice";
+                + "; echo @@FREQ; grep -H . /sys/devices/system/cpu/cpu*/cpufreq/scaling_cur_freq /sys/devices/system/cpu/cpu*/cpufreq/cpuinfo_max_freq /sys/devices/system/cpu/cpu*/cpufreq/scaling_max_freq 2>/dev/null"
+                // 温度不在这里读：thermal_zone 与 thermalservice 耗时随机型波动很大，
+                // 放进来会把每轮刷新都拖长，温度改由手动刷新更新
+                + "; echo @@CPUSTAT2; grep '^cpu' /proc/stat";
 
             return adbPath + " -s " + serialArg + " shell \"" + script + "\"";
         }
@@ -459,8 +462,9 @@ namespace AdbTools.Windows
                 case "CPU":
                     ParseCpu(value, Text(multi, "CPU"));
                     break;
-                case "CPUSTAT":
-                    ParseCpuUsage(value, Text(multi, "CPUSTAT"));
+                case "CPUSTAT2":
+                    // 两轮采样分在两个段落里，拼起来交给同一个解析器
+                    ParseCpuUsage(value, Text(multi, "CPUSTAT") + "\n" + Text(multi, "CPUSTAT2"));
                     break;
                 case "FREQ":
                     ParseCpuFreqs(value, Text(multi, "FREQ"));
@@ -1075,8 +1079,9 @@ namespace AdbTools.Windows
         }
 
         /// <summary>
-        /// 各核心频率：命令读 cpufreq 的 scaling_cur_freq（当前）与 cpuinfo_max_freq（总频率），
-        /// 单位 kHz，这里换算成「1.80 GHz」/「576 MHz」直接显示；读不到就留空不显示。
+        /// 各核心频率：命令用一次 grep 批量读 cpufreq 的三个节点，输出形如
+        /// 「/sys/.../cpu0/cpufreq/scaling_cur_freq:1800000」。单位 kHz，
+        /// 这里按核心名聚合并换算成「1.80 GHz」「576 MHz」；cpuinfo_max_freq 缺失时用 scaling_max_freq 兜底。
         /// </summary>
         private static void ParseCpuFreqs(DeviceInfoSnapshot value, string text)
         {
@@ -1086,37 +1091,98 @@ namespace AdbTools.Windows
                 return;
             }
 
+            Dictionary<string, long> currents = new Dictionary<string, long>(StringComparer.Ordinal);
+            Dictionary<string, long> maxes = new Dictionary<string, long>(StringComparer.Ordinal);
+            Dictionary<string, long> fallbackMaxes = new Dictionary<string, long>(StringComparer.Ordinal);
+            List<string> order = new List<string>();
+
             foreach (string raw in text.Split('\n'))
             {
-                string[] parts = raw.Trim().Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
-                if (parts.Length < 2)
+                string line = raw.Trim();
+                int colon = line.LastIndexOf(':');
+                if (colon <= 0)
                 {
                     continue;
                 }
 
-                string name = parts[0];
+                string path = line.Substring(0, colon);
+                long khz;
+                if (!long.TryParse(line.Substring(colon + 1).Trim(), NumberStyles.Integer,
+                        CultureInfo.InvariantCulture, out khz)
+                    || khz <= 0)
+                {
+                    continue;
+                }
+
+                string name = FreqCoreName(path);
+                if (name == null)
+                {
+                    continue;
+                }
+
+                if (path.EndsWith("/scaling_cur_freq", StringComparison.Ordinal))
+                {
+                    currents[name] = khz;
+                    if (!order.Contains(name))
+                    {
+                        order.Add(name);
+                    }
+                }
+                else if (path.EndsWith("/cpuinfo_max_freq", StringComparison.Ordinal))
+                {
+                    maxes[name] = khz;
+                }
+                else if (path.EndsWith("/scaling_max_freq", StringComparison.Ordinal))
+                {
+                    fallbackMaxes[name] = khz;
+                }
+            }
+
+            foreach (string name in order)
+            {
                 long current;
-                if (!IsCpuStatName(name)
-                    || !long.TryParse(parts[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out current)
-                    || current <= 0)
+                if (!currents.TryGetValue(name, out current))
                 {
                     continue;
                 }
 
                 long max;
-                string maxText = parts.Length >= 3
-                    && long.TryParse(parts[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out max)
-                    && max > 0
-                        ? FormatFrequency(max)
-                        : null;
+                if (!maxes.TryGetValue(name, out max))
+                {
+                    fallbackMaxes.TryGetValue(name, out max);
+                }
 
                 value.CpuFreqs.Add(new CpuFreqReading
                 {
                     Name = name,
                     Current = FormatFrequency(current),
-                    Max = maxText
+                    Max = max > 0 ? FormatFrequency(max) : null
                 });
             }
+        }
+
+        /// <summary>从 cpufreq 节点路径里取核心名，如 /sys/devices/system/cpu/cpu3/cpufreq/... 取 cpu3。</summary>
+        private static string FreqCoreName(string path)
+        {
+            int index = -1;
+            while ((index = path.IndexOf("/cpu", index + 1, StringComparison.Ordinal)) >= 0)
+            {
+                int start = index + 1;
+                int end = path.IndexOf('/', start);
+                if (end < 0)
+                {
+                    return null;
+                }
+
+                string name = path.Substring(start, end - start);
+                // 跳过 /sys/devices/system/cpu 这一层，只认 cpu0、cpu1 这类核心目录
+                if (name.Length > 3 && IsCpuStatName(name))
+                {
+                    return name;
+                }
+            }
+
+            return null;
         }
 
         /// <summary>kHz 换算成便于阅读的频率文本。</summary>
@@ -2184,14 +2250,14 @@ namespace AdbTools.Windows
 
         /// <summary>各卡片依赖的段落：全部到齐才填，避免显示半截内容。</summary>
         private static readonly string[] DeviceSections = { "B", "D", "N", "R", "S", "P", "A", "I", "U", "T", "ACT" };
-        private static readonly string[] CpuSections = { "CPU", "CPUSTAT", "FREQ" };
+        private static readonly string[] CpuSections = { "CPU", "CPUSTAT2", "FREQ" };
         private static readonly string[] MemorySections = { "MEM" };
         private static readonly string[] NetworkSections = { "IP" };
         private static readonly string[] BatterySections = { "BAT", "BATF", "BATD" };
         private static readonly string[] StorageSections = { "DISK" };
         private static readonly string[] ScreenSections = { "WM", "BR", "BM", "TO", "AR" };
         private static readonly string[] HeroSections = { "B", "D", "R", "S", "IP", "BAT" };
-        private static readonly string[] OverviewSections = { "BAT", "MEM", "DISK", "CPU", "CPUSTAT", "FREQ" };
+        private static readonly string[] OverviewSections = { "BAT", "MEM", "DISK", "CPU", "CPUSTAT2", "FREQ" };
 
         /// <summary>写复制文本用的目标：静音时写到丢弃区，界面上看不出来。</summary>
         private StringBuilder Plain
@@ -2214,7 +2280,17 @@ namespace AdbTools.Windows
             _deviceName = string.IsNullOrWhiteSpace(deviceName) ? serial : deviceName;
             _deviceKey = string.IsNullOrEmpty(deviceKey) ? serial : deviceKey;
 
+            // 无边框窗口：自绘圆角与阴影，边缘可拖拽缩放，最大化限制在系统工作区
+            CustomWindowHelper.EnableCustomChrome(this, chromeRoot, chromeContent, titleBar,
+                enableResize: true, shadowMargin: 16, cornerRadius: 10);
+            CustomWindowHelper.EnableTitleBarDrag(this, titleBar);
+            CustomWindowHelper.EnableMinimize(this, minButton);
+            CustomWindowHelper.EnableMaximize(this, maxButton, maximizeIcon, restoreIcon);
+
             Title = "设备信息 - " + _deviceName;
+
+            // 档位存在全局配置里，下次打开沿用
+            RestoreAutoRefreshSetting();
 
             _autoRefreshTimer.Tick += AutoRefresh_Tick;
         }
@@ -2306,18 +2382,17 @@ namespace AdbTools.Windows
         }
 
         /// <summary>
-        /// 按屏幕可用区域收敛窗口尺寸：窗口高度改为固定值，
-        /// 内容过多只在内部滚动，数据加载后不会再被撑出屏幕。
+        /// 按屏幕可用区域收敛初始尺寸，内容过多只在内部滚动。
+        /// 不限制最大高度，最大化后的贴边由 CustomWindowHelper 按工作区处理。
         /// </summary>
         private void FitToWorkArea()
         {
             Rect area = SystemParameters.WorkArea;
-            double maxWidth = Math.Max(560, area.Width - 48);
-            double maxHeight = Math.Max(400, area.Height - 48);
+            double maxWidth = area.Width - 48;
+            double maxHeight = area.Height - 48;
 
-            Width = Math.Min(Width, maxWidth);
-            MaxHeight = maxHeight;
-            Height = Math.Min(Height, maxHeight);
+            Width = Math.Min(Width, Math.Max(MinWidth, maxWidth));
+            Height = Math.Min(Height, Math.Max(MinHeight, maxHeight));
 
             Top = Math.Max(area.Top + 16, Math.Min(Top, area.Bottom - Height - 16));
             Left = Math.Max(area.Left + 16, Math.Min(Left, area.Right - Width - 16));
@@ -3026,8 +3101,7 @@ namespace AdbTools.Windows
             }
 
             // 顺序：CPU、内存、存储、电量
-            AddGauge(row, 0, "CPU", AccentPurple, info.CpuUsage,
-                Join(info.CpuCores, info.CpuModel), null);
+            AddGauge(row, 0, "CPU", AccentPurple, info.CpuUsage, CpuLoadText(info), null);
             AddGauge(row, 2, "内存", AccentBlue, info.MemoryPercent,
                 Join(info.MemoryTotal == null ? null : "共 " + info.MemoryTotal, info.MemoryFree), null);
             AddGauge(row, 4, "存储", AccentAmber, info.StoragePercent,
@@ -3050,6 +3124,11 @@ namespace AdbTools.Windows
             body.Children.Add(row);
 
             Plain.Append("CPU 使用率：").AppendLine(Fallback(info.CpuUsage));
+            string cpuLoad = CpuLoadText(info);
+            if (!string.IsNullOrEmpty(cpuLoad))
+            {
+                Plain.Append("CPU 负载：").AppendLine(cpuLoad);
+            }
             Plain.Append("内存占用：").AppendLine(Fallback(info.MemoryPercent));
             Plain.Append("存储占用：").AppendLine(Fallback(info.StoragePercent));
             Plain.Append("电量：").AppendLine(Fallback(info.BatteryLevel));
@@ -3069,8 +3148,7 @@ namespace AdbTools.Windows
 
             overviewHost.Visibility = Visibility.Visible;
 
-            UpdateGauge(TryGauge("CPU"), info.CpuUsage,
-                Join(info.CpuCores, info.CpuModel), null);
+            UpdateGauge(TryGauge("CPU"), info.CpuUsage, CpuLoadText(info), null);
             UpdateGauge(TryGauge("内存"), info.MemoryPercent,
                 Join(info.MemoryTotal == null ? null : "共 " + info.MemoryTotal, info.MemoryFree), null);
             UpdateGauge(TryGauge("存储"), info.StoragePercent,
@@ -3083,6 +3161,45 @@ namespace AdbTools.Windows
         {
             GaugeCell cell;
             return _gauges.TryGetValue(label, out cell) ? cell : null;
+        }
+
+        /// <summary>
+        /// 关键指标 CPU 栏的明细：把百分比换算成已用核数，形如「6.4 核 / 8 核」。
+        /// 核心数未知时退回「8 核 · 型号」这类原始说明。
+        /// </summary>
+        private static string CpuLoadText(DeviceInfoSnapshot info)
+        {
+            int cores = CoreCount(info);
+            if (string.IsNullOrWhiteSpace(info.CpuUsage) || cores <= 0)
+            {
+                return Join(info.CpuCores, info.CpuModel);
+            }
+
+            double percent = ParsePercent(info.CpuUsage);
+            double used = Math.Min(cores, percent * cores / 100.0);
+            return used.ToString("0.0", CultureInfo.InvariantCulture) + " 核 / "
+                + cores.ToString(CultureInfo.InvariantCulture) + " 核";
+        }
+
+        /// <summary>核心数优先取「8 核」里的数字，读不到时按 /proc/stat 列出的在线核心数。</summary>
+        private static int CoreCount(DeviceInfoSnapshot info)
+        {
+            int cores = DeclaredCoreCount(info.CpuCores);
+            return cores > 0 ? cores : info.CpuCoreUsages.Count;
+        }
+
+        /// <summary>从「8 核」这类文本里取核心数，取不到返回 0。</summary>
+        private static int DeclaredCoreCount(string text)
+        {
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                return 0;
+            }
+
+            int space = text.IndexOf(' ');
+            int cores;
+            return int.TryParse(space > 0 ? text.Substring(0, space) : text,
+                NumberStyles.Integer, CultureInfo.InvariantCulture, out cores) ? cores : 0;
         }
 
         /// <summary>一栏居中指标：环形进度（百分比写在环心）+ 名称 + 明细；tip 非空时整块可悬停看明细。</summary>
@@ -3813,23 +3930,6 @@ namespace AdbTools.Windows
             return brush;
         }
 
-        private void TitleBar_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
-        {
-            if (e.ButtonState != MouseButtonState.Pressed)
-            {
-                return;
-            }
-
-            try
-            {
-                DragMove();
-            }
-            catch
-            {
-                // 鼠标已经松开时 DragMove 会抛异常，忽略
-            }
-        }
-
         #region 《定时刷新》
 
         /// <summary>状态位显示最近一次成功读取的时间，紧跟在定时刷新下拉框后面。</summary>
@@ -3872,6 +3972,30 @@ namespace AdbTools.Windows
             }
         }
 
+        /// <summary>把下拉框恢复到全局配置里的档位，配置缺失或非法时保持默认的 3 秒。</summary>
+        private void RestoreAutoRefreshSetting()
+        {
+            if (autoRefreshBox == null)
+            {
+                return;
+            }
+
+            int saved = Globals.AppSettings.DEVICE_INFO_REFRESH_INTERVAL;
+            foreach (object entry in autoRefreshBox.Items)
+            {
+                ComboBoxItem item = entry as ComboBoxItem;
+                int seconds;
+                if (item == null || item.Tag == null
+                    || !int.TryParse(item.Tag.ToString(), out seconds) || seconds != saved)
+                {
+                    continue;
+                }
+
+                autoRefreshBox.SelectedItem = item;
+                return;
+            }
+        }
+
         private void autoRefreshBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
             // 窗口还没加载完时下拉框就已经设过默认值，这里只是记住档位，不用刷新
@@ -3879,6 +4003,9 @@ namespace AdbTools.Windows
             {
                 return;
             }
+
+            // 档位写回全局配置，下次打开窗口沿用
+            Globals.AppSettings.DEVICE_INFO_REFRESH_INTERVAL = SelectedAutoRefreshSeconds();
 
             ApplyAutoRefreshInterval(true);
         }
@@ -3896,6 +4023,12 @@ namespace AdbTools.Windows
         private void StartLiveRefresh()
         {
             if (_loading || _liveRefreshing || _lastInfo == null)
+            {
+                return;
+            }
+
+            // 窗口收起或最小化时没有显示的数值，跳过这一轮，省掉整条命令的开销
+            if (!IsVisible || WindowState == WindowState.Minimized)
             {
                 return;
             }
@@ -4025,7 +4158,7 @@ namespace AdbTools.Windows
                 target.StoragePercent = Keep(target.StoragePercent, live.StoragePercent);
             }
 
-            if (sections.Contains("CPUSTAT"))
+            if (sections.Contains("CPUSTAT2"))
             {
                 target.CpuUsage = Keep(target.CpuUsage, live.CpuUsage);
                 if (live.CpuCoreUsages.Count > 0)

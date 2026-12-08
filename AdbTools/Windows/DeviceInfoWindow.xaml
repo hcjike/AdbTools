@@ -5,8 +5,9 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         mc:Ignorable="d"
         Title="设备信息" FontSize="13" Width="792" Height="820"
+        MinWidth="660" MinHeight="660"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
-        ResizeMode="NoResize" SizeToContent="Manual"
+        ResizeMode="CanResize"
         WindowStartupLocation="CenterScreen" ShowInTaskbar="True"
         UseLayoutRounding="True" Loaded="Window_Loaded" PreviewKeyDown="Window_PreviewKeyDown">
 
@@ -14,7 +15,7 @@
         <!-- 定时刷新说明：标签和下拉框共用同一段文案，x:Shared="False" 让每处各取一份实例 -->
         <TextBlock x:Key="AutoRefreshTip" x:Shared="False"
                    MaxWidth="350" TextWrapping="Wrap" LineHeight="19" FontSize="12"
-                   Text="定时刷新间隔 3~60 秒，选「不刷新」即关闭定时刷新。&#10;定时刷新只重读会变化的数据：&#10;· 电量、电池状态 / 温度 / 电压 / 健康度&#10;· 内存可用、存储已占用与剩余&#10;· CPU 使用率、各核心频率与使用率、硬件温度&#10;· 已运行时长、前台应用&#10;型号、系统版本、屏幕参数等固定信息不会重读，界面也不清空重画。"/>
+                   Text="定时刷新间隔 3~60 秒，选「不刷新」即关闭定时刷新；所选档位保存在全局配置中，下次打开窗口沿用。&#10;定时刷新只重读会变化的数据：&#10;· 电量、电池状态 / 温度 / 电压 / 健康度&#10;· 内存可用、存储已占用与剩余&#10;· CPU 使用率、各核心频率与使用率&#10;· 已运行时长、前台应用&#10;硬件温度只在点「刷新」或按 F5 时读取。&#10;型号、系统版本、屏幕参数等固定信息不会重读，界面也不清空重画。"/>
 
         <!-- 复制：靛蓝浅色，表示「导出文本」这类辅助操作 -->
         <Style x:Key="CopyButtonStyle" TargetType="{x:Type Button}">
@@ -108,9 +109,9 @@
         </Style>
     </Window.Resources>
 
-    <!-- 外层留出 16px 给投影，否则阴影会被透明窗口边缘裁掉 -->
-    <Grid Margin="16">
-        <Border Background="White" CornerRadius="10" SnapsToDevicePixels="True"
+    <!-- 外层留出 16px 给投影，否则阴影会被透明窗口边缘裁掉；最大化时由 CustomWindowHelper 去掉留白 -->
+    <Grid x:Name="chromeRoot" Margin="16">
+        <Border x:Name="chromeContent" Background="White" CornerRadius="10" SnapsToDevicePixels="True"
                 BorderBrush="#FFE5E7EB" BorderThickness="1">
             <Border.Effect>
                 <DropShadowEffect BlurRadius="20" ShadowDepth="0" Color="#FF1F2937" Opacity="0.18"/>
@@ -126,7 +127,7 @@
                 </Grid.RowDefinitions>
 
                 <!-- 标题区：淡蓝紫渐变底，和内容区的浅灰分开；设备图标、名称与关键胶囊直接放在标题里 -->
-                <Border Grid.Row="0" CornerRadius="9,9,0,0"
+                <Border x:Name="titleBar" Grid.Row="0" CornerRadius="9,9,0,0"
                         BorderBrush="#FFD5DEF3" BorderThickness="0,0,0,1"
                         SnapsToDevicePixels="True">
                     <Border.Background>
@@ -135,8 +136,7 @@
                             <GradientStop Color="#FFF3ECFF" Offset="1"/>
                         </LinearGradientBrush>
                     </Border.Background>
-                    <Grid Margin="14,9,8,9" Background="Transparent"
-                          MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
+                    <Grid Margin="14,9,8,9" Background="Transparent">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>
@@ -165,11 +165,24 @@
                             </StackPanel>
                         </Grid>
 
-                        <Button x:Name="closeButton" Grid.Column="1" Style="{StaticResource WindowCloseButton}"
-                                HorizontalAlignment="Right" VerticalAlignment="Center"
-                                ToolTip="关闭" Click="closeButton_Click">
-                            <Path Style="{StaticResource WindowIconClose}"/>
-                        </Button>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center"
+                                    HorizontalAlignment="Right">
+                            <Button x:Name="minButton" Style="{StaticResource WindowMinButton}" ToolTip="最小化">
+                                <Path Style="{StaticResource WindowIconMinimize}"/>
+                            </Button>
+                            <Button x:Name="maxButton" Style="{StaticResource WindowMaxButton}" Margin="2,0,0,0"
+                                    ToolTip="最大化">
+                                <Grid Width="12" Height="12">
+                                    <Path x:Name="maximizeIcon" Style="{StaticResource WindowIconMaximize}"/>
+                                    <Path x:Name="restoreIcon" Style="{StaticResource WindowIconRestore}"
+                                          Visibility="Collapsed"/>
+                                </Grid>
+                            </Button>
+                            <Button x:Name="closeButton" Style="{StaticResource WindowCloseButton}" Margin="2,0,0,0"
+                                    ToolTip="关闭" Click="closeButton_Click">
+                                <Path Style="{StaticResource WindowIconClose}"/>
+                            </Button>
+                        </StackPanel>
                     </Grid>
                 </Border>
 
