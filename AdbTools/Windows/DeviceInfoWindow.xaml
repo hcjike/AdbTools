@@ -15,7 +15,7 @@
         <!-- 定时刷新说明：标签和下拉框共用同一段文案，x:Shared="False" 让每处各取一份实例 -->
         <TextBlock x:Key="AutoRefreshTip" x:Shared="False"
                    MaxWidth="350" TextWrapping="Wrap" LineHeight="19" FontSize="12"
-                   Text="定时刷新间隔 3~60 秒，选「不刷新」即关闭定时刷新；所选档位保存在全局配置中，下次打开窗口沿用。&#10;定时刷新只重读会变化的数据：&#10;· 电量、电池状态 / 温度 / 电压 / 健康度&#10;· 内存可用、存储已占用与剩余&#10;· CPU 使用率、各核心频率与使用率&#10;· 已运行时长、前台应用&#10;硬件温度只在点「刷新」或按 F5 时读取。&#10;型号、系统版本、屏幕参数等固定信息不会重读，界面也不清空重画。"/>
+                   Text="定时刷新间隔 3~60 秒，选「不刷新」即关闭定时刷新；所选档位保存在全局配置中，下次打开窗口沿用。&#10;定时刷新只重读会变化的数据：&#10;· 电量、电池状态 / 温度 / 电压 / 健康度&#10;· 内存可用、存储已占用与剩余&#10;· CPU 使用率、各核心频率与使用率&#10;· 硬件温度与温控等级&#10;· 已运行时长&#10;型号、系统版本、屏幕参数等固定信息不会重读，界面也不清空重画。"/>
 
         <!-- 复制：靛蓝浅色，表示「导出文本」这类辅助操作 -->
         <Style x:Key="CopyButtonStyle" TargetType="{x:Type Button}">
@@ -231,10 +231,18 @@
                         </StackPanel>
                     </ScrollViewer>
 
-                    <!-- 读取中 / 失败的提示：浮在内容区中央（水平+垂直都居中） -->
-                    <StackPanel x:Name="hintPanel" Visibility="Collapsed"
-                                HorizontalAlignment="Center" VerticalAlignment="Center"
-                                MaxWidth="460" Margin="28"/>
+                    <!-- 读取中 / 失败的提示：内容区正中的白色卡片，带柔和投影 -->
+                    <Border x:Name="hintCard" Visibility="Collapsed"
+                            HorizontalAlignment="Center" VerticalAlignment="Center"
+                            Background="White" CornerRadius="14" Padding="32,26"
+                            MinWidth="300" MaxWidth="440" Margin="28"
+                            BorderBrush="#FFE4E9F2" BorderThickness="1">
+                        <Border.Effect>
+                            <DropShadowEffect Color="#FF7C8AA5" BlurRadius="24" ShadowDepth="3"
+                                              Direction="270" Opacity="0.22"/>
+                        </Border.Effect>
+                        <StackPanel x:Name="hintPanel"/>
+                    </Border>
                   </Grid>
                 </Border>
 
