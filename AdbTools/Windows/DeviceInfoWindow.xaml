@@ -11,6 +11,11 @@
         UseLayoutRounding="True" Loaded="Window_Loaded" PreviewKeyDown="Window_PreviewKeyDown">
 
     <Window.Resources>
+        <!-- 定时刷新说明：标签和下拉框共用同一段文案，x:Shared="False" 让每处各取一份实例 -->
+        <TextBlock x:Key="AutoRefreshTip" x:Shared="False"
+                   MaxWidth="350" TextWrapping="Wrap" LineHeight="19" FontSize="12"
+                   Text="定时刷新间隔 3~60 秒，选「不刷新」即关闭定时刷新。&#10;定时刷新只重读会变化的数据：&#10;· 电量、电池状态 / 温度 / 电压 / 健康度&#10;· 内存可用、存储已占用与剩余&#10;· CPU 使用率、硬件温度&#10;· 已运行时长、前台应用&#10;型号、系统版本、屏幕参数等固定信息不会重读，界面也不清空重画。"/>
+
         <!-- 复制：靛蓝浅色，表示「导出文本」这类辅助操作 -->
         <Style x:Key="CopyButtonStyle" TargetType="{x:Type Button}">
             <Setter Property="Cursor" Value="Hand"/>
@@ -225,18 +230,47 @@
                   </Grid>
                 </Border>
 
-                <!-- 按钮区：左侧状态、右侧操作 -->
+                <!-- 按钮区：左侧定时刷新 + 刷新时间，右侧操作 -->
                 <Border Grid.Row="2" Background="#FFF8FAFC" CornerRadius="0,0,9,9"
                         BorderBrush="#FFEEF0F3" BorderThickness="0,1,0,0"
                         SnapsToDevicePixels="True">
                     <Grid Margin="16,10,16,10">
                         <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
-                        <TextBlock x:Name="statusText" Grid.Column="0" VerticalAlignment="Center"
+
+                        <!-- 定时刷新：只覆盖会变化的统计信息，不重画界面；第一项表示关闭 -->
+                        <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center"
+                                    Margin="0,0,10,0">
+                            <TextBlock Text="定时刷新" FontSize="12.5" FontWeight="SemiBold"
+                                       Foreground="#FF1F2937"
+                                       VerticalAlignment="Center" Margin="0,0,6,0"
+                                       ToolTip="{StaticResource AutoRefreshTip}"
+                                       ToolTipService.InitialShowDelay="300"
+                                       ToolTipService.ShowDuration="20000"/>
+                            <ComboBox x:Name="autoRefreshBox" Width="96" Height="30" IsEditable="False"
+                                      FontSize="12.5" Foreground="#FF1F2937"
+                                      ToolTip="{StaticResource AutoRefreshTip}"
+                                      ToolTipService.InitialShowDelay="300"
+                                      ToolTipService.ShowDuration="20000"
+                                      SelectionChanged="autoRefreshBox_SelectionChanged">
+                                <ComboBoxItem Content="不刷新" Tag="0"/>
+                                <ComboBoxItem Content="3 秒" Tag="3" IsSelected="True"/>
+                                <ComboBoxItem Content="5 秒" Tag="5"/>
+                                <ComboBoxItem Content="10 秒" Tag="10"/>
+                                <ComboBoxItem Content="15 秒" Tag="15"/>
+                                <ComboBoxItem Content="30 秒" Tag="30"/>
+                                <ComboBoxItem Content="60 秒" Tag="60"/>
+                            </ComboBox>
+                        </StackPanel>
+
+                        <!-- 状态位：跟随定时刷新之后，显示最近一次读取时间 / 错误 / 复制结果 -->
+                        <TextBlock x:Name="statusText" Grid.Column="1" VerticalAlignment="Center"
                                    FontSize="12" Foreground="#FF6B7280" TextTrimming="CharacterEllipsis"/>
-                        <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right">
+
+                        <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right">
                             <Button x:Name="copyButton" Style="{StaticResource CopyButtonStyle}" Content="复制"
                                     Width="76" Height="32" Margin="0,0,10,0" IsEnabled="False"
                                     ToolTip="把当前信息复制为文本" Click="copyButton_Click"/>

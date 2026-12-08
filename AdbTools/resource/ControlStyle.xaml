@@ -210,6 +210,29 @@
         </Setter>
     </Style>
 
+    <!--
+        悬停提示：卡片外壳直接复用 MenuCard，与右键菜单、下拉菜单、首页菜单完全同一套外观
+        （白底 + 8px 圆角 + 细描边 + 柔和投影），不再用系统那圈方形灰影。
+        外层留 8px 给投影，否则贴边弹出时阴影会被弹出层边缘裁掉。
+    -->
+    <Style TargetType="{x:Type ToolTip}">
+        <Setter Property="SnapsToDevicePixels" Value="True"/>
+        <Setter Property="UseLayoutRounding" Value="True"/>
+        <Setter Property="HasDropShadow" Value="False"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type ToolTip}">
+                    <Grid Margin="8">
+                        <customcontrol:MenuCard>
+                            <!-- MenuCard 自身有 4px 内边距，这里再补一点，长文案更透气 -->
+                            <ContentPresenter Margin="6,3,6,4"/>
+                        </customcontrol:MenuCard>
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <!--菜单项：圆角悬停高亮 + 图标列 + 子菜单弹窗（带投影）-->
     <Style x:Key="UserMenuItemStyle" TargetType="{x:Type MenuItem}">
         <Setter Property="Cursor" Value="Hand" />

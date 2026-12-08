@@ -10,6 +10,7 @@ using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Effects;
 using System.Windows.Shapes;
+using System.Windows.Threading;
 
 namespace AdbTools.Windows
 {
@@ -73,6 +74,16 @@ namespace AdbTools.Windows
         /// <summary>CPU 使用率，形如「12%」；两次 /proc/stat 采样差值算出。</summary>
         public string CpuUsage { get; set; }
 
+        /// <summary>各核心使用率（cpu0、cpu1…），悬停显示明细用；拿不到分行数据时为空。</summary>
+        public List<CpuCoreReading> CpuCoreUsages { get; set; } = new List<CpuCoreReading>();
+
+        /// <summary>一个 CPU 核心的使用率，形如「cpu0 12%」。</summary>
+        public sealed class CpuCoreReading
+        {
+            public string Name { get; set; }
+            public string Value { get; set; }
+        }
+
         /// <summary>各硬件温度，按 CPU / GPU / 内存 / SoC 等标签整理，取同类传感器最高值。</summary>
         public List<TempReading> Temperatures { get; set; } = new List<TempReading>();
 
@@ -81,6 +92,9 @@ namespace AdbTools.Windows
         {
             public string Label { get; set; }
             public string Value { get; set; }
+
+            /// <summary>同类传感器的逐个读数明细（悬停查看）；只有一个传感器时为空。</summary>
+            public string Detail { get; set; }
         }
 
         public string NetworkInterface { get; set; }
@@ -125,8 +139,9 @@ namespace AdbTools.Windows
                 + "; echo @@MEM; cat /proc/meminfo"
                 + "; echo @@DISK; df -k /data"
                 + "; echo @@CPU; cat /proc/cpuinfo"
+                // 取全部 cpu 行（聚合行 + 每个核心）各采样两次，既能算总占用也能算各核心占用；
                 // 采样间隔 0.15 秒：够 jiffies（10ms）分辨出占用比例，又省掉一半固定等待
-                + "; echo @@CPUSTAT; head -1 /proc/stat; sleep 0.15; head -1 /proc/stat"
+                + "; echo @@CPUSTAT; grep '^cpu' /proc/stat; sleep 0.15; grep '^cpu' /proc/stat"
                 + "; echo @@IP; ip -f inet addr show"
                 + "; echo @@WM; wm size; wm density"
                 // 温度放最后：thermal_zone 多的设备这一项最慢，不能拖住前面的字段。
@@ -135,6 +150,32 @@ namespace AdbTools.Windows
                 + "; echo @@THERM; grep -H . /sys/class/thermal/thermal_zone*/type /sys/class/thermal/thermal_zone*/temp 2>/dev/null"
                 // 普通 shell 读不到 sysfs 时（部分机型限制权限）退回 dumpsys thermalservice；
                 // 不用 { } 分组，cmd 转发参数时会破坏大括号
+                + "; [ -r /sys/class/thermal/thermal_zone0/temp ] || echo @@THS"
+                + "; [ -r /sys/class/thermal/thermal_zone0/temp ] || dumpsys thermalservice";
+
+            return adbPath + " -s " + serialArg + " shell \"" + script + "\"";
+        }
+
+        /// <summary>
+        /// 定时刷新用的轻量命令：只读会变化的统计项（运行时长、前台应用、电池、内存、存储、
+        /// CPU 占用、温度），品牌/型号/系统版本等固定信息不再重读，命令耗时明显短于全量读取。
+        /// 标记与解析规则和全量命令一致，可以走同一个增量解析器。
+        /// </summary>
+        public static string BuildLiveCommand(string adbPath, string serialArg)
+        {
+            const string script =
+                "echo @@T; cat /proc/uptime"
+                + "; echo @@ACT; dumpsys activity activities | grep mResumedActivity"
+                + "; echo @@BAT; dumpsys battery"
+                // 满电容量与设计容量一起读：健康度要两者都在才能算，且这两个文件读起来几乎不耗时
+                + "; echo @@BATF; cat /sys/class/power_supply/battery/charge_full 2>/dev/null"
+                + " || cat /sys/class/power_supply/bms/charge_full 2>/dev/null"
+                + "; echo @@BATD; cat /sys/class/power_supply/battery/charge_full_design 2>/dev/null"
+                + " || cat /sys/class/power_supply/bms/charge_full_design 2>/dev/null"
+                + "; echo @@MEM; cat /proc/meminfo"
+                + "; echo @@DISK; df -k /data"
+                + "; echo @@CPUSTAT; grep '^cpu' /proc/stat; sleep 0.15; grep '^cpu' /proc/stat"
+                + "; echo @@THERM; grep -H . /sys/class/thermal/thermal_zone*/type /sys/class/thermal/thermal_zone*/temp 2>/dev/null"
                 + "; [ -r /sys/class/thermal/thermal_zone0/temp ] || echo @@THS"
                 + "; [ -r /sys/class/thermal/thermal_zone0/temp ] || dumpsys thermalservice";
 
@@ -719,16 +760,11 @@ namespace AdbTools.Windows
             int cores = 0;
             string hardware = null;
             string model = null;
+            string title = null;
 
             foreach (string raw in text.Split('\n'))
             {
                 string line = raw.Trim();
-                if (line.StartsWith("processor", StringComparison.OrdinalIgnoreCase))
-                {
-                    cores++;
-                    continue;
-                }
-
                 int colon = line.IndexOf(':');
                 if (colon <= 0)
                 {
@@ -739,6 +775,24 @@ namespace AdbTools.Windows
                 string item = line.Substring(colon + 1).Trim();
                 if (item.Length == 0)
                 {
+                    continue;
+                }
+
+                if (key.Equals("processor", StringComparison.OrdinalIgnoreCase))
+                {
+                    // 只有「processor : 0」这种值是编号的才算一个核心。
+                    // ARM64 设备开头还有一行「Processor : AArch64 Processor rev 0 (aarch64)」，
+                    // 那是整机描述而不是核心，按核心数计会多算一个（8 核会显示成 9 核）。
+                    int index;
+                    if (int.TryParse(item, NumberStyles.Integer, CultureInfo.InvariantCulture, out index))
+                    {
+                        cores++;
+                    }
+                    else if (title == null)
+                    {
+                        title = item;
+                    }
+
                     continue;
                 }
 
@@ -753,12 +807,13 @@ namespace AdbTools.Windows
             }
 
             value.CpuCores = cores > 0 ? cores + " 核" : null;
-            value.CpuModel = model ?? hardware;
+            value.CpuModel = model ?? hardware ?? title;
         }
 
         /// <summary>
-        /// CPU 使用率：取 /proc/stat 聚合行（cpu + user/nice/system/idle/iowait/...）两次采样，
-        /// 用差值算「非空闲占比」。只采到一次（sleep 不支持等）就不显示。
+        /// CPU 使用率：取 /proc/stat 的全部 cpu 行（聚合行 + 每个核心），各采样两次，
+        /// 用差值算「非空闲占比」。总占用给关键指标，各核心占用留给悬停明细。
+        /// 只采到一轮（sleep 不支持等）就都不显示。
         /// </summary>
         private static void ParseCpuUsage(DeviceInfoSnapshot value, string text)
         {
@@ -767,50 +822,140 @@ namespace AdbTools.Windows
                 return;
             }
 
-            List<long[]> samples = new List<long[]>();
+            // 两轮采样的输出连在一起，没有分隔标记：见到已经采过的名字就说明下一轮开始了
+            Dictionary<string, long[]> previous = new Dictionary<string, long[]>(StringComparer.Ordinal);
+            Dictionary<string, long[]> current = new Dictionary<string, long[]>(StringComparer.Ordinal);
+            List<string> order = new List<string>();
+
             foreach (string raw in text.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
             {
                 string line = raw.Trim();
-                // 只要聚合行「cpu  xxx」，cpu0 / cpu1 这些分行跳过
-                if (line.Length < 5 || !line.StartsWith("cpu", StringComparison.Ordinal) || line[3] != ' ')
+
+                int space = line.IndexOf(' ');
+                // 只要「cpu ...」（聚合行）和「cpuN ...」（各核心）这两种行
+                if (space <= 2 || !line.StartsWith("cpu", StringComparison.Ordinal))
                 {
                     continue;
                 }
 
-                string[] parts = line.Substring(3).Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
-                if (parts.Length < 4)
+                string name = line.Substring(0, space);
+                if (!IsCpuStatName(name))
                 {
                     continue;
                 }
 
-                long[] fields = new long[parts.Length];
-                bool parsed = true;
-                for (int i = 0; i < parts.Length; i++)
+                long[] fields = ParseStatFields(line.Substring(space));
+                if (fields == null)
                 {
-                    if (!long.TryParse(parts[i], NumberStyles.Integer, CultureInfo.InvariantCulture, out fields[i]))
-                    {
-                        parsed = false;
-                        break;
-                    }
+                    continue;
                 }
 
-                if (parsed)
+                if (current.Count > 0 && current.ContainsKey(name))
                 {
-                    samples.Add(fields);
+                    // 同一个名字又出现：上一轮已经采完，接着记下一轮
+                    previous = current;
+                    current = new Dictionary<string, long[]>(StringComparer.Ordinal);
+                }
+
+                current[name] = fields;
+                if (previous.Count == 0 && !order.Contains(name))
+                {
+                    order.Add(name);
                 }
             }
 
-            if (samples.Count < 2)
+            long[] before;
+            long[] after;
+
+            if (previous.TryGetValue("cpu", out before) && current.TryGetValue("cpu", out after))
             {
-                return;
+                double busy;
+                if (TryBusyPercent(before, after, out busy))
+                {
+                    value.CpuUsage = Math.Round(busy).ToString("0", CultureInfo.InvariantCulture) + "%";
+                }
             }
 
-            long[] before = samples[0];
-            long[] after = samples[1];
-            int count = Math.Min(before.Length, after.Length);
+            foreach (string name in order)
+            {
+                // 聚合行已经算过总占用，各核心只留 cpu0、cpu1…
+                if (name.Length <= 3)
+                {
+                    continue;
+                }
 
+                if (!previous.TryGetValue(name, out before) || !current.TryGetValue(name, out after))
+                {
+                    continue;
+                }
+
+                double busy;
+                if (!TryBusyPercent(before, after, out busy))
+                {
+                    continue;
+                }
+
+                value.CpuCoreUsages.Add(new CpuCoreReading
+                {
+                    Name = name,
+                    Value = Math.Round(busy).ToString("0", CultureInfo.InvariantCulture) + "%"
+                });
+            }
+        }
+
+        /// <summary>/proc/stat 里的行名只接受「cpu」和「cpu0…cpu15」。</summary>
+        private static bool IsCpuStatName(string name)
+        {
+            if (!name.StartsWith("cpu", StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            if (name.Length == 3)
+            {
+                return true;
+            }
+
+            for (int i = 3; i < name.Length; i++)
+            {
+                if (name[i] < '0' || name[i] > '9')
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        private static long[] ParseStatFields(string text)
+        {
+            string[] parts = text.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length < 4)
+            {
+                return null;
+            }
+
+            long[] fields = new long[parts.Length];
+            for (int i = 0; i < parts.Length; i++)
+            {
+                if (!long.TryParse(parts[i], NumberStyles.Integer, CultureInfo.InvariantCulture, out fields[i]))
+                {
+                    return null;
+                }
+            }
+
+            return fields;
+        }
+
+        /// <summary>两轮 jiffies 求非空闲占比；计数器回绕或没增长时返回 false。</summary>
+        private static bool TryBusyPercent(long[] before, long[] after, out double busy)
+        {
+            busy = 0;
+
+            int count = Math.Min(before.Length, after.Length);
             long totalDelta = 0;
             long idleDelta = 0;
+
             for (int i = 0; i < count; i++)
             {
                 long delta = after[i] - before[i];
@@ -829,47 +974,204 @@ namespace AdbTools.Windows
 
             if (totalDelta <= 0)
             {
-                return;
+                return false;
             }
 
-            double busy = (totalDelta - idleDelta) * 100.0 / totalDelta;
+            busy = (totalDelta - idleDelta) * 100.0 / totalDelta;
             busy = Math.Max(0, Math.Min(100, busy));
-            value.CpuUsage = Math.Round(busy).ToString("0", CultureInfo.InvariantCulture) + "%";
+            return true;
         }
 
         /// <summary>
         /// 硬件温度：优先读 /sys/class/thermal/thermal_zone*（按名称归类到 CPU / GPU / 内存 / SoC，
         /// 同类取最高值），读不到时退回 dumpsys thermalservice。
+        /// 同类传感器的逐个读数一并留下，界面上悬停就能看到是哪几颗、各多少度。
         /// </summary>
         private static void ParseThermal(DeviceInfoSnapshot value, string zoneText, string serviceText)
         {
             value.Temperatures.Clear();
 
-            // 标签 → 同类传感器的最高温度，顺序按标签首次出现的先后保留
+            // 标签 → 同类传感器的逐个读数，顺序按标签首次出现的先后保留
             List<string> order = new List<string>();
-            Dictionary<string, double> peaks = new Dictionary<string, double>(StringComparer.Ordinal);
+            Dictionary<string, List<TempSensor>> groups =
+                new Dictionary<string, List<TempSensor>>(StringComparer.Ordinal);
 
-            ParseThermalZones(zoneText, order, peaks);
-            if (peaks.Count == 0)
+            ParseThermalZones(zoneText, order, groups);
+            if (groups.Count == 0)
             {
-                ParseThermalService(serviceText, order, peaks);
+                ParseThermalService(serviceText, order, groups);
             }
 
             foreach (string label in order)
             {
+                // 同一颗物理传感器常同时暴露 xxx-usr 和 xxx-step 两个节点，合并后再统计
+                MergeUsrStepSensors(groups[label]);
+
+                List<TempSensor> sensors = groups[label];
+                if (sensors.Count == 0)
+                {
+                    continue;
+                }
+
+                // 卡片上显示同类里的最高值（热设计看峰值），其余留给悬停明细
+                TempSensor hottest = sensors[0];
+                for (int i = 1; i < sensors.Count; i++)
+                {
+                    if (sensors[i].Celsius > hottest.Celsius)
+                    {
+                        hottest = sensors[i];
+                    }
+                }
+
                 value.Temperatures.Add(new TempReading
                 {
                     Label = label,
-                    Value = FormatTemp(peaks[label])
+                    Value = FormatTemp(hottest.Celsius),
+                    Detail = BuildTempDetail(sensors)
                 });
             }
+        }
+
+        /// <summary>一条原始传感器读数：名字取 thermal_zone 的 type（如 cpu-7-0）或 thermalservice 的 mName。</summary>
+        private sealed class TempSensor
+        {
+            public string Name { get; set; }
+            public double Celsius { get; set; }
+        }
+
+        /// <summary>
+        /// 高通平台同一个物理测温点会同时注册 xxx-usr 和 xxx-step 两个 zone：
+        /// usr 是给上层读的实时温度，step 是同一颗传感器的分档门限副本，读数只差零点几度。
+        /// 两者都留着会让明细里同一颗传感器出现两次（12 颗核心硬是列出 24 行），只保留 -usr 那份。
+        /// 集群级的 xxx-max-step（如 gpuss-max-step）同理，只保留同族的 xxx-N-usr。
+        /// </summary>
+        private static void MergeUsrStepSensors(List<TempSensor> sensors)
+        {
+            if (sensors.Count < 2)
+            {
+                return;
+            }
+
+            HashSet<string> names = new HashSet<string>(StringComparer.Ordinal);
+            int usrCount = 0;
+            foreach (TempSensor sensor in sensors)
+            {
+                if (string.IsNullOrEmpty(sensor.Name))
+                {
+                    continue;
+                }
+
+                names.Add(sensor.Name);
+                if (sensor.Name.EndsWith("-usr", StringComparison.Ordinal))
+                {
+                    usrCount++;
+                }
+            }
+
+            for (int i = sensors.Count - 1; i >= 0; i--)
+            {
+                string name = sensors[i].Name;
+                if (string.IsNullOrEmpty(name))
+                {
+                    continue;
+                }
+
+                // 集群级聚合副本（apc-0-max-step、gpuss-max-step）：组里已经有多颗 usr 读数时
+                // 它只是把同族读数再算一遍最大值，留着只会让明细里出现两颗几乎相同的传感器
+                if (name.EndsWith("-max-step", StringComparison.Ordinal) && usrCount >= 2)
+                {
+                    sensors.RemoveAt(i);
+                    continue;
+                }
+
+                string baseName = StepBaseName(name);
+                if (baseName != null && HasUsrSensor(names, baseName))
+                {
+                    sensors.RemoveAt(i);
+                }
+            }
+        }
+
+        /// <summary>取出 xxx-step / xxx-max-step 的前缀；不是这类门限节点时返回 null。</summary>
+        private static string StepBaseName(string name)
+        {
+            if (string.IsNullOrEmpty(name))
+            {
+                return null;
+            }
+
+            if (name.EndsWith("-max-step", StringComparison.Ordinal))
+            {
+                return name.Substring(0, name.Length - "-max-step".Length);
+            }
+
+            if (name.EndsWith("-step", StringComparison.Ordinal))
+            {
+                return name.Substring(0, name.Length - "-step".Length);
+            }
+
+            return null;
+        }
+
+        /// <summary>同组里是否已有这颗传感器的 usr 读数（同名，或 gpuss 这种「前缀-序号-usr」）。</summary>
+        private static bool HasUsrSensor(HashSet<string> names, string baseName)
+        {
+            if (names.Contains(baseName + "-usr"))
+            {
+                return true;
+            }
+
+            // gpuss-max-step 对应的是 gpuss-0-usr / gpuss-1-usr 这些同族节点
+            string prefix = baseName + "-";
+            foreach (string name in names)
+            {
+                if (name.StartsWith(prefix, StringComparison.Ordinal)
+                    && name.EndsWith("-usr", StringComparison.Ordinal))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>同类传感器的逐个读数，按温度从高到低排；传感器太多时只列前若干个。</summary>
+        private static string BuildTempDetail(List<TempSensor> sensors)
+        {
+            const int maxLines = 26;
+
+            List<TempSensor> sorted = new List<TempSensor>(sensors);
+            sorted.Sort((left, right) => right.Celsius.CompareTo(left.Celsius));
+
+            // 只有一个传感器时说明卡片上的数值来自哪一颗，多于一个时列出全部（按温度从高到低）
+            StringBuilder builder = new StringBuilder();
+            builder.Append(sorted.Count > 1
+                ? "共 " + sorted.Count + " 个传感器（从高到低）："
+                : "读数来源：");
+
+            int shown = Math.Min(sorted.Count, maxLines);
+            for (int i = 0; i < shown; i++)
+            {
+                builder.Append('\n')
+                    .Append(sorted[i].Name)
+                    .Append("  ")
+                    .Append(FormatTemp(sorted[i].Celsius));
+            }
+
+            if (sorted.Count > shown)
+            {
+                builder.Append('\n').Append("…");
+            }
+
+            return builder.ToString();
         }
 
         /// <summary>
         /// 解析 <c>grep -H . thermal_zone*/type thermal_zone*/temp</c> 的输出，形如
         /// <c>/sys/class/thermal/thermal_zone0/temp:32400</c>，按 zone 路径把 type 和 temp 配起来。
         /// </summary>
-        private static void ParseThermalZones(string text, List<string> order, Dictionary<string, double> peaks)
+        private static void ParseThermalZones(string text, List<string> order,
+            Dictionary<string, List<TempSensor>> groups)
         {
             if (string.IsNullOrWhiteSpace(text))
             {
@@ -916,7 +1218,8 @@ namespace AdbTools.Windows
                     continue;
                 }
 
-                AddPeak(order, peaks, ThermalLabel(pair.Value.ToLowerInvariant()), celsius);
+                // 明细里用 zone 自己的 type 名（如 cpu-7-0），比 thermal_zone7 更能说明是哪颗传感器
+                AddSensor(order, groups, ThermalLabel(pair.Value.ToLowerInvariant()), pair.Value, celsius);
             }
         }
 
@@ -924,7 +1227,8 @@ namespace AdbTools.Windows
         /// 兜底解析 dumpsys thermalservice，取 HAL 段形如
         /// <c>Temperature{mValue=26.111, mType=0, mName=CPU, mStatus=0}</c> 的实时温度。
         /// </summary>
-        private static void ParseThermalService(string text, List<string> order, Dictionary<string, double> peaks)
+        private static void ParseThermalService(string text, List<string> order,
+            Dictionary<string, List<TempSensor>> groups)
         {
             if (string.IsNullOrWhiteSpace(text))
             {
@@ -960,7 +1264,7 @@ namespace AdbTools.Windows
                     continue;
                 }
 
-                AddPeak(order, peaks, ThermalServiceLabel(name.ToUpperInvariant()), celsius);
+                AddSensor(order, groups, ThermalServiceLabel(name.ToUpperInvariant()), name, celsius);
             }
         }
 
@@ -976,24 +1280,24 @@ namespace AdbTools.Windows
             return line.Substring(start, end - start).Trim().TrimEnd('}');
         }
 
-        /// <summary>记录一个温度：同一标签只留最高值，标签首次出现时记下顺序。</summary>
-        private static void AddPeak(List<string> order, Dictionary<string, double> peaks, string label, double celsius)
+        /// <summary>记录一个温度读数：按标签归组，标签首次出现时记下顺序。</summary>
+        private static void AddSensor(List<string> order, Dictionary<string, List<TempSensor>> groups,
+            string label, string name, double celsius)
         {
             if (label == null)
             {
                 return;
             }
 
-            double peak;
-            if (peaks.TryGetValue(label, out peak))
+            List<TempSensor> sensors;
+            if (!groups.TryGetValue(label, out sensors))
             {
-                peaks[label] = Math.Max(peak, celsius);
-            }
-            else
-            {
+                sensors = new List<TempSensor>();
+                groups[label] = sensors;
                 order.Add(label);
-                peaks[label] = celsius;
             }
+
+            sensors.Add(new TempSensor { Name = name, Celsius = celsius });
         }
 
         /// <summary>
@@ -1029,7 +1333,8 @@ namespace AdbTools.Windows
                 return "GPU";
             }
 
-            if (type.Contains("ddr") || type.Contains("mem") || type.Contains("ufs"))
+            // flash 指 UFS/闪存温度（高通叫 flash_therm，不叫 ufs），和 ddr / pop-mem 一起归到内存
+            if (type.Contains("ddr") || type.Contains("mem") || type.Contains("ufs") || type.Contains("flash"))
             {
                 return "内存";
             }
@@ -1037,6 +1342,13 @@ namespace AdbTools.Windows
             if (type.Contains("soc") || type.Contains("aoss") || type.Contains("pmic") || type.Contains("board"))
             {
                 return "SoC";
+            }
+
+            // 高通 PMIC 的 zone 名是 pm8150_tz / pm8150b_tz / pm8350_tz 这种，不含 "pmic" 字样，
+            // 只认 "pmic" 会让电源管理芯片的温度一直读不到，这里按「pm 开头 + _tz 结尾」补上
+            if (type.StartsWith("pm", StringComparison.Ordinal) && type.EndsWith("_tz", StringComparison.Ordinal))
+            {
+                return "电源管理";
             }
 
             return null;
@@ -1312,6 +1624,7 @@ namespace AdbTools.Windows
         private static readonly Brush ValueBrush = CreateBrush(0x11, 0x18, 0x27);
         private static readonly Brush TitleBrush = CreateBrush(0x1F, 0x29, 0x37);
         private static readonly Brush HintBrush = CreateBrush(0x4B, 0x55, 0x63);
+        private static readonly Brush StatusBrush = CreateBrush(0x6B, 0x72, 0x80);
         private static readonly Brush ErrorBrush = CreateBrush(0xDC, 0x26, 0x26);
         private static readonly Brush CardBorderBrush = CreateBrush(0xE7, 0xEA, 0xF0);
         private static readonly Brush DividerBrush = CreateBrush(0xF1, 0xF3, 0xF6);
@@ -1390,8 +1703,38 @@ namespace AdbTools.Windows
         /// <summary>命令报错但已有部分数据时，暂存错误文本，等收尾回调一起显示。</summary>
         private string _pendingError;
 
+        /// <summary>本轮是否收到过任何标准输出：有输出就说明命令跑过，不能因为报错整屏清掉。</summary>
+        private bool _sawOutput;
+
         /// <summary>读取令牌：刷新/重开窗口后，旧的流式回调凭令牌自动失效。</summary>
         private int _loadToken;
+
+        /// <summary>定时刷新计时器：间隔为 0（不刷新）时不启动。</summary>
+        private readonly DispatcherTimer _autoRefreshTimer = new DispatcherTimer();
+
+        /// <summary>是否有一次定时刷新正在执行，避免与上一次、与全量刷新叠加。</summary>
+        private bool _liveRefreshing;
+
+        /// <summary>最近一次读到并合并过定时刷新数据的快照；为空表示还没有可覆盖的数据。</summary>
+        private DeviceInfoSnapshot _lastInfo;
+
+        /// <summary>定时刷新可直接改写的取值控件，键形如「battery.temperature」。</summary>
+        private readonly Dictionary<string, TextBlock> _liveCells =
+            new Dictionary<string, TextBlock>(StringComparer.Ordinal);
+
+        /// <summary>各行悬停卡片里的正文，键与 _liveCells 一致；刷新时只换文字，卡片不重建。</summary>
+        private readonly Dictionary<string, TextBlock> _liveTips =
+            new Dictionary<string, TextBlock>(StringComparer.Ordinal);
+
+        /// <summary>关键指标四栏的控件，定时刷新时就地更新。</summary>
+        private readonly Dictionary<string, GaugeCell> _gauges =
+            new Dictionary<string, GaugeCell>(StringComparer.Ordinal);
+
+        /// <summary>温度卡片当前的行标签；标签集合变化时才重建卡片。</summary>
+        private readonly List<string> _thermalLabels = new List<string>();
+
+        /// <summary>仅在填充界面上的卡片时登记取值控件（构建复制文本时不登记）。</summary>
+        private bool _captureLiveCells;
 
         /// <summary>每张卡片的行容器，流式填充时按段落复用。</summary>
         private readonly Dictionary<string, StackPanel> _cardBodies = new Dictionary<string, StackPanel>(StringComparer.Ordinal);
@@ -1440,6 +1783,8 @@ namespace AdbTools.Windows
             string name = _deviceName;
             subtitleText.Text = name;
             Title = "设备信息 - " + name;
+
+            _autoRefreshTimer.Tick += AutoRefresh_Tick;
         }
 
         /// <summary>
@@ -1516,7 +1861,16 @@ namespace AdbTools.Windows
         private void Window_Loaded(object sender, RoutedEventArgs e)
         {
             FitToWorkArea();
+            ApplyAutoRefreshInterval(false);
             LoadAsync();
+        }
+
+        protected override void OnClosed(EventArgs e)
+        {
+            // 窗口关掉后必须停表，否则计时器会一直引用已关闭的窗口继续发 adb 命令
+            _autoRefreshTimer.Stop();
+            _loadToken++;
+            base.OnClosed(e);
         }
 
         /// <summary>
@@ -1555,8 +1909,9 @@ namespace AdbTools.Windows
 
             _loading = true;
             _pendingError = null;
+            _sawOutput = false;
             refreshButton.IsEnabled = false;
-            statusText.ClearValue(TextBlock.ForegroundProperty);
+            statusText.Foreground = StatusBrush;
             statusText.Text = "正在读取…";
 
             RenderSkeleton();
@@ -1574,6 +1929,11 @@ namespace AdbTools.Windows
                         return;
                     }
 
+                    if (!string.IsNullOrEmpty(chunk))
+                    {
+                        _sawOutput = true;
+                    }
+
                     ApplyLiveChunk(live, chunk);
                 },
                 result =>
@@ -1583,7 +1943,12 @@ namespace AdbTools.Windows
                         return;
                     }
 
-                    live.Finish();
+                    // Finish 会补完最后一段（它没等到下一个标记），这些段落同样算「已到达」
+                    foreach (string section in live.Finish())
+                    {
+                        _seenSections.Add(section);
+                    }
+
                     FinishLoad(live.Value);
                 },
                 err =>
@@ -1593,10 +1958,10 @@ namespace AdbTools.Windows
                         return true;
                     }
 
-                    // 已有段落到达说明命令只是中途某个子命令报错（如 dumpsys 断管），
-                    // 不能把前面读到的数据全丢掉。暂存错误并返回 false，
-                    // 让成功回调照常收尾，再显示「部分读取失败」；完全没有数据才走全失败界面。
-                    if (_seenSections.Count > 0)
+                    // 只要命令有输出（哪怕只到一个标记、一段都没读完整），就说明只是其中某条子命令报错，
+                    // 不能让整屏消失：暂存错误并返回 false，让成功回调照常收尾并显示「部分读取失败」。
+                    // 只有完全没有任何输出（设备掉线、未授权等）才走全失败界面。
+                    if (_seenSections.Count > 0 || _sawOutput)
                     {
                         _pendingError = err.Trim();
                         return false;
@@ -1606,6 +1971,9 @@ namespace AdbTools.Windows
                     refreshButton.IsEnabled = true;
                     statusText.Foreground = ErrorBrush;
                     statusText.Text = "读取失败";
+
+                    // 界面上已经没有卡片了，定时刷新先停下，等手动刷新成功后自然恢复
+                    _lastInfo = null;
 
                     _plainMuted = false;
                     _plainText.Clear();
@@ -1628,6 +1996,9 @@ namespace AdbTools.Windows
             _loading = false;
             refreshButton.IsEnabled = true;
 
+            // 后续定时刷新都在这份快照上覆盖动态字段，固定信息保持全量读取的结果
+            _lastInfo = info;
+
             FillAllCards(info);
             BuildPlainText(info);
 
@@ -1636,8 +2007,7 @@ namespace AdbTools.Windows
             if (string.IsNullOrWhiteSpace(error))
             {
                 partialWarning.Visibility = Visibility.Collapsed;
-                statusText.ClearValue(TextBlock.ForegroundProperty);
-                statusText.Text = string.Empty;
+                ShowUpdatedAt();
             }
             else
             {
@@ -1725,6 +2095,10 @@ namespace AdbTools.Windows
             _cardBodies.Clear();
             _filledCards.Clear();
             _seenSections.Clear();
+            _liveCells.Clear();
+            _liveTips.Clear();
+            _gauges.Clear();
+            _thermalLabels.Clear();
             _heroFilled = false;
             _overviewFilled = false;
 
@@ -1813,7 +2187,19 @@ namespace AdbTools.Windows
             }
 
             body.Children.Clear();
-            fill(body);
+
+            // 只有画到界面上的卡片才登记取值控件：BuildPlainText 里的草稿卡片不能覆盖登记
+            bool previous = _captureLiveCells;
+            _captureLiveCells = true;
+            try
+            {
+                fill(body);
+            }
+            finally
+            {
+                _captureLiveCells = previous;
+            }
+
             _filledCards.Add(key);
         }
 
@@ -1840,31 +2226,33 @@ namespace AdbTools.Windows
             AddRow(body, "构建号", info.BuildId);
             AddRow(body, "CPU 架构", info.Abi);
             AddRow(body, "序列号", info.Serial);
-            AddRow(body, "已运行", info.Uptime);
-            AddRow(body, "前台应用", info.ForegroundActivity);
+            AddRow(body, "已运行", info.Uptime, null, null, null, "device.uptime");
+            AddRow(body, "前台应用", info.ForegroundActivity, null, null, null, "device.foreground");
         }
 
         private void FillBatteryCard(StackPanel body, DeviceInfoSnapshot info)
         {
-            AddRow(body, "状态", info.BatteryStatus);
-            AddRow(body, "供电", info.BatteryPower);
+            AddRow(body, "状态", info.BatteryStatus, null, null, null, "battery.status");
+            AddRow(body, "供电", info.BatteryPower, null, null, null, "battery.power");
 
             // 算得出健康度就显示百分比；算不出来直接拿系统给的「良好 / 过热…」兜底，不解释原因
             bool healthKnown = !string.IsNullOrWhiteSpace(info.BatteryHealthPercent);
             if (healthKnown)
             {
-                AddRow(body, "健康", info.BatteryHealth);
+                AddRow(body, "健康", info.BatteryHealth, null, null, null, "battery.health");
             }
 
             AddRow(body, "健康度",
                 healthKnown ? info.BatteryHealthPercent : info.BatteryHealth,
                 null,
-                healthKnown ? AccentGreen : null);
+                healthKnown ? AccentGreen : null,
+                null,
+                "battery.healthPercent");
             // 容量只能从设备电量计拿，来源与可信度做成标签，悬停看细节
             string design = string.IsNullOrWhiteSpace(info.BatteryDesign) ? null : "设计容量 " + info.BatteryDesign;
-            AddRow(body, "容量", info.BatteryCapacity, design, null, BatteryCapacityTags(info));
-            AddRow(body, "温度", info.BatteryTemperature);
-            AddRow(body, "电压", info.BatteryVoltage);
+            AddRow(body, "容量", info.BatteryCapacity, design, null, BatteryCapacityTags(info), "battery.capacity");
+            AddRow(body, "温度", info.BatteryTemperature, null, null, null, "battery.temperature");
+            AddRow(body, "电压", info.BatteryVoltage, null, null, null, "battery.voltage");
         }
 
         /// <summary>容量值旁边的小标签：估算 / 设备上报 / 固件数据可疑，各自带悬停说明。</summary>
@@ -1917,6 +2305,8 @@ namespace AdbTools.Windows
 
         private void FillThermalCard(StackPanel body, DeviceInfoSnapshot info)
         {
+            _thermalLabels.Clear();
+
             // 温度来自 /sys/class/thermal 或 thermalservice，同类传感器取最高值，只列设备实际有的类别
             if (info.Temperatures.Count == 0)
             {
@@ -1926,15 +2316,81 @@ namespace AdbTools.Windows
 
             foreach (DeviceInfoSnapshot.TempReading reading in info.Temperatures)
             {
-                AddRow(body, reading.Label, reading.Value);
+                // 卡片上显示同类传感器最高值，逐颗读数挂在行上，悬停即可展开
+                AddRow(body, reading.Label, reading.Value, null, null, null,
+                    ThermalKey(reading.Label), reading.Detail);
+                _thermalLabels.Add(reading.Label);
             }
+        }
+
+        /// <summary>温度行的键：定时刷新按「thermal.标签」就地改数值和悬停内容。</summary>
+        private static string ThermalKey(string label)
+        {
+            return "thermal." + label;
+        }
+
+        /// <summary>
+        /// 定时刷新时更新温度卡片：类别没变就地改数值和悬停内容（行控件留着，
+        /// 悬停中的卡片不会消失再出现）；类别有增减才整卡重建。
+        /// </summary>
+        private void UpdateThermalCard(DeviceInfoSnapshot info)
+        {
+            StackPanel body;
+            if (!_cardBodies.TryGetValue("thermal", out body))
+            {
+                return;
+            }
+
+            if (ThermalLabelsChanged(info))
+            {
+                body.Children.Clear();
+
+                // 重建的行同样要登记取值控件和悬停卡片，否则下一次刷新就找不到它们了
+                bool previous = _captureLiveCells;
+                _captureLiveCells = true;
+                try
+                {
+                    FillThermalCard(body, info);
+                }
+                finally
+                {
+                    _captureLiveCells = previous;
+                }
+
+                return;
+            }
+
+            foreach (DeviceInfoSnapshot.TempReading reading in info.Temperatures)
+            {
+                string key = ThermalKey(reading.Label);
+                UpdateCell(key, reading.Value);
+                UpdateTip(key, reading.Detail);
+            }
+        }
+
+        private bool ThermalLabelsChanged(DeviceInfoSnapshot info)
+        {
+            if (_thermalLabels.Count != info.Temperatures.Count)
+            {
+                return true;
+            }
+
+            for (int i = 0; i < _thermalLabels.Count; i++)
+            {
+                if (!string.Equals(_thermalLabels[i], info.Temperatures[i].Label, StringComparison.Ordinal))
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         private void FillStorageCard(StackPanel body, DeviceInfoSnapshot info)
         {
             AddRow(body, "总容量", info.StorageTotal);
-            AddRow(body, "已占用", info.StorageUsed);
-            AddRow(body, "剩余", info.StorageFree);
+            AddRow(body, "已占用", info.StorageUsed, null, null, null, "storage.used");
+            AddRow(body, "剩余", info.StorageFree, null, null, null, "storage.free");
         }
 
         private void FillCpuCard(StackPanel body, DeviceInfoSnapshot info)
@@ -1946,7 +2402,7 @@ namespace AdbTools.Windows
         private void FillMemoryCard(StackPanel body, DeviceInfoSnapshot info)
         {
             AddRow(body, "总量", info.MemoryTotal);
-            AddRow(body, "可用", info.MemoryFree);
+            AddRow(body, "可用", info.MemoryFree, null, null, null, "memory.free");
         }
 
         private void FillNetworkCard(StackPanel body, DeviceInfoSnapshot info)
@@ -1972,6 +2428,7 @@ namespace AdbTools.Windows
         {
             overviewHost.Visibility = Visibility.Visible;
             overviewHost.Children.Clear();
+            _gauges.Clear();
 
             StackPanel body = AddCard(overviewHost, "关键指标", AccentBlue, ChipBlueBg, IconGauge);
 
@@ -1986,14 +2443,14 @@ namespace AdbTools.Windows
             }
 
             // 顺序：CPU、内存、存储、电量
-            AddGauge(row, 0, "CPU", info.CpuUsage,
-                Join(info.CpuCores, info.CpuModel), AccentPurple);
-            AddGauge(row, 2, "内存", info.MemoryPercent,
-                Join(info.MemoryTotal == null ? null : "共 " + info.MemoryTotal, info.MemoryFree), AccentBlue);
-            AddGauge(row, 4, "存储", info.StoragePercent,
-                Join(info.StorageUsed, info.StorageFree), AccentAmber);
-            AddGauge(row, 6, "电量", info.BatteryLevel,
-                Join(info.BatteryStatus, info.BatteryPower), AccentGreen);
+            AddGauge(row, 0, "CPU", AccentPurple, info.CpuUsage,
+                Join(info.CpuCores, info.CpuModel), CpuUsageTip(info));
+            AddGauge(row, 2, "内存", AccentBlue, info.MemoryPercent,
+                Join(info.MemoryTotal == null ? null : "共 " + info.MemoryTotal, info.MemoryFree), null);
+            AddGauge(row, 4, "存储", AccentAmber, info.StoragePercent,
+                Join(info.StorageUsed, info.StorageFree), null);
+            AddGauge(row, 6, "电量", AccentGreen, info.BatteryLevel,
+                Join(info.BatteryStatus, info.BatteryPower), null);
 
             foreach (int column in new[] { 1, 3, 5 })
             {
@@ -2015,12 +2472,82 @@ namespace AdbTools.Windows
             Plain.Append("电量：").AppendLine(Fallback(info.BatteryLevel));
         }
 
-        /// <summary>一栏居中指标：环形进度（百分比写在环心）+ 名称 + 明细。</summary>
-        private static void AddGauge(Grid host, int column, string label, string percentText, string detail, Brush accent)
+        /// <summary>
+        /// 定时刷新时更新关键指标：只改数值、进度弧和悬停卡片里的文字，控件本身留着不动，
+        /// 这样悬停中的卡片不会因为重建而先消失再弹出。
+        /// </summary>
+        private void RefreshOverview(DeviceInfoSnapshot info)
         {
-            double percent = ParsePercent(percentText);
-            bool known = !string.IsNullOrWhiteSpace(percentText);
+            if (_gauges.Count == 0)
+            {
+                BuildOverview(info);
+                return;
+            }
 
+            overviewHost.Visibility = Visibility.Visible;
+
+            UpdateGauge(TryGauge("CPU"), info.CpuUsage,
+                Join(info.CpuCores, info.CpuModel), CpuUsageTip(info));
+            UpdateGauge(TryGauge("内存"), info.MemoryPercent,
+                Join(info.MemoryTotal == null ? null : "共 " + info.MemoryTotal, info.MemoryFree), null);
+            UpdateGauge(TryGauge("存储"), info.StoragePercent,
+                Join(info.StorageUsed, info.StorageFree), null);
+            UpdateGauge(TryGauge("电量"), info.BatteryLevel,
+                Join(info.BatteryStatus, info.BatteryPower), null);
+        }
+
+        private GaugeCell TryGauge(string label)
+        {
+            GaugeCell cell;
+            return _gauges.TryGetValue(label, out cell) ? cell : null;
+        }
+
+        /// <summary>CPU 块的悬停明细：各核心的使用率，没采到分行数据时不给提示。</summary>
+        private static string CpuUsageTip(DeviceInfoSnapshot info)
+        {
+            if (info.CpuCoreUsages.Count == 0)
+            {
+                return null;
+            }
+
+            StringBuilder tip = new StringBuilder();
+            tip.Append("各核心使用率（近 0.15 秒）：");
+
+            foreach (DeviceInfoSnapshot.CpuCoreReading core in info.CpuCoreUsages)
+            {
+                tip.Append('\n').Append(core.Name).Append("  ").Append(core.Value);
+            }
+
+            // /proc/stat 只列当前在线的核心：被热插拔下线的核心不会出现，说清楚免得以为少读了
+            int declared = DeclaredCoreCount(info.CpuCores);
+            if (declared > info.CpuCoreUsages.Count)
+            {
+                tip.Append('\n')
+                   .Append("（仅 ").Append(info.CpuCoreUsages.Count).Append(" / ").Append(declared)
+                   .Append(" 个核心在线，其余当前已下线）");
+            }
+
+            return tip.ToString();
+        }
+
+        /// <summary>从「8 核」这类文本里取核心数，取不到返回 0。</summary>
+        private static int DeclaredCoreCount(string text)
+        {
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                return 0;
+            }
+
+            int space = text.IndexOf(' ');
+            int cores;
+            return int.TryParse(space > 0 ? text.Substring(0, space) : text,
+                NumberStyles.Integer, CultureInfo.InvariantCulture, out cores) ? cores : 0;
+        }
+
+        /// <summary>一栏居中指标：环形进度（百分比写在环心）+ 名称 + 明细；tip 非空时整块可悬停看明细。</summary>
+        private GaugeCell AddGauge(Grid host, int column, string label, Brush accent, string percentText,
+            string detail, string tip)
+        {
             Grid ring = new Grid
             {
                 Width = 78,
@@ -2039,21 +2566,16 @@ namespace AdbTools.Windows
                 VerticalAlignment = VerticalAlignment.Center
             });
 
-            if (known && percent > 0)
-            {
-                ring.Children.Add(CreateRingArc(percent, accent));
-            }
-
             // 环心的百分比
-            ring.Children.Add(new TextBlock
+            TextBlock percentBlock = new TextBlock
             {
-                Text = known ? percentText : "—",
                 FontSize = 17,
                 FontWeight = FontWeights.SemiBold,
                 Foreground = accent,
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center
-            });
+            };
+            ring.Children.Add(percentBlock);
 
             StackPanel tile = new StackPanel
             {
@@ -2073,22 +2595,102 @@ namespace AdbTools.Windows
                 Margin = new Thickness(0, 8, 0, 0)
             });
 
-            if (!string.IsNullOrWhiteSpace(detail))
+            // 明细行常驻（内容为空时收起），刷新时只换文字，避免增删子元素
+            TextBlock detailBlock = new TextBlock
             {
-                tile.Children.Add(new TextBlock
-                {
-                    Text = detail,
-                    FontSize = 11,
-                    Foreground = HintBrush,
-                    TextAlignment = TextAlignment.Center,
-                    TextWrapping = TextWrapping.Wrap,
-                    HorizontalAlignment = HorizontalAlignment.Center,
-                    Margin = new Thickness(0, 4, 0, 0)
-                });
+                FontSize = 11,
+                Foreground = HintBrush,
+                TextAlignment = TextAlignment.Center,
+                TextWrapping = TextWrapping.Wrap,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                Margin = new Thickness(0, 4, 0, 0)
+            };
+            tile.Children.Add(detailBlock);
+
+            GaugeCell cell = new GaugeCell
+            {
+                Ring = ring,
+                Percent = percentBlock,
+                Detail = detailBlock,
+                Accent = accent
+            };
+
+            if (!string.IsNullOrWhiteSpace(tip))
+            {
+                // 挂在整块（环 + 名称 + 明细）上：鼠标进到任意子元素都会弹出
+                cell.Tip = CreateTipBlock(tip);
+                tile.ToolTip = cell.Tip;
+                ToolTipService.SetShowDuration(tile, 20000);
+                ToolTipService.SetInitialShowDelay(tile, 300);
             }
+
+            UpdateGauge(cell, percentText, detail, tip);
 
             Grid.SetColumn(tile, column);
             host.Children.Add(tile);
+
+            _gauges[label] = cell;
+            return cell;
+        }
+
+        /// <summary>关键指标里的一栏：环形进度、百分比、明细和悬停卡片，定时刷新时就地改这几处。</summary>
+        private sealed class GaugeCell
+        {
+            public Grid Ring { get; set; }
+            public TextBlock Percent { get; set; }
+            public TextBlock Detail { get; set; }
+
+            /// <summary>悬停卡片里的正文；没有明细可看时为空。</summary>
+            public TextBlock Tip { get; set; }
+
+            public Brush Accent { get; set; }
+        }
+
+        /// <summary>进度弧在环里的标记，更新时据此把它摘掉重画。</summary>
+        private const string RingArcTag = "ring-arc";
+
+        /// <summary>就地更新一栏指标：百分比、进度弧、明细文本和悬停卡片内容。</summary>
+        private void UpdateGauge(GaugeCell cell, string percentText, string detail, string tip)
+        {
+            if (cell == null)
+            {
+                return;
+            }
+
+            double percent = ParsePercent(percentText);
+            bool known = !string.IsNullOrWhiteSpace(percentText);
+
+            cell.Percent.Text = known ? percentText : "—";
+
+            // 弧跟着百分比走：先摘旧弧，再插回底环之上、百分比文字之下
+            RemoveRingArc(cell.Ring);
+            if (known && percent > 0)
+            {
+                FrameworkElement arc = CreateRingArc(percent, cell.Accent);
+                arc.Tag = RingArcTag;
+                cell.Ring.Children.Insert(1, arc);
+            }
+
+            cell.Detail.Text = detail ?? string.Empty;
+            cell.Detail.Visibility = string.IsNullOrWhiteSpace(detail) ? Visibility.Collapsed : Visibility.Visible;
+
+            if (cell.Tip != null)
+            {
+                // 直接改文字：卡片开着时内容会跟着刷新，不会关掉再打开
+                cell.Tip.Text = tip ?? string.Empty;
+            }
+        }
+
+        private static void RemoveRingArc(Grid ring)
+        {
+            for (int i = ring.Children.Count - 1; i >= 0; i--)
+            {
+                FrameworkElement child = ring.Children[i] as FrameworkElement;
+                if (child != null && RingArcTag.Equals(child.Tag))
+                {
+                    ring.Children.RemoveAt(i);
+                }
+            }
         }
 
         /// <summary>环的外径与线宽，加粗后 64px 的环看起来更饱满。</summary>
@@ -2275,8 +2877,10 @@ namespace AdbTools.Windows
         }
 
         /// <summary>一行两列：左标签、右取值；取值过长自动换行，第二行可放灰色补充说明，取值右侧可挂小标签。</summary>
+        /// <param name="key">定时刷新用的键：给出时这一行的取值控件会被登记下来，后续直接改文字覆盖。</param>
+        /// <param name="tip">整行的悬停说明（如温度的逐颗传感器读数）。</param>
         private void AddRow(StackPanel body, string label, string value, string extra = null, Brush accent = null,
-            IList<RowTag> tags = null)
+            IList<RowTag> tags = null, string key = null, string tip = null)
         {
             string text = string.IsNullOrWhiteSpace(value) ? "未知" : value;
 
@@ -2289,6 +2893,11 @@ namespace AdbTools.Windows
                 TextWrapping = TextWrapping.Wrap,
                 ToolTip = text.Length > 16 ? text : null
             };
+
+            if (_captureLiveCells && !string.IsNullOrEmpty(key))
+            {
+                _liveCells[key] = valueBlock;
+            }
 
             StackPanel valuePanel = new StackPanel();
             if (tags != null && tags.Count > 0)
@@ -2323,7 +2932,21 @@ namespace AdbTools.Windows
                 });
             }
 
-            AddRowShell(body, label, valuePanel);
+            Grid row = AddRowShell(body, label, valuePanel);
+
+            if (!string.IsNullOrWhiteSpace(tip))
+            {
+                // 挂在整行上：悬停标签或取值都能看到明细；取值自身的提示（超长文本）优先于行提示
+                TextBlock tipBlock = CreateTipBlock(tip);
+                row.ToolTip = tipBlock;
+                ToolTipService.SetShowDuration(row, 20000);
+                ToolTipService.SetInitialShowDelay(row, 300);
+
+                if (_captureLiveCells && !string.IsNullOrEmpty(key))
+                {
+                    _liveTips[key] = tipBlock;
+                }
+            }
 
             Plain.Append(label).Append("：").Append(text);
             if (!string.IsNullOrWhiteSpace(extra))
@@ -2424,7 +3047,7 @@ namespace AdbTools.Windows
             Plain.AppendLine();
         }
 
-        private void AddRowShell(StackPanel body, string label, FrameworkElement valueContent)
+        private Grid AddRowShell(StackPanel body, string label, FrameworkElement valueContent)
         {
             Grid row = new Grid { Margin = new Thickness(0, 0, 0, 7) };
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(72) });
@@ -2444,6 +3067,7 @@ namespace AdbTools.Windows
             Grid.SetColumn(valueContent, 1);
             row.Children.Add(valueContent);
             body.Children.Add(row);
+            return row;
         }
 
         /// <summary>细进度条：用两段星号列切分，填充比例固定，不受布局宽度影响。</summary>
@@ -2665,6 +3289,330 @@ namespace AdbTools.Windows
             }
         }
 
+        #region 《定时刷新》
+
+        /// <summary>状态位显示最近一次成功读取的时间，紧跟在定时刷新下拉框后面。</summary>
+        private void ShowUpdatedAt()
+        {
+            // 显式设回常态灰：报错时这里被改成过红色，清掉本地值会退回默认黑
+            statusText.Foreground = StatusBrush;
+            statusText.Text = "已更新 " + DateTime.Now.ToString("HH:mm:ss", CultureInfo.InvariantCulture);
+        }
+
+        /// <summary>当前选中档位对应的间隔（秒），0 表示不刷新。</summary>
+        private int SelectedAutoRefreshSeconds()
+        {
+            ComboBoxItem item = autoRefreshBox == null ? null : autoRefreshBox.SelectedItem as ComboBoxItem;
+            int seconds;
+            if (item == null || item.Tag == null || !int.TryParse(item.Tag.ToString(), out seconds))
+            {
+                return 0;
+            }
+            return seconds < 0 ? 0 : seconds;
+        }
+
+        /// <summary>按当前档位启停计时器；切换到有效档位时立即刷新一次，不用等第一个周期。</summary>
+        private void ApplyAutoRefreshInterval(bool refreshNow)
+        {
+            _autoRefreshTimer.Stop();
+
+            int seconds = SelectedAutoRefreshSeconds();
+            if (seconds <= 0)
+            {
+                return;
+            }
+
+            _autoRefreshTimer.Interval = TimeSpan.FromSeconds(seconds);
+            _autoRefreshTimer.Start();
+
+            if (refreshNow)
+            {
+                StartLiveRefresh();
+            }
+        }
+
+        private void autoRefreshBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            // 窗口还没加载完时下拉框就已经设过默认值，这里只是记住档位，不用刷新
+            if (!IsLoaded)
+            {
+                return;
+            }
+
+            ApplyAutoRefreshInterval(true);
+        }
+
+        private void AutoRefresh_Tick(object sender, EventArgs e)
+        {
+            StartLiveRefresh();
+        }
+
+        /// <summary>
+        /// 定时刷新：只重读会变化的统计项（电量、内存、存储、CPU 占用、温度、运行时长、前台应用），
+        /// 读到的值直接覆盖到已有卡片上——不重建骨架、不清屏、不显示「读取中」，
+        /// 固定信息（品牌、型号、系统版本、屏幕参数等）保持原样，复制文本也不动。
+        /// </summary>
+        private void StartLiveRefresh()
+        {
+            if (_loading || _liveRefreshing || _lastInfo == null)
+            {
+                return;
+            }
+
+            _liveRefreshing = true;
+
+            // 用当前令牌：中途用户点了「刷新」，这次定时刷新的回调就整批作废
+            int token = _loadToken;
+
+            DeviceInfoSnapshot.LiveParser live = new DeviceInfoSnapshot.LiveParser();
+            HashSet<string> sections = new HashSet<string>(StringComparer.Ordinal);
+            bool sawOutput = false;
+
+            CmdExecutor.ExecuteCommandStreamingAsync(
+                new[] { DeviceInfoSnapshot.BuildLiveCommand(_adbPath, Globals.QuoteSerial(_serial)) },
+                chunk =>
+                {
+                    if (token != _loadToken)
+                    {
+                        return;
+                    }
+
+                    if (!string.IsNullOrEmpty(chunk))
+                    {
+                        sawOutput = true;
+                    }
+
+                    foreach (string section in live.Feed(chunk))
+                    {
+                        sections.Add(section);
+                    }
+                },
+                result =>
+                {
+                    if (token != _loadToken)
+                    {
+                        _liveRefreshing = false;
+                        return;
+                    }
+
+                    foreach (string section in live.Finish())
+                    {
+                        sections.Add(section);
+                    }
+
+                    _liveRefreshing = false;
+
+                    // 一段都没读到（只有报错输出）：界面上的旧数据保持不动，只提示失败
+                    if (_lastInfo == null || sections.Count == 0)
+                    {
+                        statusText.Foreground = ErrorBrush;
+                        statusText.Text = "定时刷新失败";
+                        return;
+                    }
+
+                    MergeLive(_lastInfo, live.Value, sections);
+                    ApplyLiveRefresh();
+                    ShowUpdatedAt();
+                },
+                err =>
+                {
+                    if (token != _loadToken)
+                    {
+                        _liveRefreshing = false;
+                        return true;
+                    }
+
+                    // 有输出就照常收尾：某条子命令失败只影响它自己那段（保留旧值），
+                    // 不能因为一条报错把整次刷新丢掉
+                    if (sections.Count > 0 || sawOutput)
+                    {
+                        return false;
+                    }
+
+                    _liveRefreshing = false;
+
+                    // 完全没读到任何东西：不清屏、不动已有数据，只提示一次，下个周期继续尝试
+                    statusText.Foreground = ErrorBrush;
+                    statusText.Text = "定时刷新失败";
+                    return true;
+                },
+                20);
+        }
+
+        /// <summary>把轻量读取到的动态字段合并到完整快照上；没读到（或读到空）的分组保持原值。</summary>
+        private static void MergeLive(DeviceInfoSnapshot target, DeviceInfoSnapshot live, HashSet<string> sections)
+        {
+            if (sections.Contains("T"))
+            {
+                target.Uptime = Keep(target.Uptime, live.Uptime);
+            }
+
+            if (sections.Contains("ACT"))
+            {
+                target.ForegroundActivity = Keep(target.ForegroundActivity, live.ForegroundActivity);
+            }
+
+            // 电量、健康度等字段由 BAT/BATF/BATD 三段共同算出，三段到齐后取最后一次解析结果；
+            // 三段都没解析出东西（dumpsys 偶发返回空）时整组保持原值
+            if (sections.Contains("BAT") && !string.IsNullOrWhiteSpace(live.BatteryStatus))
+            {
+                target.BatteryLevel = Keep(target.BatteryLevel, live.BatteryLevel);
+                target.BatteryStatus = live.BatteryStatus;
+                target.BatteryPower = Keep(target.BatteryPower, live.BatteryPower);
+                target.BatteryTemperature = Keep(target.BatteryTemperature, live.BatteryTemperature);
+                target.BatteryVoltage = Keep(target.BatteryVoltage, live.BatteryVoltage);
+                target.BatteryHealth = Keep(target.BatteryHealth, live.BatteryHealth);
+                target.BatteryHealthPercent = Keep(target.BatteryHealthPercent, live.BatteryHealthPercent);
+                target.BatteryCapacity = Keep(target.BatteryCapacity, live.BatteryCapacity);
+                target.BatteryCapacityEstimated = live.BatteryCapacityEstimated;
+                target.BatteryDesign = Keep(target.BatteryDesign, live.BatteryDesign);
+                target.BatteryCapacitySuspect = live.BatteryCapacitySuspect;
+            }
+
+            if (sections.Contains("MEM") && !string.IsNullOrWhiteSpace(live.MemoryTotal))
+            {
+                target.MemoryTotal = live.MemoryTotal;
+                target.MemoryFree = Keep(target.MemoryFree, live.MemoryFree);
+                target.MemoryPercent = Keep(target.MemoryPercent, live.MemoryPercent);
+            }
+
+            if (sections.Contains("DISK") && !string.IsNullOrWhiteSpace(live.StorageTotal))
+            {
+                target.StorageTotal = live.StorageTotal;
+                target.StorageUsed = Keep(target.StorageUsed, live.StorageUsed);
+                target.StorageFree = Keep(target.StorageFree, live.StorageFree);
+                target.StoragePercent = Keep(target.StoragePercent, live.StoragePercent);
+            }
+
+            if (sections.Contains("CPUSTAT"))
+            {
+                target.CpuUsage = Keep(target.CpuUsage, live.CpuUsage);
+                if (live.CpuCoreUsages.Count > 0)
+                {
+                    target.CpuCoreUsages = live.CpuCoreUsages;
+                }
+            }
+
+            if ((sections.Contains("THERM") || sections.Contains("THS")) && live.Temperatures.Count > 0)
+            {
+                target.Temperatures = live.Temperatures;
+            }
+        }
+
+        /// <summary>定时刷新读到空值时沿用上一次的值，避免设备偶发返回空让一屏数据变成「未知」。</summary>
+        private static string Keep(string current, string live)
+        {
+            return string.IsNullOrWhiteSpace(live) ? current : live;
+        }
+
+        /// <summary>
+        /// 把最新数值写到界面：文字行直接改取值控件，指标环、温度行连悬停卡片一起就地换内容，
+        /// 全程不新建控件，鼠标下正在显示的悬停卡片不会消失。
+        /// </summary>
+        private void ApplyLiveRefresh()
+        {
+            DeviceInfoSnapshot info = _lastInfo;
+            if (info == null)
+            {
+                return;
+            }
+
+            UpdateCell("device.uptime", info.Uptime);
+            UpdateCell("device.foreground", info.ForegroundActivity);
+
+            bool healthKnown = !string.IsNullOrWhiteSpace(info.BatteryHealthPercent);
+            UpdateCell("battery.status", info.BatteryStatus);
+            UpdateCell("battery.power", info.BatteryPower);
+            UpdateCell("battery.health", info.BatteryHealth);
+            UpdateCell("battery.healthPercent", healthKnown ? info.BatteryHealthPercent : info.BatteryHealth,
+                healthKnown ? AccentGreen : null);
+            UpdateCell("battery.capacity", info.BatteryCapacity);
+            UpdateCell("battery.temperature", info.BatteryTemperature);
+            UpdateCell("battery.voltage", info.BatteryVoltage);
+
+            UpdateCell("memory.free", info.MemoryFree);
+            UpdateCell("storage.used", info.StorageUsed);
+            UpdateCell("storage.free", info.StorageFree);
+
+            // 温度行与指标环都就地改内容：悬停卡片只换文字，不会因为重建而消失再弹出
+            WithoutPlainText(() =>
+            {
+                UpdateThermalCard(info);
+
+                if (_overviewFilled)
+                {
+                    RefreshOverview(info);
+                }
+            });
+
+            if (_heroFilled)
+            {
+                FillHero(info);
+            }
+        }
+
+        /// <summary>就地覆盖一行取值，样式（未知 / 有值 / 强调色）跟着走，不重建行。</summary>
+        private void UpdateCell(string key, string value, Brush accent = null)
+        {
+            TextBlock block;
+            if (!_liveCells.TryGetValue(key, out block) || block == null)
+            {
+                return;
+            }
+
+            bool known = !string.IsNullOrWhiteSpace(value);
+            string text = known ? value : "未知";
+
+            block.Text = text;
+            block.Foreground = known ? (accent ?? ValueBrush) : HintBrush;
+            block.FontWeight = known ? FontWeights.Medium : FontWeights.Normal;
+            block.ToolTip = text.Length > 16 ? text : null;
+        }
+
+        /// <summary>就地覆盖一行悬停卡片的内容；卡片开着时文字会跟着刷新。</summary>
+        private void UpdateTip(string key, string text)
+        {
+            TextBlock block;
+            if (!_liveTips.TryGetValue(key, out block) || block == null)
+            {
+                return;
+            }
+
+            block.Text = text ?? string.Empty;
+        }
+
+        /// <summary>悬停卡片里的正文：限宽自动换行，逐条明细各占一行。</summary>
+        private static TextBlock CreateTipBlock(string text)
+        {
+            return new TextBlock
+            {
+                Text = text ?? string.Empty,
+                FontSize = 12,
+                LineHeight = 19,
+                TextWrapping = TextWrapping.Wrap,
+                MaxWidth = 320
+            };
+        }
+
+        /// <summary>重画局部区域时不要往复制文本里追加内容（复制文本仍来自最近一次全量读取）。</summary>
+        private void WithoutPlainText(Action action)
+        {
+            bool previous = _plainMuted;
+            _plainMuted = true;
+            _plainDiscard.Clear();
+
+            try
+            {
+                action();
+            }
+            finally
+            {
+                _plainMuted = previous;
+            }
+        }
+
+        #endregion
+
         private void refreshButton_Click(object sender, RoutedEventArgs e)
         {
             LoadAsync();
@@ -2692,6 +3640,14 @@ namespace AdbTools.Windows
         {
             if (e.Key == Key.Escape)
             {
+                // 下拉框展开时 Esc 只收起下拉，不关窗口
+                if (autoRefreshBox != null && autoRefreshBox.IsDropDownOpen)
+                {
+                    autoRefreshBox.IsDropDownOpen = false;
+                    e.Handled = true;
+                    return;
+                }
+
                 e.Handled = true;
                 Close();
                 return;
