@@ -31,9 +31,6 @@ namespace AdbTools.Windows
         public string BuildId { get; set; }
         public string Uptime { get; set; }
 
-        /// <summary>当前前台 Activity（包名/类名）。</summary>
-        public string ForegroundActivity { get; set; }
-
         public string BatteryLevel { get; set; }
         public string BatteryStatus { get; set; }
         public string BatteryPower { get; set; }
@@ -149,7 +146,8 @@ namespace AdbTools.Windows
         /// <summary>
         /// 拼出读取全部信息的单条 shell 命令：
         /// 取值项用独立标记，避免某个属性为空时后续取值错位；多行输出集中在 BAT/MEM/DISK/CPU/IP/WM/THERM 段落里。
-        /// 慢项（温度）排在最后，功率低的设备上能让前面的字段先返回。
+        /// 每段之间用分号隔开，某一段失败或没输出只影响它自己。
+        /// 温度与温控这些慢项排在后面，让前面的核心字段先返回。
         /// </summary>
         public static string BuildCommand(string adbPath, string serialArg)
         {
@@ -176,9 +174,6 @@ namespace AdbTools.Windows
                 + "; echo @@BM; settings get system screen_brightness_mode"
                 + "; echo @@TO; settings get system screen_off_timeout"
                 + "; echo @@AR; settings get system accelerometer_rotation"
-                // 不用 grep -m 1：grep 提前退出会让 dumpsys 写管道时收到 SIGPIPE（Broken pipe），
-                //  stderr 被当成读取失败；过滤出全部匹配行后由 ParseForeground 取第一条即可。
-                + "; echo @@ACT; dumpsys activity activities | grep mResumedActivity"
                 + "; echo @@BAT; dumpsys battery"
                 + "; echo @@BATF; cat /sys/class/power_supply/battery/charge_full 2>/dev/null"
                 + " || cat /sys/class/power_supply/bms/charge_full 2>/dev/null"
@@ -216,17 +211,16 @@ namespace AdbTools.Windows
         }
 
         /// <summary>
-        /// 定时刷新用的轻量命令：只读会变化的统计项，包括运行时长、前台应用、电池、内存、存储、
-        /// CPU 占用与频率；品牌、型号、系统版本等固定信息不再重读，温度也留给手动刷新，
-        /// 免得每轮都被 thermalservice 拖住。标记与解析规则和全量命令一致，走同一个增量解析器。
+        /// 定时刷新用的轻量命令：只读会变化的统计项，包括运行时长、电池、内存、存储、
+        /// CPU 占用与频率、硬件温度与温控等级；品牌、型号、系统版本等固定信息不再重读。
+        /// 标记与解析规则和全量命令一致，走同一个增量解析器。
         /// </summary>
         public static string BuildLiveCommand(string adbPath, string serialArg)
         {
-            const string script =
+            string script =
                 "echo @@T; cat /proc/uptime"
                 // 第一次 CPU 采样放在开头，第二次放末尾，中间的命令充当采样间隔
                 + "; echo @@CPUSTAT; grep '^cpu' /proc/stat"
-                + "; echo @@ACT; dumpsys activity activities | grep mResumedActivity"
                 + "; echo @@BAT; dumpsys battery"
                 // 满电容量与设计容量一起读：健康度要两者都在才能算，且这两个文件读起来几乎不耗时
                 + "; echo @@BATF; cat /sys/class/power_supply/battery/charge_full 2>/dev/null"
@@ -236,8 +230,9 @@ namespace AdbTools.Windows
                 + "; echo @@MEM; cat /proc/meminfo"
                 + "; echo @@DISK; df -k /data"
                 + "; echo @@FREQ; grep -H . /sys/devices/system/cpu/cpu*/cpufreq/scaling_cur_freq /sys/devices/system/cpu/cpu*/cpufreq/cpuinfo_max_freq /sys/devices/system/cpu/cpu*/cpufreq/scaling_max_freq 2>/dev/null"
-                // 温度不在这里读：thermal_zone 与 thermalservice 耗时随机型波动很大，
-                // 放进来会把每轮刷新都拖长，温度改由手动刷新更新
+                + "; echo @@THERM; grep -H . /sys/class/thermal/thermal_zone*/type /sys/class/thermal/thermal_zone*/temp 2>/dev/null"
+                // 温控等级只能从 thermalservice 取，每轮都读；thermal_zone 不可读时它也充当温度兜底
+                + "; echo @@THS; dumpsys thermalservice 2>/dev/null"
                 + "; echo @@CPUSTAT2; grep '^cpu' /proc/stat";
 
             return adbPath + " -s " + serialArg + " shell \"" + script + "\"";
@@ -378,7 +373,16 @@ namespace AdbTools.Windows
 
                 string section = _section;
                 _section = null;
-                ApplySection(_value, section, _simple, _multi);
+                try
+                {
+                    ApplySection(_value, section, _simple, _multi);
+                }
+                catch
+                {
+                    // 单段解析出错只丢这一段，不能中断整条命令的读取
+                }
+
+                // 无论解析成败都算「这一段到过了」，后续填充流程才不会卡在等待
                 completed.Add(section);
             }
         }
@@ -443,9 +447,6 @@ namespace AdbTools.Windows
                     break;
                 case "AR":
                     value.AutoRotate = FormatToggle(Get(simple, "AR"), "已开启", "已锁定");
-                    break;
-                case "ACT":
-                    value.ForegroundActivity = ParseForeground(Text(multi, "ACT"));
                     break;
                 case "BAT":
                 case "BATF":
@@ -545,30 +546,6 @@ namespace AdbTools.Windows
             return values.TryGetValue(key, out buffer) ? buffer.ToString() : string.Empty;
         }
 
-        /// <summary>
-        /// 从 mResumedActivity 行里取出「包名/类名」：
-        /// 形如 <c>mResumedActivity: ActivityRecord{8f8f u0 com.tencent.mm/.ui.LauncherUI t123}</c>，
-        /// 取第一个含斜杠与点的 token，并去掉结尾的大括号。
-        /// </summary>
-        private static string ParseForeground(string text)
-        {
-            if (string.IsNullOrWhiteSpace(text)) return null;
-
-            foreach (string raw in text.Split('\n'))
-            {
-                string line = raw.Trim();
-                if (line.IndexOf("mResumedActivity", StringComparison.Ordinal) < 0) continue;
-
-                foreach (string token in line.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries))
-                {
-                    if (token.IndexOf('/') < 0 || token.IndexOf('.') < 0) continue;
-                    if (token.StartsWith("ActivityRecord", StringComparison.Ordinal)) continue;
-
-                    return token.TrimEnd('}');
-                }
-            }
-            return null;
-        }
 
         private static void ParseBattery(DeviceInfoSnapshot value, string text, string chargeFullText, string chargeDesignText)
         {
@@ -2249,7 +2226,7 @@ namespace AdbTools.Windows
         private bool _overviewFilled;
 
         /// <summary>各卡片依赖的段落：全部到齐才填，避免显示半截内容。</summary>
-        private static readonly string[] DeviceSections = { "B", "D", "N", "R", "S", "P", "A", "I", "U", "T", "ACT" };
+        private static readonly string[] DeviceSections = { "B", "D", "N", "R", "S", "P", "A", "I", "U", "T" };
         private static readonly string[] CpuSections = { "CPU", "CPUSTAT2", "FREQ" };
         private static readonly string[] MemorySections = { "MEM" };
         private static readonly string[] NetworkSections = { "IP" };
@@ -2441,7 +2418,14 @@ namespace AdbTools.Windows
                         _sawOutput = true;
                     }
 
-                    ApplyLiveChunk(live, chunk);
+                    try
+                    {
+                        ApplyLiveChunk(live, chunk);
+                    }
+                    catch
+                    {
+                        // 界面填充出错不能中断读取，丢掉这一块继续收后面的数据
+                    }
                 },
                 result =>
                 {
@@ -2604,7 +2588,7 @@ namespace AdbTools.Windows
         private void RenderSkeleton()
         {
             StopSpinner();
-            hintPanel.Visibility = Visibility.Collapsed;
+            hintCard.Visibility = Visibility.Collapsed;
             partialWarning.Visibility = Visibility.Collapsed;
             cardsGrid.Visibility = Visibility.Visible;
             copyButton.IsEnabled = false;
@@ -2644,15 +2628,41 @@ namespace AdbTools.Windows
             AddPendingCard("screen", AddCard(rightColumn, "屏幕", AccentRose, ChipRoseBg, IconScreen));
         }
 
+        /// <summary>还没拿到数据的卡片：居中的骨架条加一行提示，比单行「读取中…」更像占位。</summary>
         private void AddPendingCard(string key, StackPanel body)
         {
             _cardBodies[key] = body;
-            body.Children.Add(new TextBlock
+
+            StackPanel pending = new StackPanel
+            {
+                HorizontalAlignment = HorizontalAlignment.Center,
+                Margin = new Thickness(0, 8, 0, 8)
+            };
+
+            int[] widths = { 108, 84, 60 };
+            for (int i = 0; i < widths.Length; i++)
+            {
+                pending.Children.Add(new Border
+                {
+                    Width = widths[i],
+                    Height = 8,
+                    CornerRadius = new CornerRadius(4),
+                    Background = CreateBrush(0xED, 0xF1, 0xF6),
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    Margin = new Thickness(0, i == 0 ? 0 : 7, 0, 0)
+                });
+            }
+
+            pending.Children.Add(new TextBlock
             {
                 Text = "读取中…",
                 Foreground = HintBrush,
-                FontSize = 12.5
+                FontSize = 12,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                Margin = new Thickness(0, 10, 0, 0)
             });
+
+            body.Children.Add(pending);
         }
 
         /// <summary>收到一段输出：先解析，再把依赖已经齐了的分区填出来。</summary>
@@ -2690,6 +2700,7 @@ namespace AdbTools.Windows
                 _seenSections.Contains("THERM")
                     && (info.Temperatures.Count > 0 || _seenSections.Contains("THS")),
                 body => FillThermalCard(body, info));
+
         }
 
         /// <summary>条件满足且没填过时才构建行；重复调用直接忽略。</summary>
@@ -2754,7 +2765,6 @@ namespace AdbTools.Windows
             AddRow(body, "CPU 架构", info.Abi);
             AddRow(body, "序列号", info.Serial);
             AddRow(body, "已运行", info.Uptime, null, null, null, "device.uptime");
-            AddRow(body, "前台应用", info.ForegroundActivity, null, null, null, "device.foreground");
         }
 
         private void FillBatteryCard(StackPanel body, DeviceInfoSnapshot info)
@@ -2835,7 +2845,8 @@ namespace AdbTools.Windows
             _thermalLabels.Clear();
 
             // 温控等级：0 正常，数值越大降频越狠，比单个温度读数更能说明「现在为什么卡」
-            AddRow(body, "温控", info.ThermalStatus, null, ThermalStatusBrush(info.ThermalStatus));
+            AddRow(body, "温控", info.ThermalStatus, null, ThermalStatusBrush(info.ThermalStatus),
+                null, ThermalStatusKey);
 
             // 温度来自 /sys/class/thermal 或 thermalservice，同类传感器取最高值，只列设备实际有的类别
             if (info.Temperatures.Count == 0)
@@ -2858,6 +2869,9 @@ namespace AdbTools.Windows
         {
             return "thermal." + label;
         }
+
+        /// <summary>温控等级行的键，随定时刷新就地改文字与配色。</summary>
+        private const string ThermalStatusKey = "thermal.status";
 
         /// <summary>温控等级的配色：正常绿、轻中度琥珀、严重以上红。</summary>
         private static Brush ThermalStatusBrush(string status)
@@ -3762,22 +3776,23 @@ namespace AdbTools.Windows
 
             bool error = ReferenceEquals(brush, ErrorBrush);
 
-            hintPanel.Visibility = Visibility.Visible;
+            hintCard.Visibility = Visibility.Visible;
             hintPanel.Children.Clear();
 
             // 圆标：读取中是转动的环形进度，失败时是一个红点感叹号
             FrameworkElement badge = error ? CreateErrorBadge() : CreateSpinner();
             badge.HorizontalAlignment = HorizontalAlignment.Center;
-            badge.Margin = new Thickness(0, 0, 0, 14);
+            badge.Margin = new Thickness(0, 0, 0, 18);
             hintPanel.Children.Add(badge);
 
             hintPanel.Children.Add(new TextBlock
             {
                 Text = text,
                 Foreground = brush,
+                FontSize = 13.5,
                 TextWrapping = TextWrapping.Wrap,
                 TextAlignment = TextAlignment.Center,
-                LineHeight = 20
+                LineHeight = 21
             });
 
             copyButton.IsEnabled = false;
@@ -4016,7 +4031,7 @@ namespace AdbTools.Windows
         }
 
         /// <summary>
-        /// 定时刷新：只重读会变化的统计项（电量、内存、存储、CPU 占用、温度、运行时长、前台应用），
+        /// 定时刷新：只重读会变化的统计项（电量、内存、存储、CPU 占用、温度、温控等级、运行时长），
         /// 读到的值直接覆盖到已有卡片上——不重建骨架、不清屏、不显示「读取中」，
         /// 固定信息（品牌、型号、系统版本、屏幕参数等）保持原样，复制文本也不动。
         /// </summary>
@@ -4056,9 +4071,16 @@ namespace AdbTools.Windows
                         sawOutput = true;
                     }
 
-                    foreach (string section in live.Feed(chunk))
+                    try
                     {
-                        sections.Add(section);
+                        foreach (string section in live.Feed(chunk))
+                        {
+                            sections.Add(section);
+                        }
+                    }
+                    catch
+                    {
+                        // 解析异常只丢掉这一块，下一次刷新继续
                     }
                 },
                 result =>
@@ -4084,9 +4106,18 @@ namespace AdbTools.Windows
                         return;
                     }
 
-                    MergeLive(_lastInfo, live.Value, sections);
-                    ApplyLiveRefresh();
-                    ShowUpdatedAt();
+                    try
+                    {
+                        MergeLive(_lastInfo, live.Value, sections);
+                        ApplyLiveRefresh();
+                        ShowUpdatedAt();
+                    }
+                    catch
+                    {
+                        // 界面更新出问题也不清屏，保留上一轮的内容，下一轮继续
+                        statusText.Foreground = ErrorBrush;
+                        statusText.Text = "定时刷新失败";
+                    }
                 },
                 err =>
                 {
@@ -4119,11 +4150,6 @@ namespace AdbTools.Windows
             if (sections.Contains("T"))
             {
                 target.Uptime = Keep(target.Uptime, live.Uptime);
-            }
-
-            if (sections.Contains("ACT"))
-            {
-                target.ForegroundActivity = Keep(target.ForegroundActivity, live.ForegroundActivity);
             }
 
             // 电量、健康度等字段由 BAT/BATF/BATD 三段共同算出，三段到齐后取最后一次解析结果；
@@ -4176,6 +4202,12 @@ namespace AdbTools.Windows
             {
                 target.Temperatures = live.Temperatures;
             }
+
+            // 温控等级只来自 thermalservice，读不到时沿用上一次
+            if (sections.Contains("THS"))
+            {
+                target.ThermalStatus = Keep(target.ThermalStatus, live.ThermalStatus);
+            }
         }
 
         /// <summary>定时刷新读到空值时沿用上一次的值，避免设备偶发返回空让一屏数据变成「未知」。</summary>
@@ -4197,7 +4229,6 @@ namespace AdbTools.Windows
             }
 
             UpdateCell("device.uptime", info.Uptime);
-            UpdateCell("device.foreground", info.ForegroundActivity);
 
             bool healthKnown = !string.IsNullOrWhiteSpace(info.BatteryHealthPercent);
             UpdateCell("battery.status", info.BatteryStatus);
@@ -4213,6 +4244,7 @@ namespace AdbTools.Windows
             UpdateCell("storage.used", info.StorageUsed);
             UpdateCell("storage.free", info.StorageFree);
             UpdateCell("cpu.usage", info.CpuUsage);
+            UpdateCell(ThermalStatusKey, info.ThermalStatus, ThermalStatusBrush(info.ThermalStatus));
 
             // 各核心频率与使用率随定时刷新一起更新
             foreach (DeviceInfoSnapshot.CpuFreqReading freq in info.CpuFreqs)
