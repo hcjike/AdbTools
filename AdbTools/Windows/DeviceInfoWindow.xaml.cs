@@ -74,7 +74,7 @@ namespace AdbTools.Windows
         /// <summary>CPU 使用率，形如「12%」；两次 /proc/stat 采样差值算出。</summary>
         public string CpuUsage { get; set; }
 
-        /// <summary>各核心使用率（cpu0、cpu1…），悬停显示明细用；拿不到分行数据时为空。</summary>
+        /// <summary>各核心使用率，形如 cpu0、cpu1…；拿不到分行数据时为空。</summary>
         public List<CpuCoreReading> CpuCoreUsages { get; set; } = new List<CpuCoreReading>();
 
         /// <summary>一个 CPU 核心的使用率，形如「cpu0 12%」。</summary>
@@ -82,6 +82,46 @@ namespace AdbTools.Windows
         {
             public string Name { get; set; }
             public string Value { get; set; }
+        }
+
+        /// <summary>各核心当前频率，悬停明细里跟在使用率后面显示。</summary>
+        public List<CpuFreqReading> CpuFreqs { get; set; } = new List<CpuFreqReading>();
+
+        /// <summary>芯片平台，取 ro.soc.model / ro.board.platform / ro.hardware 中第一个有值的。</summary>
+        public string Soc { get; set; }
+
+        /// <summary>内核版本，uname -r。</summary>
+        public string KernelVersion { get; set; }
+
+        /// <summary>Bootloader 状态，由 ro.boot.verifiedbootstate 翻译成「已解锁 / 未解锁」。</summary>
+        public string BootState { get; set; }
+
+        /// <summary>是否检测到 su。</summary>
+        public string RootState { get; set; }
+
+        /// <summary>GPU 型号与 GLES 版本。</summary>
+        public string Gpu { get; set; }
+
+        /// <summary>屏幕刷新率，如「120 Hz」。</summary>
+        public string RefreshRate { get; set; }
+
+        /// <summary>当前连接的 WiFi 名称。</summary>
+        public string WifiSsid { get; set; }
+
+        /// <summary>WiFi 信号、速率与频段，如「-67 dBm · 864 Mbps · 5 GHz」。</summary>
+        public string WifiSignal { get; set; }
+
+        /// <summary>温控状态，0 正常，数值越大降频越狠。</summary>
+        public string ThermalStatus { get; set; }
+
+        /// <summary>一个 CPU 核心的频率，形如「cpu0 1.80 GHz / 最高 2.84 GHz」。</summary>
+        public sealed class CpuFreqReading
+        {
+            public string Name { get; set; }
+            public string Current { get; set; }
+
+            /// <summary>这颗核心的总频率（硬件最高频率）。</summary>
+            public string Max { get; set; }
         }
 
         /// <summary>各硬件温度，按 CPU / GPU / 内存 / SoC 等标签整理，取同类传感器最高值。</summary>
@@ -123,6 +163,14 @@ namespace AdbTools.Windows
                 + "; echo @@A; getprop ro.product.cpu.abi"
                 + "; echo @@I; getprop ro.serialno"
                 + "; echo @@U; getprop ro.build.display.id"
+                // 芯片平台取三个属性里第一个有值的：新系统有 ro.soc.model，老设备只有 board.platform
+                + "; echo @@SOC; getprop ro.soc.model"
+                + "; echo @@BRD; getprop ro.board.platform"
+                + "; echo @@HW; getprop ro.hardware"
+                + "; echo @@KER; uname -r"
+                // verifiedbootstate：green 未解锁 / orange 已解锁 / yellow 自签 / red 校验失败
+                + "; echo @@BL; getprop ro.boot.verifiedbootstate"
+                + "; echo @@SU; which su"
                 + "; echo @@T; cat /proc/uptime"
                 + "; echo @@BR; settings get system screen_brightness"
                 + "; echo @@BM; settings get system screen_brightness_mode"
@@ -142,23 +190,32 @@ namespace AdbTools.Windows
                 // 取全部 cpu 行（聚合行 + 每个核心）各采样两次，既能算总占用也能算各核心占用；
                 // 采样间隔 0.15 秒：够 jiffies（10ms）分辨出占用比例，又省掉一半固定等待
                 + "; echo @@CPUSTAT; grep '^cpu' /proc/stat; sleep 0.15; grep '^cpu' /proc/stat"
+                // 各核心的总频率（硬件最高）与当前频率：cpufreq 节点对 shell 一般可读，
+                // 读不到就跳过（不影响其它项）；cpuinfo_max_freq 缺失时退回 scaling_max_freq
+                + "; echo @@FREQ; for d in /sys/devices/system/cpu/cpu[0-9]*; do [ -r $d/cpufreq/scaling_cur_freq ] || continue; echo $(basename $d) $(cat $d/cpufreq/scaling_cur_freq) $(cat $d/cpufreq/cpuinfo_max_freq 2>/dev/null || cat $d/cpufreq/scaling_max_freq 2>/dev/null); done"
                 + "; echo @@IP; ip -f inet addr show"
                 + "; echo @@WM; wm size; wm density"
+                // 屏幕刷新率：显示管理模式里默认值与峰值两个字段，比 settings 里的 null 靠谱
+                + "; echo @@DISP; dumpsys display 2>/dev/null | grep -E 'mDefaultRefreshRate'"
+                // GPU 型号与 GLES 版本；不能用 grep -m，提前退出会让 dumpsys 收到 SIGPIPE 报错
+                + "; echo @@GPU; dumpsys SurfaceFlinger 2>/dev/null | grep -E 'GLES:'"
+                // WiFi 名称、信号、速率与频段；部分机型没有 cmd wifi，报错直接丢弃
+                + "; echo @@WIFI; cmd wifi status 2>/dev/null"
                 // 温度放最后：thermal_zone 多的设备这一项最慢，不能拖住前面的字段。
                 // 用一次 grep 批量读全部 zone，别在 for 循环里对每个 zone 起两次子 shell
                 // （94 个 zone 的循环要 2.4 秒，批量读只要约 0.1 秒）。
                 + "; echo @@THERM; grep -H . /sys/class/thermal/thermal_zone*/type /sys/class/thermal/thermal_zone*/temp 2>/dev/null"
-                // 普通 shell 读不到 sysfs 时（部分机型限制权限）退回 dumpsys thermalservice；
+                // thermalservice 顺带给出「Thermal Status」温控等级，所以每次都读一遍；
+                // thermal_zone 读不到时（部分机型限制权限）它也充当温度兜底。
                 // 不用 { } 分组，cmd 转发参数时会破坏大括号
-                + "; [ -r /sys/class/thermal/thermal_zone0/temp ] || echo @@THS"
-                + "; [ -r /sys/class/thermal/thermal_zone0/temp ] || dumpsys thermalservice";
+                + "; echo @@THS; dumpsys thermalservice 2>/dev/null";
 
             return adbPath + " -s " + serialArg + " shell \"" + script + "\"";
         }
 
         /// <summary>
         /// 定时刷新用的轻量命令：只读会变化的统计项（运行时长、前台应用、电池、内存、存储、
-        /// CPU 占用、温度），品牌/型号/系统版本等固定信息不再重读，命令耗时明显短于全量读取。
+        /// CPU 占用与频率、温度），品牌/型号/系统版本等固定信息不再重读，命令耗时明显短于全量读取。
         /// 标记与解析规则和全量命令一致，可以走同一个增量解析器。
         /// </summary>
         public static string BuildLiveCommand(string adbPath, string serialArg)
@@ -175,6 +232,7 @@ namespace AdbTools.Windows
                 + "; echo @@MEM; cat /proc/meminfo"
                 + "; echo @@DISK; df -k /data"
                 + "; echo @@CPUSTAT; grep '^cpu' /proc/stat; sleep 0.15; grep '^cpu' /proc/stat"
+                + "; echo @@FREQ; for d in /sys/devices/system/cpu/cpu[0-9]*; do [ -r $d/cpufreq/scaling_cur_freq ] || continue; echo $(basename $d) $(cat $d/cpufreq/scaling_cur_freq) $(cat $d/cpufreq/cpuinfo_max_freq 2>/dev/null || cat $d/cpufreq/scaling_max_freq 2>/dev/null); done"
                 + "; echo @@THERM; grep -H . /sys/class/thermal/thermal_zone*/type /sys/class/thermal/thermal_zone*/temp 2>/dev/null"
                 + "; [ -r /sys/class/thermal/thermal_zone0/temp ] || echo @@THS"
                 + "; [ -r /sys/class/thermal/thermal_zone0/temp ] || dumpsys thermalservice";
@@ -355,6 +413,21 @@ namespace AdbTools.Windows
                 case "U":
                     value.BuildId = Get(simple, "U");
                     break;
+                case "SOC":
+                case "BRD":
+                case "HW":
+                    value.Soc = Pick(Get(simple, "SOC"), Get(simple, "BRD"), Get(simple, "HW"));
+                    break;
+                case "KER":
+                    value.KernelVersion = Get(simple, "KER");
+                    break;
+                case "BL":
+                    value.BootState = FormatBootState(Get(simple, "BL"));
+                    break;
+                case "SU":
+                    // which su 没找到时输出为空，同样算一条有效结果
+                    value.RootState = string.IsNullOrWhiteSpace(Get(simple, "SU")) ? "未见 su" : "存在 su";
+                    break;
                 case "T":
                     value.Uptime = FormatUptime(Get(simple, "T"));
                     break;
@@ -389,15 +462,28 @@ namespace AdbTools.Windows
                 case "CPUSTAT":
                     ParseCpuUsage(value, Text(multi, "CPUSTAT"));
                     break;
+                case "FREQ":
+                    ParseCpuFreqs(value, Text(multi, "FREQ"));
+                    break;
                 case "THERM":
                 case "THS":
                     ParseThermal(value, Text(multi, "THERM"), Text(multi, "THS"));
+                    value.ThermalStatus = ParseThermalStatus(Text(multi, "THS"));
                     break;
                 case "IP":
                     ParseNetwork(value, Text(multi, "IP"));
                     break;
+                case "WIFI":
+                    ParseWifi(value, Text(multi, "WIFI"));
+                    break;
                 case "WM":
                     ParseDisplay(value, Text(multi, "WM"));
+                    break;
+                case "DISP":
+                    value.RefreshRate = ParseRefreshRate(Text(multi, "DISP"));
+                    break;
+                case "GPU":
+                    value.Gpu = ParseGpu(Text(multi, "GPU"));
                     break;
             }
         }
@@ -423,6 +509,12 @@ namespace AdbTools.Windows
                 case "AR":
                 case "BATF":
                 case "BATD":
+                case "SOC":
+                case "BRD":
+                case "HW":
+                case "KER":
+                case "BL":
+                case "SU":
                     return true;
                 default:
                     return false;
@@ -980,6 +1072,347 @@ namespace AdbTools.Windows
             busy = (totalDelta - idleDelta) * 100.0 / totalDelta;
             busy = Math.Max(0, Math.Min(100, busy));
             return true;
+        }
+
+        /// <summary>
+        /// 各核心频率：命令读 cpufreq 的 scaling_cur_freq（当前）与 cpuinfo_max_freq（总频率），
+        /// 单位 kHz，这里换算成「1.80 GHz」/「576 MHz」直接显示；读不到就留空不显示。
+        /// </summary>
+        private static void ParseCpuFreqs(DeviceInfoSnapshot value, string text)
+        {
+            value.CpuFreqs.Clear();
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                return;
+            }
+
+            foreach (string raw in text.Split('\n'))
+            {
+                string[] parts = raw.Trim().Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
+                if (parts.Length < 2)
+                {
+                    continue;
+                }
+
+                string name = parts[0];
+                long current;
+                if (!IsCpuStatName(name)
+                    || !long.TryParse(parts[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out current)
+                    || current <= 0)
+                {
+                    continue;
+                }
+
+                long max;
+                string maxText = parts.Length >= 3
+                    && long.TryParse(parts[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out max)
+                    && max > 0
+                        ? FormatFrequency(max)
+                        : null;
+
+                value.CpuFreqs.Add(new CpuFreqReading
+                {
+                    Name = name,
+                    Current = FormatFrequency(current),
+                    Max = maxText
+                });
+            }
+        }
+
+        /// <summary>kHz 换算成便于阅读的频率文本。</summary>
+        private static string FormatFrequency(long khz)
+        {
+            double mhz = khz / 1000.0;
+            return mhz >= 1000
+                ? (mhz / 1000).ToString("0.00", CultureInfo.InvariantCulture) + " GHz"
+                : mhz.ToString("0", CultureInfo.InvariantCulture) + " MHz";
+        }
+
+        /// <summary>取第一个非空值。</summary>
+        private static string Pick(params string[] values)
+        {
+            foreach (string value in values)
+            {
+                if (!string.IsNullOrWhiteSpace(value))
+                {
+                    return value;
+                }
+            }
+
+            return null;
+        }
+
+        /// <summary>把 ro.boot.verifiedbootstate 翻译成看得懂的解锁状态。</summary>
+        private static string FormatBootState(string raw)
+        {
+            if (string.IsNullOrWhiteSpace(raw))
+            {
+                return null;
+            }
+
+            switch (raw.Trim().ToLowerInvariant())
+            {
+                case "green":
+                    return "未解锁";
+                case "orange":
+                    return "已解锁";
+                case "yellow":
+                    return "已解锁（自签）";
+                case "red":
+                    return "校验失败";
+                default:
+                    return raw.Trim();
+            }
+        }
+
+        /// <summary>温控等级（Android ThermalStatus）：0 正常，数值越大降频越狠。</summary>
+        private static string ParseThermalStatus(string text)
+        {
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                return null;
+            }
+
+            const string key = "Thermal Status:";
+            int at = text.IndexOf(key, StringComparison.Ordinal);
+            if (at < 0)
+            {
+                return null;
+            }
+
+            string rest = text.Substring(at + key.Length);
+            int end = rest.IndexOfAny(new[] { '\r', '\n' });
+            if (end >= 0)
+            {
+                rest = rest.Substring(0, end);
+            }
+
+            int status;
+            if (!int.TryParse(rest.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out status))
+            {
+                return null;
+            }
+
+            string name;
+            switch (status)
+            {
+                case 0: name = "正常"; break;
+                case 1: name = "轻度降频"; break;
+                case 2: name = "中度降频"; break;
+                case 3: name = "严重降频"; break;
+                case 4: name = "临界"; break;
+                case 5: name = "紧急"; break;
+                case 6: name = "即将关机"; break;
+                default: name = "未知"; break;
+            }
+
+            return name + "（" + status.ToString(CultureInfo.InvariantCulture) + "）";
+        }
+
+        /// <summary>屏幕刷新率：取 display 里的默认值与峰值，如「120 Hz（峰值 144 Hz）」。</summary>
+        private static string ParseRefreshRate(string text)
+        {
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                return null;
+            }
+
+            double normal = NumberAfter(text, "mDefaultRefreshRate=");
+            double peak = NumberAfter(text, "mDefaultPeakRefreshRate=");
+
+            if (normal <= 0 && peak <= 0)
+            {
+                return null;
+            }
+
+            string main = FormatHz(normal > 0 ? normal : peak);
+            if (normal > 0 && peak > normal + 0.5)
+            {
+                return main + "（峰值 " + FormatHz(peak) + "）";
+            }
+
+            return main;
+        }
+
+        private static string FormatHz(double hz)
+        {
+            return Math.Round(hz).ToString("0", CultureInfo.InvariantCulture) + " Hz";
+        }
+
+        /// <summary>取「key= 12.5」或「key: -67」里的数字，找不到返回 0。</summary>
+        private static double NumberAfter(string text, string key)
+        {
+            int at = text.IndexOf(key, StringComparison.Ordinal);
+            if (at < 0)
+            {
+                return 0;
+            }
+
+            int i = at + key.Length;
+            while (i < text.Length && (text[i] == ' ' || text[i] == '\t'))
+            {
+                i++;
+            }
+
+            int sign = 1;
+            if (i < text.Length && text[i] == '-')
+            {
+                sign = -1;
+                i++;
+            }
+
+            int start = i;
+            while (i < text.Length && (char.IsDigit(text[i]) || text[i] == '.'))
+            {
+                i++;
+            }
+
+            double value;
+            return start < i
+                && double.TryParse(text.Substring(start, i - start), NumberStyles.Float, CultureInfo.InvariantCulture, out value)
+                ? sign * value
+                : 0;
+        }
+
+        /// <summary>取「key」后面到 stop 字符（或行尾）之间的文本。</summary>
+        private static string TextAfter(string text, string key, char stop)
+        {
+            int at = text.IndexOf(key, StringComparison.Ordinal);
+            if (at < 0)
+            {
+                return null;
+            }
+
+            string rest = text.Substring(at + key.Length);
+            int end = rest.IndexOf(stop);
+            if (end >= 0)
+            {
+                rest = rest.Substring(0, end);
+            }
+
+            rest = rest.Trim();
+            return rest.Length == 0 ? null : rest;
+        }
+
+        /// <summary>从 SurfaceFlinger 的 GLES 行取 GPU 型号与 OpenGL ES 版本。</summary>
+        private static string ParseGpu(string text)
+        {
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                return null;
+            }
+
+            const string key = "GLES:";
+            int at = text.IndexOf(key, StringComparison.Ordinal);
+            if (at < 0)
+            {
+                return null;
+            }
+
+            string line = text.Substring(at + key.Length);
+            int end = line.IndexOfAny(new[] { '\r', '\n' });
+            if (end >= 0)
+            {
+                line = line.Substring(0, end);
+            }
+
+            // 形如「ARM, Mali-G615 MC6, OpenGL ES 3.2 v1.r44p1-...」：取渲染器名 + 版本前三段
+            string[] parts = line.Split(',');
+            if (parts.Length < 3)
+            {
+                return line.Trim();
+            }
+
+            string renderer = parts[1].Trim();
+            string version = parts[2].Trim();
+
+            string[] tokens = version.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            if (tokens.Length > 3)
+            {
+                version = string.Join(" ", tokens, 0, 3);
+            }
+
+            return renderer.Length == 0 ? version : renderer + " · " + version;
+        }
+
+        /// <summary>解析 cmd wifi status：WiFi 名称、信号强度、连接速率与频段。</summary>
+        private static void ParseWifi(DeviceInfoSnapshot value, string text)
+        {
+            value.WifiSsid = null;
+            value.WifiSignal = null;
+
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                return;
+            }
+
+            if (text.IndexOf("WifiInfo:", StringComparison.Ordinal) < 0)
+            {
+                // 开着但没连上，或者已经关掉；老系统没有 cmd wifi 时两种都读不到，留空不猜
+                if (text.IndexOf("Wifi is enabled", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    value.WifiSsid = "未连接";
+                }
+                else if (text.IndexOf("Wifi is disabled", StringComparison.OrdinalIgnoreCase) >= 0
+                    || text.IndexOf("Wifi is off", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    value.WifiSsid = "未启用";
+                }
+
+                return;
+            }
+
+            const string ssidKey = "SSID: ";
+            int at = text.IndexOf(ssidKey, StringComparison.Ordinal);
+            if (at < 0)
+            {
+                value.WifiSsid = "未连接";
+                return;
+            }
+
+            string raw = text.Substring(at + ssidKey.Length).TrimStart();
+            string ssid;
+            if (raw.StartsWith("\"", StringComparison.Ordinal))
+            {
+                int close = raw.IndexOf('"', 1);
+                ssid = close > 1 ? raw.Substring(1, close - 1) : null;
+            }
+            else
+            {
+                int comma = raw.IndexOf(',');
+                ssid = comma > 0 ? raw.Substring(0, comma).Trim() : raw.Trim();
+            }
+
+            value.WifiSsid = string.IsNullOrWhiteSpace(ssid) || ssid == "<unknown ssid>" ? "未连接" : ssid;
+
+            List<string> details = new List<string>();
+
+            double rssi = NumberAfter(text, "RSSI: ");
+            if (rssi < 0)
+            {
+                details.Add(Math.Round(rssi).ToString("0", CultureInfo.InvariantCulture) + " dBm");
+            }
+
+            string speed = TextAfter(text, "Link speed: ", ',');
+            if (speed != null)
+            {
+                details.Add(speed);
+            }
+
+            double frequency = NumberAfter(text, "Frequency: ");
+            if (frequency >= 4900)
+            {
+                details.Add("5 GHz");
+            }
+            else if (frequency >= 2400)
+            {
+                details.Add("2.4 GHz");
+            }
+
+            if (details.Count > 0)
+            {
+                value.WifiSignal = string.Join(" · ", details);
+            }
         }
 
         /// <summary>
@@ -1625,6 +2058,7 @@ namespace AdbTools.Windows
         private static readonly Brush TitleBrush = CreateBrush(0x1F, 0x29, 0x37);
         private static readonly Brush HintBrush = CreateBrush(0x4B, 0x55, 0x63);
         private static readonly Brush StatusBrush = CreateBrush(0x6B, 0x72, 0x80);
+
         private static readonly Brush ErrorBrush = CreateBrush(0xDC, 0x26, 0x26);
         private static readonly Brush CardBorderBrush = CreateBrush(0xE7, 0xEA, 0xF0);
         private static readonly Brush DividerBrush = CreateBrush(0xF1, 0xF3, 0xF6);
@@ -1750,14 +2184,14 @@ namespace AdbTools.Windows
 
         /// <summary>各卡片依赖的段落：全部到齐才填，避免显示半截内容。</summary>
         private static readonly string[] DeviceSections = { "B", "D", "N", "R", "S", "P", "A", "I", "U", "T", "ACT" };
-        private static readonly string[] CpuSections = { "CPU" };
+        private static readonly string[] CpuSections = { "CPU", "CPUSTAT", "FREQ" };
         private static readonly string[] MemorySections = { "MEM" };
         private static readonly string[] NetworkSections = { "IP" };
         private static readonly string[] BatterySections = { "BAT", "BATF", "BATD" };
         private static readonly string[] StorageSections = { "DISK" };
         private static readonly string[] ScreenSections = { "WM", "BR", "BM", "TO", "AR" };
         private static readonly string[] HeroSections = { "B", "D", "R", "S", "IP", "BAT" };
-        private static readonly string[] OverviewSections = { "BAT", "MEM", "DISK", "CPU", "CPUSTAT" };
+        private static readonly string[] OverviewSections = { "BAT", "MEM", "DISK", "CPU", "CPUSTAT", "FREQ" };
 
         /// <summary>写复制文本用的目标：静音时写到丢弃区，界面上看不出来。</summary>
         private StringBuilder Plain
@@ -1780,9 +2214,7 @@ namespace AdbTools.Windows
             _deviceName = string.IsNullOrWhiteSpace(deviceName) ? serial : deviceName;
             _deviceKey = string.IsNullOrEmpty(deviceKey) ? serial : deviceKey;
 
-            string name = _deviceName;
-            subtitleText.Text = name;
-            Title = "设备信息 - " + name;
+            Title = "设备信息 - " + _deviceName;
 
             _autoRefreshTimer.Tick += AutoRefresh_Tick;
         }
@@ -2001,6 +2433,7 @@ namespace AdbTools.Windows
 
             FillAllCards(info);
             BuildPlainText(info);
+            RefreshLateCells(info);
 
             string error = _pendingError;
             _pendingError = null;
@@ -2023,6 +2456,18 @@ namespace AdbTools.Windows
             }
 
             copyButton.IsEnabled = true;
+        }
+
+        /// <summary>
+        /// GPU、刷新率、WiFi 这几段的命令比卡片本身慢，卡片可能先带着「未知」建好了，
+        /// 收尾时统一补一次文字，避免这些行一直空着。
+        /// </summary>
+        private void RefreshLateCells(DeviceInfoSnapshot info)
+        {
+            UpdateCell("cpu.gpu", info.Gpu);
+            UpdateCell("screen.refresh", info.RefreshRate);
+            UpdateCell("network.wifi", info.WifiSsid);
+            UpdateCell("network.wifiSignal", info.WifiSignal);
         }
 
         /// <summary>把还没填的卡片按最终数据补上（设备中途断开时可能有段落没到齐）。</summary>
@@ -2060,7 +2505,7 @@ namespace AdbTools.Windows
 
             _plainText.Clear();
             _plainText.AppendLine("设备信息");
-            _plainText.AppendLine("设备：" + subtitleText.Text);
+            _plainText.AppendLine("设备：" + _deviceName);
             _plainText.AppendLine(new string('-', 40));
 
             // BuildOverview 会把 CPU / 内存 / 存储 / 电量四项写进复制文本
@@ -2224,6 +2669,13 @@ namespace AdbTools.Windows
             AddRow(body, "系统版本", Join(info.AndroidVersion, string.IsNullOrEmpty(info.SdkVersion) ? null : "SDK " + info.SdkVersion));
             AddRow(body, "安全补丁", info.SecurityPatch);
             AddRow(body, "构建号", info.BuildId);
+            // 解锁与 root 状态：排查能不能刷机、能不能改系统时最先看这两项
+            AddRow(body, "解锁状态", info.BootState, null,
+                info.BootState != null && info.BootState.StartsWith("已解锁", StringComparison.Ordinal)
+                    ? AccentAmber
+                    : null);
+            AddRow(body, "超级权限", info.RootState, null,
+                info.RootState == "存在 su" ? AccentAmber : null);
             AddRow(body, "CPU 架构", info.Abi);
             AddRow(body, "序列号", info.Serial);
             AddRow(body, "已运行", info.Uptime, null, null, null, "device.uptime");
@@ -2307,6 +2759,9 @@ namespace AdbTools.Windows
         {
             _thermalLabels.Clear();
 
+            // 温控等级：0 正常，数值越大降频越狠，比单个温度读数更能说明「现在为什么卡」
+            AddRow(body, "温控", info.ThermalStatus, null, ThermalStatusBrush(info.ThermalStatus));
+
             // 温度来自 /sys/class/thermal 或 thermalservice，同类传感器取最高值，只列设备实际有的类别
             if (info.Temperatures.Count == 0)
             {
@@ -2327,6 +2782,30 @@ namespace AdbTools.Windows
         private static string ThermalKey(string label)
         {
             return "thermal." + label;
+        }
+
+        /// <summary>温控等级的配色：正常绿、轻中度琥珀、严重以上红。</summary>
+        private static Brush ThermalStatusBrush(string status)
+        {
+            if (string.IsNullOrEmpty(status))
+            {
+                return null;
+            }
+
+            if (status.StartsWith("正常", StringComparison.Ordinal))
+            {
+                return AccentGreen;
+            }
+
+            if (status.StartsWith("严重", StringComparison.Ordinal)
+                || status.StartsWith("临界", StringComparison.Ordinal)
+                || status.StartsWith("紧急", StringComparison.Ordinal)
+                || status.StartsWith("即将", StringComparison.Ordinal))
+            {
+                return ErrorBrush;
+            }
+
+            return AccentAmber;
         }
 
         /// <summary>
@@ -2395,8 +2874,109 @@ namespace AdbTools.Windows
 
         private void FillCpuCard(StackPanel body, DeviceInfoSnapshot info)
         {
+            AddRow(body, "使用率", info.CpuUsage, null, AccentPurple, null, "cpu.usage");
             AddRow(body, "核心数", info.CpuCores);
+            AddRow(body, "芯片", info.Soc);
             AddRow(body, "型号", info.CpuModel);
+            AddRow(body, "内核", info.KernelVersion);
+            AddRow(body, "GPU", info.Gpu, null, null, null, "cpu.gpu");
+
+            // 各核心的当前 / 总频率，右侧带该核心的使用率；定时刷新时按核心就地改这一行
+            List<string> coreNames = new List<string>();
+            Dictionary<string, DeviceInfoSnapshot.CpuFreqReading> freqs =
+                new Dictionary<string, DeviceInfoSnapshot.CpuFreqReading>(StringComparer.Ordinal);
+            Dictionary<string, string> usages =
+                new Dictionary<string, string>(StringComparer.Ordinal);
+
+            foreach (DeviceInfoSnapshot.CpuFreqReading freq in info.CpuFreqs)
+            {
+                if (!string.IsNullOrEmpty(freq.Name))
+                {
+                    freqs[freq.Name] = freq;
+                    coreNames.Add(freq.Name);
+                }
+            }
+
+            // /proc/stat 与 cpufreq 的核心集合偶尔会差一颗：取并集，缺的那一侧显示「—」
+            foreach (DeviceInfoSnapshot.CpuCoreReading core in info.CpuCoreUsages)
+            {
+                if (string.IsNullOrEmpty(core.Name))
+                {
+                    continue;
+                }
+
+                usages[core.Name] = core.Value;
+                if (!freqs.ContainsKey(core.Name))
+                {
+                    coreNames.Add(core.Name);
+                }
+            }
+
+            foreach (string name in coreNames)
+            {
+                DeviceInfoSnapshot.CpuFreqReading freq;
+                string usage;
+
+                freqs.TryGetValue(name, out freq);
+                usages.TryGetValue(name, out usage);
+                AddCoreRow(body, name, FreqCellText(freq), usage);
+            }
+        }
+
+        /// <summary>一行核心：左边「当前 / 总频率」，右边该核心的使用率，右对齐成一小列。</summary>
+        private void AddCoreRow(StackPanel body, string name, string freqText, string usageText)
+        {
+            Grid line = new Grid();
+            line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            bool hasFreq = !string.IsNullOrWhiteSpace(freqText);
+            TextBlock freqBlock = new TextBlock
+            {
+                Text = hasFreq ? freqText : "—",
+                Foreground = hasFreq ? ValueBrush : HintBrush,
+                FontSize = 12.5,
+                FontWeight = hasFreq ? FontWeights.Medium : FontWeights.Normal,
+                TextWrapping = TextWrapping.Wrap,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            line.Children.Add(freqBlock);
+
+            bool hasUsage = !string.IsNullOrWhiteSpace(usageText);
+            TextBlock usageBlock = new TextBlock
+            {
+                Text = hasUsage ? usageText : "—",
+                Foreground = hasUsage ? AccentPurple : HintBrush,
+                FontSize = 12,
+                FontWeight = hasUsage ? FontWeights.Medium : FontWeights.Normal,
+                HorizontalAlignment = HorizontalAlignment.Right,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(12, 0, 0, 0)
+            };
+            Grid.SetColumn(usageBlock, 1);
+            line.Children.Add(usageBlock);
+
+            AddRowShell(body, name, line);
+
+            if (_captureLiveCells)
+            {
+                _liveCells["cpu.freq." + name] = freqBlock;
+                _liveCells["cpu.core." + name] = usageBlock;
+            }
+
+            Plain.Append(name).Append("：").Append(freqBlock.Text)
+                 .Append(" / ").Append(usageBlock.Text).AppendLine();
+        }
+
+        /// <summary>处理器卡片里的一格频率：「当前 / 总频率」，没有总频率时只显示当前。</summary>
+        private static string FreqCellText(DeviceInfoSnapshot.CpuFreqReading freq)
+        {
+            if (freq == null)
+            {
+                return null;
+            }
+
+            return string.IsNullOrEmpty(freq.Max) ? freq.Current : freq.Current + " / " + freq.Max;
         }
 
         private void FillMemoryCard(StackPanel body, DeviceInfoSnapshot info)
@@ -2409,12 +2989,15 @@ namespace AdbTools.Windows
         {
             AddRow(body, "IP 地址", info.IpAddress, null, AccentSky);
             AddRow(body, "网卡", info.NetworkInterface);
+            AddRow(body, "WiFi", info.WifiSsid, null, null, null, "network.wifi");
+            AddRow(body, "WiFi 信号", info.WifiSignal, null, null, null, "network.wifiSignal");
         }
 
         private void FillScreenCard(StackPanel body, DeviceInfoSnapshot info)
         {
             AddRow(body, "分辨率", info.ScreenSize);
             AddRow(body, "密度", info.ScreenDensity);
+            AddRow(body, "刷新率", info.RefreshRate, null, null, null, "screen.refresh");
             AddMeterRow(body, "亮度",
                 string.IsNullOrWhiteSpace(info.Brightness) ? null : "亮度 " + info.Brightness,
                 null,
@@ -2444,7 +3027,7 @@ namespace AdbTools.Windows
 
             // 顺序：CPU、内存、存储、电量
             AddGauge(row, 0, "CPU", AccentPurple, info.CpuUsage,
-                Join(info.CpuCores, info.CpuModel), CpuUsageTip(info));
+                Join(info.CpuCores, info.CpuModel), null);
             AddGauge(row, 2, "内存", AccentBlue, info.MemoryPercent,
                 Join(info.MemoryTotal == null ? null : "共 " + info.MemoryTotal, info.MemoryFree), null);
             AddGauge(row, 4, "存储", AccentAmber, info.StoragePercent,
@@ -2487,7 +3070,7 @@ namespace AdbTools.Windows
             overviewHost.Visibility = Visibility.Visible;
 
             UpdateGauge(TryGauge("CPU"), info.CpuUsage,
-                Join(info.CpuCores, info.CpuModel), CpuUsageTip(info));
+                Join(info.CpuCores, info.CpuModel), null);
             UpdateGauge(TryGauge("内存"), info.MemoryPercent,
                 Join(info.MemoryTotal == null ? null : "共 " + info.MemoryTotal, info.MemoryFree), null);
             UpdateGauge(TryGauge("存储"), info.StoragePercent,
@@ -2500,48 +3083,6 @@ namespace AdbTools.Windows
         {
             GaugeCell cell;
             return _gauges.TryGetValue(label, out cell) ? cell : null;
-        }
-
-        /// <summary>CPU 块的悬停明细：各核心的使用率，没采到分行数据时不给提示。</summary>
-        private static string CpuUsageTip(DeviceInfoSnapshot info)
-        {
-            if (info.CpuCoreUsages.Count == 0)
-            {
-                return null;
-            }
-
-            StringBuilder tip = new StringBuilder();
-            tip.Append("各核心使用率（近 0.15 秒）：");
-
-            foreach (DeviceInfoSnapshot.CpuCoreReading core in info.CpuCoreUsages)
-            {
-                tip.Append('\n').Append(core.Name).Append("  ").Append(core.Value);
-            }
-
-            // /proc/stat 只列当前在线的核心：被热插拔下线的核心不会出现，说清楚免得以为少读了
-            int declared = DeclaredCoreCount(info.CpuCores);
-            if (declared > info.CpuCoreUsages.Count)
-            {
-                tip.Append('\n')
-                   .Append("（仅 ").Append(info.CpuCoreUsages.Count).Append(" / ").Append(declared)
-                   .Append(" 个核心在线，其余当前已下线）");
-            }
-
-            return tip.ToString();
-        }
-
-        /// <summary>从「8 核」这类文本里取核心数，取不到返回 0。</summary>
-        private static int DeclaredCoreCount(string text)
-        {
-            if (string.IsNullOrWhiteSpace(text))
-            {
-                return 0;
-            }
-
-            int space = text.IndexOf(' ');
-            int cores;
-            return int.TryParse(space > 0 ? text.Substring(0, space) : text,
-                NumberStyles.Integer, CultureInfo.InvariantCulture, out cores) ? cores : 0;
         }
 
         /// <summary>一栏居中指标：环形进度（百分比写在环心）+ 名称 + 明细；tip 非空时整块可悬停看明细。</summary>
@@ -3094,7 +3635,7 @@ namespace AdbTools.Windows
         {
             StopSpinner();
 
-            heroCard.Visibility = Visibility.Collapsed;
+            // 标题里的设备概览保持可见：提示出现在内容区，标题栏不该跟着变空
             overviewHost.Visibility = Visibility.Collapsed;
             overviewHost.Children.Clear();
             partialWarning.Visibility = Visibility.Collapsed;
@@ -3493,6 +4034,11 @@ namespace AdbTools.Windows
                 }
             }
 
+            if (sections.Contains("FREQ") && live.CpuFreqs.Count > 0)
+            {
+                target.CpuFreqs = live.CpuFreqs;
+            }
+
             if ((sections.Contains("THERM") || sections.Contains("THS")) && live.Temperatures.Count > 0)
             {
                 target.Temperatures = live.Temperatures;
@@ -3533,6 +4079,18 @@ namespace AdbTools.Windows
             UpdateCell("memory.free", info.MemoryFree);
             UpdateCell("storage.used", info.StorageUsed);
             UpdateCell("storage.free", info.StorageFree);
+            UpdateCell("cpu.usage", info.CpuUsage);
+
+            // 各核心频率与使用率随定时刷新一起更新
+            foreach (DeviceInfoSnapshot.CpuFreqReading freq in info.CpuFreqs)
+            {
+                UpdateCell("cpu.freq." + freq.Name, FreqCellText(freq));
+            }
+
+            foreach (DeviceInfoSnapshot.CpuCoreReading core in info.CpuCoreUsages)
+            {
+                UpdateCell("cpu.core." + core.Name, core.Value, AccentPurple);
+            }
 
             // 温度行与指标环都就地改内容：悬停卡片只换文字，不会因为重建而消失再弹出
             WithoutPlainText(() =>
