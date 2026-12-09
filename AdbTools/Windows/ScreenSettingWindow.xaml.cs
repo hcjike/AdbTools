@@ -9,16 +9,6 @@ using System.Windows.Media;
 
 namespace AdbTools.Windows
 {
-    /// <summary>窗口用途：编辑显示参数（分辨率 + DPI 同一窗口）或只读的显示信息展示。</summary>
-    public enum ScreenSettingMode
-    {
-        /// <summary>分辨率与 DPI 一起编辑，两行排布，窗口宽度不变。</summary>
-        Editor,
-
-        /// <summary>只读展示物理值 / 覆盖值。</summary>
-        Info
-    }
-
     /// <summary>编辑结果：分辨率形如 <c>1080x1920</c>，DPI 为纯数字。</summary>
     public sealed class ScreenSettingResult
     {
@@ -52,7 +42,7 @@ namespace AdbTools.Windows
     }
 
     /// <summary>
-    /// 屏幕参数窗口：编辑（分辨率 + DPI 同一窗口，上下两行）与只读展示共用同一个窗口与视觉效果。
+    /// 屏幕参数窗口：同一窗口里查看当前物理值 / 覆盖值，并直接修改分辨率与 DPI。
     /// 只负责取值与校验，实际下发 adb 命令由调用方处理。
     /// </summary>
     public partial class ScreenSettingWindow : Window
@@ -68,27 +58,24 @@ namespace AdbTools.Windows
         private static readonly Brush HintBrush = CreateBrush(0x1F, 0x29, 0x37);
         private static readonly Brush HighlightBrush = CreateBrush(0x1D, 0x4E, 0xD8);
 
-        private readonly ScreenSettingMode _mode;
         private readonly string _deviceName;
 
-        /// <summary>窗口所属设备标识：同一设备同一用途只允许一个窗口，不同设备互不影响。</summary>
+        /// <summary>窗口所属设备标识：同一设备只允许一个窗口，不同设备互不影响。</summary>
         private readonly string _deviceKey;
 
-        /// <summary>当前显示参数：编辑时用于预填，只读展示时渲染正文。</summary>
+        /// <summary>当前显示参数：用于提示区展示与输入框预填。</summary>
         private ScreenInfo _info;
 
-        /// <summary>编辑模式用显示参数预填；只读模式用同一份参数渲染正文。</summary>
-        public ScreenSettingWindow(ScreenSettingMode mode, string deviceName, ScreenInfo info, string deviceKey)
+        /// <summary>用显示参数预填输入框，并展示当前值与物理值。</summary>
+        public ScreenSettingWindow(string deviceName, ScreenInfo info, string deviceKey)
         {
             InitializeComponent();
 
-            _mode = mode;
             _deviceName = deviceName;
             _deviceKey = deviceKey;
             _info = info ?? new ScreenInfo();
 
-            string baseTitle = mode == ScreenSettingMode.Editor ? "显示设置" : "显示信息";
-            Title = string.IsNullOrEmpty(deviceName) ? baseTitle : baseTitle + " - " + deviceName;
+            Title = string.IsNullOrEmpty(deviceName) ? "显示设置" : "显示设置 - " + deviceName;
         }
 
         /// <summary>用户确认后的编辑结果：分辨率与 DPI 都带上，未改动由调用方比较后跳过。</summary>
@@ -101,23 +88,27 @@ namespace AdbTools.Windows
         public event Action<ScreenSettingResult> Confirmed;
 
         /// <summary>
-        /// 当前打开的窗口，按「设备 + 用途」分别登记：
-        /// 同一台设备的同一用途最多一个，不同设备、不同用途之间互不影响。
+        /// 用户点「恢复默认」时触发：与菜单里的「恢复默认显示」等价，
+        /// 由调用方删除分辨率与 DPI 两项覆盖值。
+        /// </summary>
+        public event Action ResetRequested;
+
+        /// <summary>
+        /// 当前打开的窗口，按设备分别登记：同一台设备最多一个窗口，不同设备互不影响。
         /// </summary>
         private static readonly Dictionary<string, ScreenSettingWindow> openWindows =
             new Dictionary<string, ScreenSettingWindow>();
 
-        /// <summary>去重键：设备标识 + 用途，两者都相同才算同一个窗口。</summary>
-        private static string BuildWindowKey(string deviceKey, ScreenSettingMode mode)
+        /// <summary>去重键：设备标识相同即视为同一台设备。</summary>
+        private static string BuildWindowKey(string deviceKey)
         {
-            string device = string.IsNullOrEmpty(deviceKey) ? "unknown" : deviceKey;
-            return device + "|" + (int)mode;
+            return string.IsNullOrEmpty(deviceKey) ? "unknown" : deviceKey;
         }
 
         /// <summary>
         /// 以非模态方式打开：不设 Owner，主窗口可以同时操作。
-        /// 同一设备的同一用途只保留一个窗口（重复点菜单时替换旧的），
-        /// 不同设备、不同用途可以并存；多个窗口同时存在时自动错开位置。
+        /// 同一设备只保留一个窗口（重复点菜单时刷新旧窗口），不同设备可以并存；
+        /// 多个窗口同时存在时自动错开位置。
         /// </summary>
         public static void ShowSingle(ScreenSettingWindow window)
         {
@@ -126,7 +117,7 @@ namespace AdbTools.Windows
                 return;
             }
 
-            string key = BuildWindowKey(window._deviceKey, window._mode);
+            string key = BuildWindowKey(window._deviceKey);
 
             // 已经开着同一个窗口：把最新数据交给它并置顶，不关掉重建
             // （重建会重置位置、闪一下，手感像是新开了一个）
@@ -181,7 +172,7 @@ namespace AdbTools.Windows
         }
 
         /// <summary>
-        /// 复用已有窗口时把新数据搬过来：设置类重新预填当前值，信息类重新渲染正文。
+        /// 复用已有窗口时把新数据搬过来并重新预填。
         /// 这样不必关掉重建，窗口位置与用户手感都保持不变。
         /// </summary>
         private void ApplyData(ScreenSettingWindow source)
@@ -191,40 +182,31 @@ namespace AdbTools.Windows
                 return;
             }
 
-            switch (_mode)
-            {
-                case ScreenSettingMode.Editor:
-                    _info = source._info ?? new ScreenInfo();
-                    ShowEditor();
-                    break;
-                default:
-                    _info = source._info;
-                    RenderInfo(_info ?? new ScreenInfo());
-                    break;
-            }
+            _info = source._info ?? new ScreenInfo();
+            ShowEditor();
         }
 
-        /// <summary>按设备查找已打开的「查看显示信息」窗口，没有则返回 null。</summary>
-        public static ScreenSettingWindow FindOpenInfo(string deviceKey)
+        /// <summary>按设备查找已打开的显示设置窗口，没有则返回 null。</summary>
+        public static ScreenSettingWindow FindOpen(string deviceKey)
         {
             ScreenSettingWindow window;
-            if (!openWindows.TryGetValue(BuildWindowKey(deviceKey, ScreenSettingMode.Info), out window))
+            if (!openWindows.TryGetValue(BuildWindowKey(deviceKey), out window))
             {
                 return null;
             }
             return window != null && window.IsVisible ? window : null;
         }
 
-        /// <summary>刷新已打开的信息窗口（设置分辨率/DPI 成功后调用，让它显示最新值）。</summary>
+        /// <summary>设置或恢复默认成功后，用最新参数重新预填已打开的窗口。</summary>
         public void UpdateInfo(ScreenInfo info)
         {
-            if (_mode != ScreenSettingMode.Info || info == null)
+            if (info == null)
             {
                 return;
             }
 
             _info = info;
-            RenderInfo(info);
+            ShowEditor();
         }
 
         /// <summary>关闭所有已打开的窗口（主界面退出时调用，避免留下独立窗口）。</summary>
@@ -260,43 +242,43 @@ namespace AdbTools.Windows
 
         private void Window_Loaded(object sender, RoutedEventArgs e)
         {
-            // 可见标题只显示用途：设备信息已在窗口内容里展示，标题里再拼一次会被截断
-            titleText.Text = _mode == ScreenSettingMode.Editor ? "显示设置" : "显示信息";
+            // 可见标题只显示用途：设备名已在提示区展示，标题里再拼一次会被截断
+            titleText.Text = "显示设置";
 
-            if (_mode == ScreenSettingMode.Editor)
-            {
-                ShowEditor();
-            }
-            else
-            {
-                ShowInfo();
-            }
+            // 范围提示写在输入项标题后面，数字与校验共用同一组常量
+            string sizeRange = "  " + MinSize + "~" + MaxSize;
+            string densityRange = "  " + MinDensity + "~" + MaxDensity;
+            widthRangeRun.Text = sizeRange;
+            heightRangeRun.Text = sizeRange;
+            densityRangeRun.Text = densityRange;
+
+            ShowEditor();
         }
 
         /// <summary>
-        /// 编辑模式：分辨率与 DPI 同时显示（上下两行），预填当前生效值，
-        /// 用户只改动其中一项时另一项原样回传，由调用方比较后跳过。
+        /// 预填当前生效值并展示提示：设备名单独一行，物理值在前、当前值在后各占一行便于对比，
+        /// 两条注意事项合在一行，不被拆成一句一行。
+        /// 范围提示不在这里重复，已写在各个输入项标题后。
         /// </summary>
         private void ShowEditor()
         {
-            resolutionPanel.Visibility = Visibility.Visible;
-            densityPanel.Visibility = Visibility.Visible;
-
             hintText.Inlines.Clear();
-            AppendHint("分辨率 ");
-            AppendHint(MinSize + " ~ " + MaxSize, true);
-            AppendHint("；DPI ");
-            AppendHint(MinDensity + " ~ " + MaxDensity, true);
-            AppendHint("。");
+            AppendHint(string.IsNullOrWhiteSpace(_deviceName) ? "当前设备" : _deviceName, true);
             AppendHintLineBreak();
-            AppendHint(string.IsNullOrWhiteSpace(_deviceName) ? "设备" : _deviceName, true);
-            AppendHint(" 当前：");
+
+            AppendHint("物理 ");
+            AppendHint(DescribeSize(_info.PhysicalSize), true);
+            AppendHint(" · ");
+            AppendHint(DescribeDensity(_info.PhysicalDensity), true);
+            AppendHintLineBreak();
+
+            AppendHint("当前 ");
             AppendHint(DescribeSize(_info.CurrentSize), true);
-            AppendHint(" / ");
+            AppendHint(" · ");
             AppendHint(DescribeDensity(_info.CurrentDensity), true);
-            AppendHint("。");
             AppendHintLineBreak();
-            AppendHint("重启设备后仍然生效；改 DPI 时系统界面会重启、屏幕短暂闪烁。");
+
+            AppendHint("重启后仍然生效；改 DPI 时系统界面会重启、屏幕短暂闪烁。");
 
             FillResolution(_info.CurrentSize);
             densityInput.Text = _info.CurrentDensity ?? string.Empty;
@@ -304,54 +286,6 @@ namespace AdbTools.Windows
             // 从宽度开始改：分辨率是最常调的一项
             widthInput.Focus();
             widthInput.SelectAll();
-        }
-
-        private void ShowInfo()
-        {
-            resolutionPanel.Visibility = Visibility.Collapsed;
-            densityPanel.Visibility = Visibility.Collapsed;
-
-            // 只读展示：去掉确定按钮，只留关闭
-            okButton.Visibility = Visibility.Collapsed;
-            cancelButton.Content = "关闭";
-
-            // 没有输入区时，卡片自身的下边距会和容器下边距叠加，导致上下不对称
-            hintBorder.Margin = new Thickness(0);
-
-            RenderInfo(_info ?? new ScreenInfo());
-        }
-
-        /// <summary>渲染信息正文；设置成功后刷新时复用同一段逻辑。</summary>
-        private void RenderInfo(ScreenInfo info)
-        {
-            hintText.Inlines.Clear();
-
-            AppendHint("设备：");
-            AppendHint(string.IsNullOrWhiteSpace(_deviceName) ? "未知" : _deviceName, true);
-            AppendHintLineBreak();
-
-            AppendHint("物理分辨率：");
-            AppendHint(DescribeSize(info.PhysicalSize), true);
-            AppendHintLineBreak();
-
-            AppendHint("当前分辨率：");
-            AppendHint(DescribeSize(info.CurrentSize), true);
-            if (!string.IsNullOrEmpty(info.OverrideSize))
-            {
-                AppendHint("（已覆盖）");
-            }
-            AppendHintLineBreak();
-
-            AppendHint("物理密度：");
-            AppendHint(DescribeDensity(info.PhysicalDensity), true);
-            AppendHintLineBreak();
-
-            AppendHint("当前密度：");
-            AppendHint(DescribeDensity(info.CurrentDensity), true);
-            if (!string.IsNullOrEmpty(info.OverrideDensity))
-            {
-                AppendHint("（已覆盖）");
-            }
         }
 
         private static string DescribeSize(string value)
@@ -469,6 +403,26 @@ namespace AdbTools.Windows
 
         private void cancelButton_Click(object sender, RoutedEventArgs e)
         {
+            Close();
+        }
+
+        /// <summary>
+        /// 恢复默认：与菜单里的「恢复默认显示」同一套动作，先本窗确认，再交给调用方下发命令。
+        /// 命令执行完当前值会变，窗口直接关闭，避免留在界面上显示旧数据。
+        /// </summary>
+        private void resetButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (!Dialogs.Confirm("确定要恢复默认分辨率与 DPI 吗？两项覆盖值都会被删除，屏幕可能短暂闪烁。",
+                "提示", this, "恢复默认", icon: MessageBoxImage.Question))
+            {
+                return;
+            }
+
+            Action handler = ResetRequested;
+            if (handler != null)
+            {
+                handler();
+            }
             Close();
         }
 

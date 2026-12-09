@@ -2111,7 +2111,6 @@ namespace AdbTools.Windows
                 case "captureBugreportItem": captureBugreportItem_Click(this, args); break;
                 case "openLogDirItem": openLogDirItem_Click(this, args); break;
 
-                case "screenInfoItem": screenInfoItem_Click(this, args); break;
                 case "screenShotItem": screenShotItem_Click(this, args); break;
                 case "setScreenItem": setScreenItem_Click(this, args); break;
                 case "screenPowerItem": screenPowerItem_Click(this, args); break;
@@ -2251,42 +2250,6 @@ namespace AdbTools.Windows
 
             OperationHub.RecordFailure("无法" + actionTitle, deviceName ?? string.Empty,
                 "该设备正在执行【" + conflict.Title + "】，请等待完成后再试。");
-        }
-
-        /// <summary>
-        /// 查看显示信息：一次取回分辨率与密度，只读展示，不提供输入。
-        /// </summary>
-        private void screenInfoItem_Click(object sender, RoutedEventArgs e)
-        {
-            Device device = GetSelectedDevice();
-            if (device == null || !CheckWmSupported(device, "查看显示信息"))
-            {
-                return;
-            }
-
-            OperationScope operation = OperationHub.Begin("查看显示信息",
-                "正在读取 " + device.ShowDeviceName + " 的显示参数",
-                device.ShowDeviceName, WmLockPrefix + device.DeviceMark);
-            if (operation == null)
-            {
-                ReportOperationBusy("查看显示信息", device.ShowDeviceName, WmLockPrefix + device.DeviceMark, null);
-                return;
-            }
-
-            // 在同一个 shell 会话里取回两组参数，少一次 adb 往返；@@ 作为分隔标记
-            string command = $"{adbPath} -s {device.SerialArg} shell \"wm size; echo @@; wm density\"";
-            CmdExecutor.ExecuteCommandAndReturnAsync(command, result =>
-            {
-                operation.Succeed();
-
-                // 不依附主窗口：主窗口可以继续操作，窗口自己在任务栏可见
-                ScreenSettingWindow.ShowSingle(new ScreenSettingWindow(
-                    ScreenSettingMode.Info, device.ShowDeviceName, ParseScreenInfo(result), device.DeviceMark));
-            }, err =>
-            {
-                operation.Fail("读取显示信息失败", device.ShowDeviceName, FirstLine(err), err);
-                return true;
-            });
         }
 
         /// <summary>
@@ -2436,10 +2399,12 @@ namespace AdbTools.Windows
 
                     ScreenInfo info = ParseScreenInfo(result);
                     ScreenSettingWindow dialog = new ScreenSettingWindow(
-                        ScreenSettingMode.Editor, device.ShowDeviceName, info, device.DeviceMark);
+                        device.ShowDeviceName, info, device.DeviceMark);
 
                     // 非模态窗口：设备在打开时就固定下来，之后主窗口切换选中也不会影响这次设置
                     dialog.Confirmed += value => ApplyScreenSettings(device, info, value);
+                    // 窗口里的「恢复默认」与菜单的「恢复默认显示」走同一条执行路径
+                    dialog.ResetRequested += () => PerformResetDisplay(device);
                     ScreenSettingWindow.ShowSingle(dialog);
                 },
                 err =>
@@ -2524,7 +2489,7 @@ namespace AdbTools.Windows
         }
 
         /// <summary>
-        /// 设置类命令成功后，刷新该设备已打开的「查看显示信息」窗口。
+        /// 设置或恢复默认成功后，刷新该设备已打开的显示设置窗口。
         /// 没有打开就不查，避免多跑一条命令。
         /// </summary>
         private void RefreshOpenScreenInfo(Device device)
@@ -2534,15 +2499,15 @@ namespace AdbTools.Windows
                 return;
             }
 
-            ScreenSettingWindow infoWindow = ScreenSettingWindow.FindOpenInfo(device.DeviceMark);
-            if (infoWindow == null)
+            ScreenSettingWindow window = ScreenSettingWindow.FindOpen(device.DeviceMark);
+            if (window == null)
             {
                 return;
             }
 
             CmdExecutor.ExecuteCommandAndReturnAsync(
                 $"{adbPath} -s {device.SerialArg} shell \"wm size; echo @@; wm density\"",
-                result => infoWindow.UpdateInfo(ParseScreenInfo(result)));
+                result => window.UpdateInfo(ParseScreenInfo(result)));
         }
 
         /// <summary>Android 4.4（API 19）以下没有 wm 命令，提前拦住并提示。</summary>
@@ -2580,6 +2545,20 @@ namespace AdbTools.Windows
                 return;
             }
             if (!Dialogs.Confirm($"确定要对设备【{device.ShowDeviceName}】执行【恢复默认显示】吗？", "提示", this, "确定", icon: MessageBoxImage.Question))
+            {
+                return;
+            }
+
+            PerformResetDisplay(device);
+        }
+
+        /// <summary>
+        /// 恢复默认显示的实际执行：菜单项与「显示设置」窗口里的「恢复默认」按钮共用，
+        /// 确认环节由调用方处理，这里只管执行与回读校验。
+        /// </summary>
+        private void PerformResetDisplay(Device device)
+        {
+            if (device == null)
             {
                 return;
             }
@@ -2674,9 +2653,11 @@ namespace AdbTools.Windows
                 return;
             }
 
+            // 传完整名称「品牌型号 · 连接方式 (序列号)」，窗口标题与顶部都用这一串
             DeviceInfoWindow.ShowSingle(new DeviceInfoWindow(
                 adbPath, device.DeviceMark, device.ShowDeviceName,
-                string.IsNullOrEmpty(device.HardwareKey) ? device.DeviceMark : device.HardwareKey));
+                string.IsNullOrEmpty(device.HardwareKey) ? device.DeviceMark : device.HardwareKey,
+                device.KindIconKey));
         }
 
         /// <summary>端口转发：打开该设备的转发面板，查看、添加与删除 forward / reverse 规则。</summary>
@@ -3757,37 +3738,26 @@ namespace AdbTools.Windows
                 : "点窗口的 × 时先确认，然后关闭所有窗口并退出程序。";
         }
 
-        /// <summary>置顶显示：单选，选完即收起菜单</summary>
-        private void topmostMode_Click(object sender, RoutedEventArgs e)
+        /// <summary>标题栏置顶按钮：点一次切换一次，并立即写入配置</summary>
+        private void windowTopmostButton_Click(object sender, RoutedEventArgs e)
         {
-            Button item = sender as Button;
-            if (item == null) return;
-
-            this.Topmost = string.Equals(item.Tag as string, "on", StringComparison.Ordinal);
+            this.Topmost = !this.Topmost;
             Globals.AppSettings.WINDOW_TOPMOST = this.Topmost;
             UpdateTopmostUi();
-
-            HideOptionColumns();
-            setup_popup.IsOpen = false;
         }
 
-        /// <summary>同步「置顶显示」二级菜单的对号（单选）</summary>
+        /// <summary>同步标题栏置顶按钮：置顶时整块蓝底白图标，关闭时透明底灰图标</summary>
         private void UpdateTopmostUi()
         {
-            MenuIcon.SetChecked(topmostOnItem, this.Topmost);
-            MenuIcon.SetChecked(topmostOffItem, !this.Topmost);
+            windowTopmostButton.Tag = this.Topmost ? "on" : "off";
+            windowTopmostButton.ToolTip = this.Topmost
+                ? "窗口已置顶，始终显示在最前。点击取消置顶。"
+                : "窗口未置顶，点击让窗口始终显示在最前。";
         }
 
         /// <summary>当前展开的二级菜单及其对应的主菜单项</summary>
         private FrameworkElement _activeOptionColumn;
         private FrameworkElement _activeOptionAnchor;
-
-        /// <summary>鼠标进入「置顶显示」：展开单选二级菜单</summary>
-        private void topmostBtn_MouseEnter(object sender, MouseEventArgs e)
-        {
-            UpdateTopmostUi();
-            ShowOptionColumn(topmostColumn, topmostBtn);
-        }
 
         /// <summary>鼠标进入「定时刷新」：在右侧展开间隔选项二级菜单</summary>
         private void refreshInterval_MouseEnter(object sender, MouseEventArgs e)
@@ -3839,7 +3809,6 @@ namespace AdbTools.Windows
         {
             hideIntervalTimer?.Stop();
 
-            if (topmostColumn != column) topmostColumn.Visibility = Visibility.Collapsed;
             if (refreshIntervalColumn != column) refreshIntervalColumn.Visibility = Visibility.Collapsed;
             if (notifyColumn != column) notifyColumn.Visibility = Visibility.Collapsed;
             if (exitColumn != column) exitColumn.Visibility = Visibility.Collapsed;
@@ -3882,7 +3851,6 @@ namespace AdbTools.Windows
         private void HideOptionColumns()
         {
             hideIntervalTimer?.Stop();
-            topmostColumn.Visibility = Visibility.Collapsed;
             refreshIntervalColumn.Visibility = Visibility.Collapsed;
             notifyColumn.Visibility = Visibility.Collapsed;
             exitColumn.Visibility = Visibility.Collapsed;
@@ -4124,12 +4092,18 @@ namespace AdbTools.Windows
             }
             if (grid.FindName("dragLabelBorder") is Border labelBorder)
             {
+                // 可用时主题蓝底白字；不可用时翻成白底深红字，蓝底上的浅色红字对比太低会发虚
+                labelBorder.Background = lastDropValid
+                    ? (Brush)FindResource("TipToastBackground")
+                    : Brushes.White;
                 labelBorder.Visibility = Visibility.Visible;
             }
             if (grid.FindName("dragLabel") is Label dragLabel)
             {
                 dragLabel.Content = lastDropHint;
-                dragLabel.Foreground = lastDropValid ? Brushes.LightGreen : Brushes.LightCoral;
+                dragLabel.Foreground = lastDropValid
+                    ? Brushes.White
+                    : new SolidColorBrush(Color.FromRgb(0xB9, 0x1C, 0x1C));
                 dragLabel.Visibility = Visibility.Visible;
                 dragLabel.FontWeight = FontWeights.Bold;
             }
@@ -4225,7 +4199,7 @@ namespace AdbTools.Windows
         }
 
         /// <summary>
-        /// 恢复拖放提示：清除卡片背景的本地值（恢复样式悬停/选中效果）并隐藏标签
+        /// 恢复拖放提示：清除卡片背景的本地值（恢复样式的选中底色）并隐藏标签
         /// </summary>
         private static void ResetDragOverlay(Grid grid)
         {

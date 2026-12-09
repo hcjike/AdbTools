@@ -898,7 +898,13 @@ namespace AdbTools.FileBrowser
         private void ShowDropHint(string text, bool valid)
         {
             dropHintText.Text = text;
-            dropHintText.Foreground = valid ? Brushes.LightGreen : Brushes.LightCoral;
+            // 可用时主题蓝底白字；不可用时翻成白底深红字，蓝底上的浅色红字对比太低会发虚
+            dropHintCard.Background = valid
+                ? (Brush)FindResource("TipToastBackground")
+                : Brushes.White;
+            dropHintText.Foreground = valid
+                ? Brushes.White
+                : new SolidColorBrush(Color.FromRgb(0xB9, 0x1C, 0x1C));
             dropHintBorder.Visibility = Visibility.Visible;
 
             // 提示显示期间巡检鼠标状态，防止漏发的 DragLeave 让提示一直挂着
@@ -3119,9 +3125,13 @@ namespace AdbTools.FileBrowser
             if (_closed || string.IsNullOrWhiteSpace(text)) return;
 
             actionTipText.Text = text;
+            // 成功走主题蓝底白字；失败翻成白底深红字，浅色红字压在蓝底上对比太低会发虚
+            actionTip.Background = success
+                ? (Brush)FindResource("TipToastBackground")
+                : Brushes.White;
             actionTipText.Foreground = success
-                ? new SolidColorBrush(Color.FromRgb(0x86, 0xEF, 0xAC))
-                : new SolidColorBrush(Color.FromRgb(0xFE, 0xCA, 0xCA));
+                ? Brushes.White
+                : new SolidColorBrush(Color.FromRgb(0xB9, 0x1C, 0x1C));
             actionTip.Visibility = Visibility.Visible;
 
             _actionTipTimer.Stop();

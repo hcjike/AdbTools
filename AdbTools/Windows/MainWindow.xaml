@@ -4,7 +4,7 @@
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:local="clr-namespace:AdbTools.Windows" xmlns:customcontrol="clr-namespace:AdbTools.CustomControl"
-        xmlns:common="clr-namespace:AdbTools.Common"
+        xmlns:common="clr-namespace:AdbTools.Common" xmlns:bean="clr-namespace:AdbTools.bean"
         mc:Ignorable="d"
         Title="Adb连接工具" Height="580" Width="460" MinHeight="580" MinWidth="460" FontSize="14" WindowStartupLocation="CenterScreen"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
@@ -24,6 +24,78 @@
             <Setter Property="StrokeLineJoin" Value="Round"/>
             <Setter Property="VerticalAlignment" Value="Center"/>
             <Setter Property="Margin" Value="0,0,6,0"/>
+        </Style>
+        <!--
+            标题栏置顶按钮：与最小化/关闭同尺寸。关闭时透明底灰图标，
+            置顶时整块蓝底白图标，状态一眼可辨；悬停只叠一层淡黑蒙版，
+            不会覆盖置顶状态的蓝底。Tag 由代码同步，on 表示当前已置顶。
+        -->
+        <Style x:Key="WindowTopmostButton" TargetType="{x:Type Button}">
+            <Setter Property="Width" Value="30"/>
+            <Setter Property="Height" Value="26"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="#FF6B7280"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="{x:Type Button}">
+                        <Grid>
+                            <Border x:Name="bg" Background="{TemplateBinding Background}" CornerRadius="5" SnapsToDevicePixels="True"/>
+                            <Border x:Name="hover" Background="#14000000" CornerRadius="5" Opacity="0" IsHitTestVisible="False"/>
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="hover" Property="Opacity" Value="1"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="Tag" Value="on">
+                    <Setter Property="Background" Value="#FF2A9FFF"/>
+                    <Setter Property="Foreground" Value="White"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+        <!-- 置顶按钮里的图钉：描边色跟随所在按钮前景色 -->
+        <Style x:Key="WindowTopmostIcon" TargetType="{x:Type Path}">
+            <Setter Property="Width" Value="13"/>
+            <Setter Property="Height" Value="13"/>
+            <Setter Property="Stretch" Value="Uniform"/>
+            <Setter Property="Fill" Value="Transparent"/>
+            <Setter Property="Stroke" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+            <Setter Property="StrokeThickness" Value="1.6"/>
+            <Setter Property="StrokeStartLineCap" Value="Round"/>
+            <Setter Property="StrokeEndLineCap" Value="Round"/>
+            <Setter Property="StrokeLineJoin" Value="Round"/>
+            <Setter Property="SnapsToDevicePixels" Value="True"/>
+        </Style>
+        <!--
+            设备列表里的形态图标：默认手机，Kind 为平板 / TV 时换成对应轮廓。
+            描边色跟随连接方式（USB 橙 / WiFi 绿），形状与颜色各自表达一件事。
+        -->
+        <Style x:Key="DeviceKindIcon" TargetType="{x:Type Path}">
+            <Setter Property="Width" Value="16"/>
+            <Setter Property="Height" Value="16"/>
+            <Setter Property="Fill" Value="Transparent"/>
+            <Setter Property="Stroke" Value="{Binding Path=ConnectWayColor, Mode=Default}"/>
+            <Setter Property="StrokeThickness" Value="1.3"/>
+            <Setter Property="StrokeStartLineCap" Value="Round"/>
+            <Setter Property="StrokeEndLineCap" Value="Round"/>
+            <Setter Property="StrokeLineJoin" Value="Round"/>
+            <Setter Property="SnapsToDevicePixels" Value="True"/>
+            <Setter Property="Data" Value="{StaticResource IconDevicePhone}"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Path=Kind, Mode=Default}" Value="{x:Static bean:DeviceKind.Tablet}">
+                    <Setter Property="Data" Value="{StaticResource IconDeviceTablet}"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Path=Kind, Mode=Default}" Value="{x:Static bean:DeviceKind.Tv}">
+                    <Setter Property="Data" Value="{StaticResource IconDeviceTv}"/>
+                </DataTrigger>
+            </Style.Triggers>
         </Style>
         <!-- 设备右键菜单：图标由 common:MenuIcon.Data 统一提供，风格与其它菜单一致；
              打开时按连接方式调整可用项（USB 转无线只对 USB 设备有意义） -->
@@ -59,12 +131,10 @@
                           common:MenuIcon.Data="{StaticResource IconFolderOpen}"/>
             </MenuItem>
             <MenuItem Header="显示设置" Cursor="Hand" common:MenuIcon.Data="{StaticResource IconMonitor}">
-                <MenuItem x:Name="screenInfoItem" Header="查看显示信息" ToolTip="查看当前分辨率与 DPI（物理值与覆盖值）" Cursor="Hand" Click="screenInfoItem_Click"
-                          common:MenuIcon.Data="{StaticResource IconMonitor}"/>
                 <MenuItem x:Name="screenShotItem" Header="一键截屏" ToolTip="按设备原始分辨率截取 PNG，保存到远程控制截屏目录" Cursor="Hand" Click="screenShotItem_Click"
                           common:MenuIcon.Data="{StaticResource IconCamera}"/>
                 <Separator/>
-                <MenuItem x:Name="setScreenItem" Header="修改分辨率与 DPI" ToolTip="同一窗口内输入宽 × 高与 DPI，只下发改动过的项" Cursor="Hand" Click="setScreenItem_Click"
+                <MenuItem x:Name="setScreenItem" Header="修改分辨率与 DPI" ToolTip="同一窗口内查看当前值并修改宽 × 高与 DPI，只下发改动过的项" Cursor="Hand" Click="setScreenItem_Click"
                           common:MenuIcon.Data="{StaticResource IconSliders}"/>
                 <MenuItem x:Name="screenPowerItem" Header="屏幕与电源" ToolTip="亮度、休眠时间与自动旋转" Cursor="Hand" Click="screenPowerItem_Click"
                           common:MenuIcon.Data="{StaticResource IconPhone}"/>
@@ -252,14 +322,11 @@
             </Setter>
         </Style>
 
-        <!-- 设备行（白面板上：透明底，悬停浅灰、选中浅蓝） -->
+        <!-- 设备行（白面板上：透明底，仅选中浅蓝；不做悬停变色） -->
         <Style x:Key="DeviceRowStyle" TargetType="Border">
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="SnapsToDevicePixels" Value="True"/>
             <Style.Triggers>
-                <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Background" Value="#FFF3F4F6"/>
-                </Trigger>
                 <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
                     <Setter Property="Background" Value="#FFE3F2FD"/>
                 </DataTrigger>
@@ -322,20 +389,8 @@
                         <!-- 设置主菜单卡片（展开选项中不改变自身尺寸） -->
                         <customcontrol:MenuCard x:Name="setupMainCard" Grid.Column="0" VerticalAlignment="Top">
                             <StackPanel>
-                                <!-- 置顶显示：悬停展开二级菜单，单选启用/关闭 -->
-                                <Button x:Name="topmostBtn" Style="{StaticResource PopupButtonStyle}" ToolTip="窗口是否始终显示在最前" MouseEnter="topmostBtn_MouseEnter" MouseLeave="optionItem_MouseLeave"
-                                        common:MenuIcon.Data="{StaticResource IconPin}">
-                                    <Grid MinWidth="96">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*"/>
-                                            <ColumnDefinition Width="Auto"/>
-                                        </Grid.ColumnDefinitions>
-                                        <TextBlock Text="置顶显示" VerticalAlignment="Center"/>
-                                        <Path Grid.Column="1" Style="{StaticResource PopupItemArrow}"/>
-                                    </Grid>
-                                </Button>
                                 <!-- 定时刷新：鼠标划过即在右侧展开刷新间隔选项，离开即收起 -->
-                                <Button x:Name="refreshIntervalBtn" Style="{StaticResource PopupButtonStyle}" Margin="0,1,0,0" MouseEnter="refreshInterval_MouseEnter" MouseLeave="optionItem_MouseLeave"
+                                <Button x:Name="refreshIntervalBtn" Style="{StaticResource PopupButtonStyle}" MouseEnter="refreshInterval_MouseEnter" MouseLeave="optionItem_MouseLeave"
                                         common:MenuIcon.Data="{StaticResource IconClock}">
                                     <Grid MinWidth="96">
                                         <Grid.ColumnDefinitions>
@@ -392,26 +447,6 @@
                                     </Grid>
                                 </Button>
                             </StackPanel>
-                        </customcontrol:MenuCard>
-                        <!-- 置顶显示二级菜单：单选，对号表示当前状态 -->
-                        <customcontrol:MenuCard x:Name="topmostColumn" Grid.Column="1" Visibility="Collapsed" Margin="4,39,0,0"
-                                                VerticalAlignment="Top">
-                            <Border MouseEnter="optionColumn_MouseEnter" MouseLeave="optionItem_MouseLeave">
-                                <StackPanel MinWidth="126">
-                                    <Button x:Name="topmostOnItem" Tag="on" Style="{StaticResource PopupOptionButtonStyle}" ToolTip="窗口始终显示在其它窗口之上" Click="topmostMode_Click"
-                                            common:MenuIcon.Data="{StaticResource IconPin}">
-                                        <Grid MinWidth="126">
-                                            <TextBlock Text="启用" VerticalAlignment="Center"/>
-                                        </Grid>
-                                    </Button>
-                                    <Button x:Name="topmostOffItem" Tag="off" Style="{StaticResource PopupOptionButtonStyle}" Margin="0,1,0,0" ToolTip="窗口按正常层级显示" Click="topmostMode_Click"
-                                            common:MenuIcon.Data="{StaticResource IconCircleX}">
-                                        <Grid MinWidth="126">
-                                            <TextBlock Text="关闭" VerticalAlignment="Center"/>
-                                        </Grid>
-                                    </Button>
-                                </StackPanel>
-                            </Border>
                         </customcontrol:MenuCard>
                         <!-- 右侧浮动选项卡片：与主菜单分离，主菜单不会被撑开 -->
                         <customcontrol:MenuCard x:Name="refreshIntervalColumn" Grid.Column="1" Visibility="Collapsed" Margin="4,39,0,0"
@@ -669,9 +704,14 @@
                 <!-- 下载进度：仅下载更新时显示在升级图标右侧，平时隐藏 -->
                 <TextBlock x:Name="updateDownloadPercentText" Visibility="Collapsed" VerticalAlignment="Center" Margin="6,0,0,0"
                            FontSize="12" Foreground="#FF2A9FFF" Text="0%"/>
-                <!-- 无边框窗口按钮：主窗口固定尺寸，只保留最小化与关闭 -->
+                <!-- 无边框窗口按钮：置顶开关 + 最小化 + 关闭 -->
+                <Button x:Name="windowTopmostButton" Style="{StaticResource WindowTopmostButton}"
+                        Margin="6,0,0,0" ToolTip="窗口未置顶，点击让窗口始终显示在最前"
+                        Click="windowTopmostButton_Click">
+                    <Path Style="{StaticResource WindowTopmostIcon}" Data="{StaticResource IconPin}"/>
+                </Button>
                 <Button x:Name="windowMinButton" Style="{StaticResource WindowMinButton}"
-                        Margin="6,0,0,0" ToolTip="最小化">
+                        Margin="2,0,0,0" ToolTip="最小化">
                     <Path Style="{StaticResource WindowIconMinimize}"/>
                 </Button>
                 <Button x:Name="windowCloseButton" Style="{StaticResource WindowCloseButton}"
@@ -750,12 +790,12 @@
             </Grid.RowDefinitions>
             <Grid Grid.Row="0" Background="White" Margin="1,1,1,0">
                 <StackPanel Orientation="Horizontal" Margin="10" VerticalAlignment="Center" HorizontalAlignment="Center">
-                    <Border Width="3" Height="12" CornerRadius="1.5" Background="#FF2A9FFF" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                        <Border Width="3" Height="12" CornerRadius="1.5" Background="#FF2A9FFF" VerticalAlignment="Center" Margin="0,0,6,0"/>
                     <TextBlock Text="连接列表" FontSize="13" FontWeight="SemiBold" Foreground="Black" VerticalAlignment="Center"/>
-                </StackPanel>
-                <!-- 面板头部分隔线 -->
-                <Rectangle Height="1" Fill="#FFE5E7EB" VerticalAlignment="Bottom" IsHitTestVisible="False" SnapsToDevicePixels="True"/>
-            </Grid>
+                    </StackPanel>
+                    <!-- 面板头部分隔线 -->
+                    <Rectangle Height="1" Fill="#FFE5E7EB" VerticalAlignment="Bottom" IsHitTestVisible="False" SnapsToDevicePixels="True"/>
+                </Grid>
             <ListBox x:Name="deviceList" Grid.Row="1" Margin="1,1,1,0" ToolTip="右键连接的设备进行操作，支持拖入APK文件安装" Background="White" BorderThickness="0" Padding="0" HorizontalContentAlignment="Stretch" ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.HorizontalScrollBarVisibility="Hidden" AllowDrop="True">
                 <ListBox.ItemsPanel>
                     <ItemsPanelTemplate>
@@ -780,7 +820,7 @@
                     <DataTemplate>
                         <Grid x:Name="listBoxItem" Margin="0" Cursor="Hand" ContextMenu="{StaticResource ListBoxItemContextMenu}"
                               DragEnter="listBoxItem_DragEnter" DragLeave="listBoxItem_DragLeave" DragOver="listBoxItem_DragOver" Drop="listBoxItem_Drop" >
-                            <!-- 行背景（悬停/选中变色，拖放时由代码覆写） -->
+                            <!-- 行背景（仅选中变色，拖放时由代码覆写） -->
                             <Border x:Name="itemCard" Style="{StaticResource DeviceRowStyle}"/>
                             <!-- 选中指示条（左侧蓝色竖条） -->
                             <Rectangle Width="3" Fill="#FF2A9FFF" HorizontalAlignment="Left">
@@ -801,14 +841,17 @@
                                     <ColumnDefinition Width="*"/>
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
-                                <!-- 设备图标（15%连接色圆角底 + 同色手机轮廓） -->
+                                <!-- 设备图标（15%连接色圆角底 + 机身淡色填充 + 同色描边，形状按手机/平板/TV 切换） -->
                                 <Grid Grid.Column="0" Width="32" Height="32" VerticalAlignment="Center">
                                     <Border CornerRadius="8" Background="{Binding Path=ConnectWayColor, Mode=Default}" Opacity="0.15"/>
-                                    <Grid Width="16" Height="16">
-                                        <Border CornerRadius="3" BorderThickness="1.5" BorderBrush="{Binding Path=ConnectWayColor, Mode=Default}"/>
-                                        <Rectangle RadiusX="0.75" RadiusY="0.75" Width="5" Height="1.5" Fill="{Binding Path=ConnectWayColor, Mode=Default}" VerticalAlignment="Top" Margin="0,2.5,0,0"/>
-                                        <Ellipse Width="2.2" Height="2.2" Fill="{Binding Path=ConnectWayColor, Mode=Default}" VerticalAlignment="Bottom" Margin="0,0,0,2"/>
-                                    </Grid>
+                                    <!-- Viewbox 统一放大：描边与听筒条、按键等细节一起缩放，不会出现细线变粗点 -->
+                                    <Viewbox Width="22" Height="22">
+                                        <Grid Width="16" Height="16">
+                                            <Path Style="{StaticResource DeviceKindIcon}" Fill="{Binding Path=ConnectWayColor, Mode=Default}"
+                                                  Stroke="{x:Null}" Opacity="0.2"/>
+                                            <Path Style="{StaticResource DeviceKindIcon}"/>
+                                        </Grid>
+                                    </Viewbox>
                                 </Grid>
                                 <!-- 设备信息 -->
                                 <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="8,0,0,0">
@@ -837,12 +880,13 @@
                             </Grid>
                             <!-- 行底部分隔线（与文字左对齐：行内边距 12 + 图标 32 + 间距 8） -->
                             <Rectangle Height="1" Fill="#FFEEF0F3" VerticalAlignment="Bottom" Margin="52,0,0,0" IsHitTestVisible="False" SnapsToDevicePixels="True"/>
-                            <!-- 拖放提示层：居中的深色提示块，与底层内容互不干扰；
+                            <!-- 拖放提示层：居中的主题蓝提示块，与底层内容互不干扰；
                                  不参与命中测试，否则提示块会顶在光标下，反复打断/触发拖拽事件 -->
                             <Border x:Name="dragLabelBorder" Visibility="Collapsed" HorizontalAlignment="Center"
-                                    VerticalAlignment="Center" Background="#E61F293B" CornerRadius="6" Padding="14,6"
+                                    VerticalAlignment="Center" Background="{StaticResource TipToastBackground}"
+                                    CornerRadius="6" Padding="14,6"
                                     IsHitTestVisible="False">
-                                <Label x:Name="dragLabel" Foreground="White" Padding="0"
+                                <Label x:Name="dragLabel" Foreground="{StaticResource TipToastForeground}" Padding="0"
                                        VerticalContentAlignment="Center" HorizontalContentAlignment="Center"/>
                             </Border>
                         </Grid>

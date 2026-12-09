@@ -441,10 +441,11 @@
                  IsHitTestVisible=False，完全不干扰下面的拖放事件。 -->
             <Border x:Name="dropHintBorder" Background="#CC1F2937" Visibility="Collapsed"
                     IsHitTestVisible="False">
-                <Border Background="#EE111827" CornerRadius="10" Padding="18,12"
+                <Border x:Name="dropHintCard" Background="{StaticResource TipToastBackground}"
+                        CornerRadius="10" Padding="18,12"
                         HorizontalAlignment="Center" VerticalAlignment="Center">
                     <TextBlock x:Name="dropHintText" FontSize="15" FontWeight="SemiBold"
-                               Foreground="White" TextAlignment="Center" TextWrapping="Wrap"
+                               Foreground="{StaticResource TipToastForeground}" TextAlignment="Center" TextWrapping="Wrap"
                                MaxWidth="520" />
                 </Border>
             </Border>
@@ -452,9 +453,10 @@
             <!-- 操作结果提示：默认隐藏，操作后显示最多 5 秒 -->
             <Border x:Name="actionTip" Visibility="Collapsed" HorizontalAlignment="Center"
                     VerticalAlignment="Bottom" Margin="0,0,0,12" MaxWidth="760"
-                    Background="#E60F172A" CornerRadius="8" Padding="14,7"
+                    Background="{StaticResource TipToastBackground}" CornerRadius="8" Padding="14,7"
                     IsHitTestVisible="False" Panel.ZIndex="2">
-                <TextBlock x:Name="actionTipText" Foreground="White" FontSize="12.5"
+                <TextBlock x:Name="actionTipText" Foreground="{StaticResource TipToastForeground}"
+                           FontSize="12.5" FontWeight="SemiBold"
                            TextWrapping="Wrap" TextAlignment="Center" />
             </Border>
 

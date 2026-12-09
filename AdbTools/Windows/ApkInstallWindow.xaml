@@ -303,58 +303,50 @@
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="40" />
-                    <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
 
-                <!-- 自绘标题栏：无边框窗口可拖动，右侧关闭 -->
+                <!--
+                    自绘标题栏：窗口名、设备名、SDK 徽标与关闭按钮同处一行，整条栏可拖动。
+                    窗口宽度固定，设备名居中显示，过长时省略，悬停看全称。
+                -->
                 <Border x:Name="titleBar" Grid.Row="0" Background="#FFE9F2FC" CornerRadius="10,10,0,0"
                         BorderBrush="#FFD2E0F0" BorderThickness="0,0,0,1" Padding="12,0">
-                    <Grid>
-                        <TextBlock Text="{Binding Title, RelativeSource={RelativeSource AncestorType=Window}}"
-                                   FontSize="15" FontWeight="SemiBold" Foreground="#FF1F2937"
-                                   VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
-                                   Margin="0,0,40,0"/>
-                        <Button x:Name="windowCloseButton" Style="{StaticResource WindowCloseButton}"
-                                HorizontalAlignment="Right" VerticalAlignment="Center" ToolTip="关闭">
+                    <Grid VerticalAlignment="Center">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+
+                        <TextBlock Grid.Column="0" Text="安装应用" FontSize="15" FontWeight="SemiBold"
+                                   Foreground="#FF1F2937" VerticalAlignment="Center"/>
+
+                        <TextBlock x:Name="deviceText" Grid.Column="1" Margin="12,0,12,0"
+                                   Foreground="#FF475569" FontSize="12.5" FontWeight="SemiBold"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center"
+                                   TextTrimming="CharacterEllipsis"
+                                   ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+
+                        <Border x:Name="deviceSdkChip" Grid.Column="2" Visibility="Collapsed"
+                                VerticalAlignment="Center" CornerRadius="4" Padding="7,1"
+                                Background="#FF2563EB">
+                            <TextBlock x:Name="deviceSdkText" Foreground="White" FontSize="11"
+                                       FontWeight="SemiBold" TextAlignment="Center"
+                                       VerticalAlignment="Center" />
+                        </Border>
+
+                        <Button x:Name="windowCloseButton" Grid.Column="3" Margin="8,0,0,0"
+                                Style="{StaticResource WindowCloseButton}" VerticalAlignment="Center" ToolTip="关闭">
                             <Path Style="{StaticResource WindowIconClose}"/>
                         </Button>
                     </Grid>
                 </Border>
 
-                <Border Grid.Row="1" Background="#FFF8FAFC" CornerRadius="0"
-                        BorderBrush="#FFE5E7EB" BorderThickness="0,0,0,1" Padding="12">
-                    <Grid VerticalAlignment="Center" HorizontalAlignment="Center">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-
-                        <Border Grid.Column="0" Background="#FFE7F8F1" CornerRadius="6" Padding="8,3"
-                                VerticalAlignment="Center" Margin="0,0,8,0">
-                            <TextBlock Text="设备" FontSize="12" Foreground="#FF059669"
-                                       FontWeight="SemiBold" VerticalAlignment="Center" />
-                        </Border>
-
-                        <TextBlock x:Name="deviceText" Grid.Column="1" Foreground="#FF000000"
-                                   FontWeight="SemiBold" MaxWidth="420" TextWrapping="Wrap"
-                                   TextAlignment="Center" VerticalAlignment="Center"
-                                   HorizontalAlignment="Center" />
-
-                        <Border x:Name="deviceSdkChip" Grid.Column="2" Visibility="Collapsed"
-                                VerticalAlignment="Center" CornerRadius="4" Padding="8,1"
-                                Margin="8,0,0,0" Background="#FF2563EB">
-                            <TextBlock x:Name="deviceSdkText" Foreground="White" FontSize="11.5"
-                                       FontWeight="SemiBold" TextAlignment="Center"
-                                       VerticalAlignment="Center" />
-                        </Border>
-                    </Grid>
-                </Border>
-
-                <Grid Grid.Row="2" Margin="12,10,12,0">
+                <Grid Grid.Row="1" Margin="12,10,12,0">
                     <ListBox x:Name="apkList"
                              MaxHeight="480" MinHeight="80" BorderThickness="0" Background="Transparent"
                              SelectionMode="Extended" SelectionChanged="ApkList_SelectionChanged"
@@ -573,11 +565,12 @@
                     <!-- 拖放蒙层：半透明深色提示拖放目标 -->
                     <Border x:Name="dropOverlay" Visibility="Collapsed" Background="#A01F293B"
                             CornerRadius="8" IsHitTestVisible="False" />
-                    <!-- 拖放提示层：居中的深色提示块，与主界面一致 -->
+                    <!-- 拖放提示层：居中的主题蓝提示块，与主界面、文件管理器统一 -->
                     <Border x:Name="dropHintBorder" Visibility="Collapsed" HorizontalAlignment="Center"
-                            VerticalAlignment="Center" Background="#E61F293B" CornerRadius="6"
+                            VerticalAlignment="Center" Background="{StaticResource TipToastBackground}" CornerRadius="6"
                             Padding="14,6" IsHitTestVisible="False">
-                        <TextBlock x:Name="dropHintText" Foreground="White" FontWeight="SemiBold" />
+                        <TextBlock x:Name="dropHintText" Foreground="{StaticResource TipToastForeground}"
+                                   FontWeight="SemiBold" />
                     </Border>
                 </Grid>
 
@@ -585,7 +578,7 @@
                      上方实际间距 = 卡片选中边框 2 + 列表项下边距 8 + 本行上边距 0 = 10，
                      下方实际间距 = 本行下边距 10 + 按钮行上边距 0 = 10，
                      与卡片到顶部的 10（列表行上边距）一致 -->
-                <Border x:Name="resultBar" Grid.Row="3" Visibility="Collapsed"
+                <Border x:Name="resultBar" Grid.Row="2" Visibility="Collapsed"
                         HorizontalAlignment="Center" Margin="12,0,12,10" Padding="10,8" CornerRadius="8"
                         Background="#FFF0FDF4" BorderBrush="#FFBBF7D0" BorderThickness="1">
                     <TextBlock x:Name="resultText" FontSize="13" TextWrapping="Wrap" />
@@ -593,7 +586,7 @@
 
                 <!-- 底部操作区固定两行：上排安装选项（勾选），下排操作按钮与状态。
                      窗口宽度固定，勾选项与按钮分别成行，不再挤到窗口外 -->
-                <Grid Grid.Row="4" Margin="12,0,12,12">
+                <Grid Grid.Row="3" Margin="12,0,12,12">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />

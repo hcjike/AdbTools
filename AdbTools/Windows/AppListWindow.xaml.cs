@@ -1872,9 +1872,13 @@ namespace AdbTools.Windows
             if (string.IsNullOrWhiteSpace(text)) return;
 
             actionTipText.Text = text;
+            // 成功走主题蓝底白字；失败翻成白底深红字，浅色红字压在蓝底上对比太低会发虚
+            actionTip.Background = success
+                ? (Brush)FindResource("TipToastBackground")
+                : Brushes.White;
             actionTipText.Foreground = success
-                ? new SolidColorBrush(Color.FromRgb(0x86, 0xEF, 0xAC))
-                : new SolidColorBrush(Color.FromRgb(0xFE, 0xCA, 0xCA));
+                ? Brushes.White
+                : new SolidColorBrush(Color.FromRgb(0xB9, 0x1C, 0x1C));
             actionTip.Visibility = Visibility.Visible;
 
             _actionTipTimer.Stop();

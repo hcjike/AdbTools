@@ -375,5 +375,17 @@
                        SelectionChanged="ProcessList_SelectionChanged"/>
           </customcontrol:MenuCard>
       </Canvas>
+
+      <!-- 窗口内轻提示：设备不支持按应用过滤这类一次性说明，照文件管理器的操作提示做，
+           底部居中浮一层、不吃鼠标事件，几秒后自动收起 -->
+      <Border x:Name="toastTip" Visibility="Collapsed" Panel.ZIndex="300"
+              HorizontalAlignment="Center" VerticalAlignment="Bottom"
+              Margin="0,0,0,34" MaxWidth="760"
+              Background="{StaticResource TipToastBackground}" CornerRadius="8" Padding="14,7"
+              IsHitTestVisible="False">
+          <TextBlock x:Name="toastTipText" Foreground="{StaticResource TipToastForeground}"
+                     FontSize="12.5" FontWeight="SemiBold"
+                     TextWrapping="Wrap" TextAlignment="Center"/>
+      </Border>
     </Grid>
 </Window>

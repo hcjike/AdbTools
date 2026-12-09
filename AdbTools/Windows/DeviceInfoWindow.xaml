@@ -154,13 +154,21 @@
                                         <GradientStop Color="#FF7C3AED" Offset="1"/>
                                     </LinearGradientBrush>
                                 </Border.Background>
-                                <TextBlock x:Name="heroInitial" Text="?" FontSize="17" FontWeight="SemiBold"
-                                           Foreground="White" HorizontalAlignment="Center"
-                                           VerticalAlignment="Center"/>
+                                <!-- 设备类型图标：手机 / 平板 / 电视，几何与主界面设备列表同源，
+                                     白描边压在蓝紫渐变底上保证清晰 -->
+                                <Path x:Name="heroKindIcon" Width="22" Height="22"
+                                      HorizontalAlignment="Center" VerticalAlignment="Center"
+                                      Stretch="Uniform" Stroke="White" StrokeThickness="1.6"
+                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                      StrokeLineJoin="Round"
+                                      Data="{StaticResource IconDevicePhone}"/>
                             </Border>
                             <StackPanel Grid.Column="1" Margin="12,0,12,0" VerticalAlignment="Center">
+                                <!-- 名称保持单行，放不下时省略号收尾，悬停看完整内容 -->
                                 <TextBlock x:Name="heroTitle" FontSize="15" FontWeight="SemiBold"
-                                           Foreground="#FF111827" TextTrimming="CharacterEllipsis"/>
+                                           Foreground="#FF111827" TextTrimming="CharacterEllipsis"
+                                           ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"
+                                           VerticalAlignment="Center"/>
                                 <WrapPanel x:Name="heroChips" Margin="0,6,0,0"/>
                             </StackPanel>
                         </Grid>

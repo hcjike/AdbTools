@@ -2168,6 +2168,10 @@ namespace AdbTools.Windows
         private readonly string _adbPath;
         private readonly string _serial;
         private readonly string _deviceName;
+
+        /// <summary>完整名称里「 · 连接方式 (序列号)」这一段，数据回来后只换掉前面的品牌型号。</summary>
+        private readonly string _deviceTail;
+
         private readonly string _deviceKey;
         private readonly StringBuilder _plainText = new StringBuilder();
 
@@ -2248,14 +2252,35 @@ namespace AdbTools.Windows
         private static readonly Dictionary<string, DeviceInfoWindow> openWindows =
             new Dictionary<string, DeviceInfoWindow>();
 
-        public DeviceInfoWindow(string adbPath, string serial, string deviceName, string deviceKey)
+        public DeviceInfoWindow(string adbPath, string serial, string deviceName, string deviceKey,
+            string kindIconKey)
         {
             InitializeComponent();
 
             _adbPath = adbPath;
             _serial = serial;
             _deviceName = string.IsNullOrWhiteSpace(deviceName) ? serial : deviceName;
+
+            // 名称是「品牌型号 · 连接方式 (序列号)」，把后半段留住，数据回来后只替换品牌型号
+            int tailAt = _deviceName.IndexOf(" · ", StringComparison.Ordinal);
+            _deviceTail = tailAt >= 0 ? _deviceName.Substring(tailAt) : string.Empty;
+
             _deviceKey = string.IsNullOrEmpty(deviceKey) ? serial : deviceKey;
+
+            // 顶部图标跟主界面设备列表用同一套几何：手机、平板、电视各按实际类型显示
+            Geometry kindIcon = null;
+            if (!string.IsNullOrEmpty(kindIconKey))
+            {
+                kindIcon = TryFindResource(kindIconKey) as Geometry;
+            }
+            if (kindIcon == null)
+            {
+                kindIcon = TryFindResource("IconDevicePhone") as Geometry;
+            }
+            if (kindIcon != null)
+            {
+                heroKindIcon.Data = kindIcon;
+            }
 
             // 无边框窗口：自绘圆角与阴影，边缘可拖拽缩放，最大化限制在系统工作区
             CustomWindowHelper.EnableCustomChrome(this, chromeRoot, chromeContent, titleBar,
@@ -2613,7 +2638,6 @@ namespace AdbTools.Windows
             // 顶部先用已知的设备名和空指标占位：数据到达后只是填内容，
             // 不会把下面的卡片整块顶下去
             heroCard.Visibility = Visibility.Visible;
-            heroInitial.Text = string.IsNullOrEmpty(_deviceName) ? "?" : _deviceName.Substring(0, 1).ToUpperInvariant();
             heroTitle.Text = _deviceName;
             heroChips.Children.Clear();
             BuildOverview(new DeviceInfoSnapshot());
@@ -3439,8 +3463,26 @@ namespace AdbTools.Windows
             heroCard.Visibility = Visibility.Visible;
 
             string brand = FirstNonEmpty(info.Brand, info.Manufacturer);
-            heroInitial.Text = string.IsNullOrEmpty(brand) ? "?" : brand.Substring(0, 1).ToUpperInvariant();
-            heroTitle.Text = FirstNonEmpty(info.Model, brand, "未知设备");
+
+            // 标题保持「品牌型号 · 连接方式 (序列号)」：前半段按读到的数据刷新，后半段沿用打开时的串。
+            // 型号里已经带品牌时只留一份，避免写成「Redmi Redmi Note 12」
+            string model = info.Model;
+            string brandModel;
+            if (string.IsNullOrWhiteSpace(model))
+            {
+                brandModel = string.IsNullOrWhiteSpace(brand) ? null : brand;
+            }
+            else if (string.IsNullOrWhiteSpace(brand)
+                || model.IndexOf(brand, StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                brandModel = model;
+            }
+            else
+            {
+                brandModel = brand + " " + model;
+            }
+
+            heroTitle.Text = string.IsNullOrEmpty(brandModel) ? _deviceName : brandModel + _deviceTail;
 
             heroChips.Children.Clear();
             AddChip(heroChips, Join(

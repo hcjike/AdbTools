@@ -88,13 +88,16 @@
 
                 </StackPanel>
 
-                <!-- 按钮区 -->
+                <!--
+                    按钮区：重置类操作单独靠左，取消与确定靠右；
+                    三个按钮尺寸一致，靠颜色区分语义。
+                -->
                 <Border Grid.Row="2" Background="#FFF8FAFC" CornerRadius="0,0,9,9"
                         BorderBrush="#FFEEF0F3" BorderThickness="0,1,0,0"
                         SnapsToDevicePixels="True">
                     <Grid Margin="14,10,14,10">
-                        <Button x:Name="resetButton" Style="{StaticResource UserSecondaryButtonStyle}" Content="恢复默认"
-                                Height="32" Padding="12,0" HorizontalAlignment="Left"
+                        <Button x:Name="resetButton" Style="{StaticResource ResetButtonStyle}" Content="恢复默认"
+                                HorizontalAlignment="Left"
                                 ToolTip="删除这三项的系统覆盖值，回到设备默认设置"
                                 Click="resetButton_Click"/>
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">

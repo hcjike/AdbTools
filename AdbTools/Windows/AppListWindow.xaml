@@ -393,9 +393,10 @@
             <!-- 操作结果提示：默认隐藏，操作后显示最多 5 秒 -->
             <Border x:Name="actionTip" Visibility="Collapsed" HorizontalAlignment="Center"
                     VerticalAlignment="Bottom" Margin="0,0,0,12" MaxWidth="760"
-                    Background="#E60F172A" CornerRadius="8" Padding="14,7"
+                    Background="{StaticResource TipToastBackground}" CornerRadius="8" Padding="14,7"
                     IsHitTestVisible="False" Panel.ZIndex="2">
-                <TextBlock x:Name="actionTipText" Foreground="White" FontSize="12.5"
+                <TextBlock x:Name="actionTipText" Foreground="{StaticResource TipToastForeground}"
+                           FontSize="12.5" FontWeight="SemiBold"
                            TextWrapping="Wrap" TextAlignment="Center" />
             </Border>
 
