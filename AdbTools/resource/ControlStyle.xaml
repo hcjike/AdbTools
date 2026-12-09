@@ -64,6 +64,72 @@
     </Style>
 
     <!--
+        全选：三态复选框，全选/部分/未选分别显示勾、短横、空框。
+        应用列表与安装列表共用，保证两处的批量选择观感一致。
+    -->
+    <Style x:Key="SelectAllCheckBoxStyle" TargetType="{x:Type CheckBox}">
+        <Setter Property="IsThreeState" Value="True" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type CheckBox}">
+                    <Border x:Name="bg" Background="Transparent" CornerRadius="6" Padding="8,5"
+                            SnapsToDevicePixels="True">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Grid Width="16" Height="16" VerticalAlignment="Center">
+                                <Border x:Name="box" CornerRadius="4" Background="White"
+                                        BorderBrush="#FFD1D5DB" BorderThickness="1.5" />
+                                <Path x:Name="check" Stretch="Uniform" Width="11" Height="8"
+                                      Data="M0,4.5 L4,8.5 L11,0" Stroke="White" StrokeThickness="1.8"
+                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                      StrokeLineJoin="Round" HorizontalAlignment="Center"
+                                      VerticalAlignment="Center" Visibility="Collapsed" />
+                                <Rectangle x:Name="dash" Width="8" Height="2" RadiusX="1" RadiusY="1"
+                                           Fill="White" HorizontalAlignment="Center"
+                                           VerticalAlignment="Center" Visibility="Collapsed" />
+                            </Grid>
+                            <ContentPresenter Grid.Column="1" Margin="8,0,0,0"
+                                              VerticalAlignment="Center" />
+                        </Grid>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="bg" Property="Background" Value="#FFF3F6FB" />
+                        </Trigger>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="box" Property="Background" Value="#FF2A9FFF" />
+                            <Setter TargetName="box" Property="BorderBrush" Value="#FF2A9FFF" />
+                            <Setter TargetName="check" Property="Visibility" Value="Visible" />
+                        </Trigger>
+                        <Trigger Property="IsChecked" Value="{x:Null}">
+                            <Setter TargetName="box" Property="Background" Value="#FF2A9FFF" />
+                            <Setter TargetName="box" Property="BorderBrush" Value="#FF2A9FFF" />
+                            <Setter TargetName="dash" Property="Visibility" Value="Visible" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Opacity" Value="0.5" />
+                            <Setter TargetName="bg" Property="Background" Value="Transparent" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- 反选：白底描边按钮 + 双向箭头图标，与功能行其它控件同一风格 -->
+    <Style x:Key="InvertOptionButtonStyle" TargetType="{x:Type Button}" BasedOn="{StaticResource UserSecondaryButtonStyle}">
+        <Setter Property="Height" Value="28" />
+        <Setter Property="FontSize" Value="12.5" />
+        <Setter Property="Padding" Value="9,2" />
+        <Setter Property="Foreground" Value="#FF374151" />
+    </Style>
+
+    <!--
         对话框操作按钮（全局统一）：只设最小宽度和左右内边距，不设固定宽度。
         文案短时保持整齐的 88px 最小宽度，文案长（如「重启到 Recovery」）时由内容把按钮撑开，
         避免固定宽度把文字截断。
@@ -165,6 +231,10 @@
     <PathGeometry x:Key="IconSearch" Figures="M7.2,2.6 A4.6,4.6 0 0 1 7.2,11.8 A4.6,4.6 0 0 1 7.2,2.6 M10.6,10.6 L14,14"/>
     <PathGeometry x:Key="IconList" Figures="M2.6,4.4 L13.4,4.4 M2.6,8 L13.4,8 M2.6,11.6 L13.4,11.6"/>
     <PathGeometry x:Key="IconRefresh" Figures="M10.6,3.5 A5.2,5.2 0 1 1 5.4,3.5 M5.4,3.5 L5.4,6.1 M5.4,3.5 L2.8,3.5"/>
+    <!-- 全选：复选框 + 对号 -->
+    <PathGeometry x:Key="IconSelectAll" Figures="M2.6,3.4 L13.4,3.4 L13.4,12.6 L2.6,12.6 Z M5.2,8 L7.4,10.2 L11,5.8"/>
+    <!-- 反选：上下方向相反的双箭头 -->
+    <PathGeometry x:Key="IconInvert" Figures="M3.2,5.6 L12.8,5.6 M10.4,3.2 L12.8,5.6 L10.4,8 M12.8,10.4 L3.2,10.4 M5.6,8 L3.2,10.4 L5.6,12.8"/>
     <!-- 设备相关 -->
     <PathGeometry x:Key="IconRemote" Figures="M3.5,2 L12.5,7.4 L8.6,8.2 L10.6,12.6 L8.8,13.4 L6.7,9.1 L3.5,11.6 Z"/>
     <PathGeometry x:Key="IconApps" Figures="M2.6,2.6 L7,2.6 L7,7 L2.6,7 Z M9,2.6 L13.4,2.6 L13.4,7 L9,7 Z M2.6,9 L7,9 L7,13.4 L2.6,13.4 Z M9,9 L13.4,9 L13.4,13.4 L9,13.4 Z"/>

@@ -27,7 +27,7 @@ namespace AdbTools.Windows
     {
         private static readonly Brush OkBrush = CreateBrush(0x05, 0x96, 0x69);
         private static readonly Brush ErrorBrush = CreateBrush(0xDC, 0x26, 0x26);
-        private static readonly Brush NormalBrush = CreateBrush(0x6B, 0x72, 0x80);
+        private static readonly Brush NormalBrush = CreateBrush(0x4B, 0x55, 0x63);
 
         private readonly ObservableCollection<AppInfo> _apps = new ObservableCollection<AppInfo>();
         private readonly ICollectionView _view;
@@ -45,6 +45,9 @@ namespace AdbTools.Windows
         private int _debugLoadGeneration;
         private bool _batchBusy;
         private bool _batchCancelled;
+
+        /// <summary>本次批量导出 APK 的目标目录，一次选择后整批复用。</summary>
+        private string _exportFolder;
         private bool _syncingSelection;
         private ScrollViewer _dragScroller;
         private double _dragStartX;
@@ -59,7 +62,8 @@ namespace AdbTools.Windows
             Restore,
             Uninstall,
             ForceStop,
-            ClearData
+            ClearData,
+            Export
         }
 
         private sealed class AppActionPlan
@@ -72,6 +76,15 @@ namespace AdbTools.Windows
             public Action<AppInfo> OnSuccess;
             public int TimeoutSeconds;
             public bool PauseResolving;
+
+            /// <summary>进度文案里的补充信息，导出时用来显示应用名。</summary>
+            public string Detail;
+
+            /// <summary>命令执行前的前置动作，返回非空代表失败原因。</summary>
+            public Func<string> Prepare;
+
+            /// <summary>stderr 非空时也用 CheckFailure 判定，导出以此确认文件是否真的落盘。</summary>
+            public bool ValidateOnStderr;
         }
 
         public string AdbPath { get; set; }
@@ -823,25 +836,42 @@ namespace AdbTools.Windows
             }
         }
 
-        /// <summary>
-        /// 导出已安装应用：把设备上的 APK 拉到用户选择的文件夹，文件名用包名。
-        /// 只导出列表里记录的那一个路径（split 包为 base.apk），不改动设备。
-        /// </summary>
+        /// <summary>单行菜单入口：按单个应用走统一的导出流程，同样有进度显示。</summary>
         private void ExportApk(AppInfo app)
         {
             if (app == null) return;
+            ExportApks(new[] { app });
+        }
 
-            if (string.IsNullOrWhiteSpace(app.ApkPath))
+        /// <summary>
+        /// 导出 APK：选择一次目标文件夹，把选中应用的安装包逐个 pull 到本地。
+        /// 单个与多个共用同一流程，状态栏显示「导出 APK 2/5 · 应用名」。
+        /// 只导出列表里记录的那一个路径，split 包为 base.apk，不改动设备。
+        /// </summary>
+        private void ExportApks(IEnumerable<AppInfo> apps)
+        {
+            if (_batchBusy || apps == null) return;
+
+            AppInfo[] targets = apps.Where(a => a != null).Distinct().ToArray();
+            if (targets.Length == 0)
             {
-                SetStatus("该应用没有可导出的 APK 路径", ErrorBrush);
-                ShowActionTip("该应用没有可导出的 APK 路径", false);
+                SetStatus("请先选择应用", ErrorBrush);
+                return;
+            }
+
+            if (!targets.Any(a => !string.IsNullOrWhiteSpace(a.ApkPath)))
+            {
+                SetStatus("所选应用没有可导出的 APK 路径", ErrorBrush);
+                ShowActionTip("所选应用没有可导出的 APK 路径，可能已被卸载", false);
                 return;
             }
 
             string folder;
             using (var dialog = new System.Windows.Forms.FolderBrowserDialog())
             {
-                dialog.Description = "选择 APK 导出位置";
+                dialog.Description = targets.Length > 1
+                    ? "选择 APK 导出位置，共 " + targets.Length + " 个安装包"
+                    : "选择 APK 导出位置";
                 dialog.ShowNewFolderButton = true;
                 if (dialog.ShowDialog() != System.Windows.Forms.DialogResult.OK) return;
                 folder = dialog.SelectedPath;
@@ -849,57 +879,8 @@ namespace AdbTools.Windows
 
             if (string.IsNullOrWhiteSpace(folder)) return;
 
-            string fileName = (string.IsNullOrWhiteSpace(app.PackageName) ? "app" : app.PackageName) + ".apk";
-            string destination = System.IO.Path.Combine(folder, fileName);
-
-            try
-            {
-                if (System.IO.File.Exists(destination)) System.IO.File.Delete(destination);
-            }
-            catch (Exception ex)
-            {
-                SetStatus("导出失败", ErrorBrush);
-                ShowActionTip("无法覆盖旧文件：" + ex.Message, false);
-                return;
-            }
-
-            Action succeed = () =>
-            {
-                SetStatus("已导出到 " + destination, OkBrush);
-                ShowActionTip("已导出 " + fileName, true);
-            };
-
-            Action<string> fail = reason =>
-            {
-                string detail = string.IsNullOrWhiteSpace(reason) ? string.Empty : "：" + reason;
-                SetStatus("导出失败", ErrorBrush);
-                ShowActionTip("导出 " + fileName + " 失败" + detail, false);
-            };
-
-            SetStatus("正在导出 " + fileName + "…", NormalBrush, false);
-            CmdExecutor.ExecuteCommandAndReturnAsync(
-                Command("pull \"" + app.ApkPath + "\" \"" + destination + "\""),
-                result =>
-                {
-                    if (IsExportedApkValid(destination))
-                    {
-                        succeed();
-                        return;
-                    }
-
-                    fail(FirstMeaningfulLine(result));
-                },
-                err =>
-                {
-                    if (IsExportedApkValid(destination))
-                    {
-                        succeed();
-                        return true;
-                    }
-
-                    fail(FirstMeaningfulLine(err));
-                    return true;
-                });
+            _exportFolder = folder;
+            ExecuteActions(targets, AppAction.Export);
         }
 
         private static bool IsExportedApkValid(string path)
@@ -1120,13 +1101,14 @@ namespace AdbTools.Windows
                 return;
             }
 
-            if (!ConfirmTargets(targets, action)) return;
+            // 导出不需要二次确认：选好目标文件夹本身就是明确意图
+            if (action != AppAction.Export && !ConfirmTargets(targets, action)) return;
 
             _batchBusy = true;
             _batchCancelled = false;
             SetBatchBusy(true);
 
-            bool pauseResolving = action == AppAction.ClearData;
+            bool pauseResolving = action == AppAction.ClearData || action == AppAction.Export;
             if (pauseResolving) SuspendResolving();
 
             var failures = new List<string>();
@@ -1150,6 +1132,10 @@ namespace AdbTools.Windows
                 string summary = actionName + "完成：成功 " + successCount
                     + "，失败 " + failures.Count
                     + (skippedCount > 0 ? "，跳过 " + skippedCount : "");
+                if (action == AppAction.Export && !string.IsNullOrEmpty(_exportFolder))
+                {
+                    summary += "，保存到 " + _exportFolder;
+                }
                 if (failures.Count > 0)
                 {
                     summary += "。失败：" + string.Join("；", failures);
@@ -1194,8 +1180,21 @@ namespace AdbTools.Windows
                     return;
                 }
 
+                if (plan.Prepare != null)
+                {
+                    string prepareFailure = plan.Prepare();
+                    if (prepareFailure != null)
+                    {
+                        failures.Add(app.Title + "：" + prepareFailure);
+                        runNext(index + 1);
+                        return;
+                    }
+                }
+
                 app.IsBusy = true;
-                progressText.Text = plan.Name + " " + (index + 1) + "/" + targets.Length;
+                progressText.Text = string.IsNullOrEmpty(plan.Detail)
+                    ? plan.Name + " " + (index + 1) + "/" + targets.Length
+                    : plan.Name + " " + (index + 1) + "/" + targets.Length + " · " + plan.Detail;
 
                 CmdExecutor.ExecuteCommandAndReturnAsync(new[] { plan.Command },
                     result =>
@@ -1216,7 +1215,16 @@ namespace AdbTools.Windows
                     err =>
                     {
                         app.IsBusy = false;
-                        if (err != null && err.IndexOf("命令执行超时", StringComparison.Ordinal) >= 0)
+                        // 导出以文件是否落盘为准：adb pull 可能既有进度输出又有错误行
+                        string failure = plan.ValidateOnStderr && plan.CheckFailure != null
+                            ? plan.CheckFailure(err ?? string.Empty)
+                            : null;
+                        if (plan.ValidateOnStderr && failure == null)
+                        {
+                            successCount++;
+                            if (plan.OnSuccess != null) plan.OnSuccess(app);
+                        }
+                        else if (err != null && err.IndexOf("命令执行超时", StringComparison.Ordinal) >= 0)
                         {
                             failures.Add(app.Title + "：命令超时，设备端可能仍在处理");
                         }
@@ -1314,6 +1322,42 @@ namespace AdbTools.Windows
                         TimeoutSeconds = 180,
                         PauseResolving = true
                     };
+                case AppAction.Export:
+                {
+                    if (string.IsNullOrWhiteSpace(app.ApkPath)) return null;
+
+                    string fileName = (string.IsNullOrWhiteSpace(app.PackageName) ? "app" : app.PackageName) + ".apk";
+                    string destination = System.IO.Path.Combine(_exportFolder ?? string.Empty, fileName);
+                    return new AppActionPlan
+                    {
+                        App = app,
+                        Action = effective,
+                        Name = "导出 APK",
+                        Detail = app.Title,
+                        Command = Command("pull \"" + app.ApkPath + "\" \"" + destination + "\""),
+                        Prepare = () =>
+                        {
+                            // 先删同名旧文件：pull 失败时残留的旧文件会被误判成导出成功
+                            try
+                            {
+                                if (System.IO.File.Exists(destination)) System.IO.File.Delete(destination);
+                                return null;
+                            }
+                            catch (Exception ex)
+                            {
+                                return "无法覆盖同名文件：" + ex.Message;
+                            }
+                        },
+                        CheckFailure = result => IsExportedApkValid(destination)
+                            ? null
+                            : string.IsNullOrWhiteSpace(result)
+                                ? "文件未写入本地，请检查磁盘空间与设备连接"
+                                : FirstMeaningfulLine(result),
+                        ValidateOnStderr = true,
+                        TimeoutSeconds = 600,
+                        OnSuccess = a => SetStatus("已导出 " + fileName + " 到 " + _exportFolder, OkBrush, false)
+                    };
+                }
             }
             return null;
         }
@@ -1347,6 +1391,7 @@ namespace AdbTools.Windows
                 case AppAction.Uninstall: return "卸载";
                 case AppAction.ForceStop: return "强制停止";
                 case AppAction.ClearData: return "清除数据";
+                case AppAction.Export: return "导出 APK";
                 default: return "停用/启用";
             }
         }
@@ -1446,7 +1491,9 @@ namespace AdbTools.Windows
                 ? new AppInfo[0]
                 : _view.Cast<AppInfo>().ToArray();
             bool allVisibleSelected = visibleApps.Length > 0 && visibleApps.All(a => a.IsSelected);
-            selectAllButton.Content = allVisibleSelected ? "取消全选" : "全选";
+            // 三态复选：全选打勾、部分选中显示短横、未选为空框，与安装列表一致
+            bool anyVisibleSelected = visibleApps.Any(a => a.IsSelected);
+            selectAllCheck.IsChecked = !anyVisibleSelected ? false : (allVisibleSelected ? true : (bool?)null);
             selectionText.Text = "已选 " + GetSelectedApps().Length + " 项";
         }
 
@@ -1579,6 +1626,11 @@ namespace AdbTools.Windows
         private void BatchClearData_Click(object sender, RoutedEventArgs e)
         {
             ExecuteActions(GetSelectedApps(), AppAction.ClearData);
+        }
+
+        private void BatchExport_Click(object sender, RoutedEventArgs e)
+        {
+            ExportApks(GetSelectedApps());
         }
 
         private void BatchReResolve_Click(object sender, RoutedEventArgs e)

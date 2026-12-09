@@ -28,69 +28,6 @@
             <Setter Property="Background" Value="#FF6B7280" />
         </Style>
 
-        <!-- 全选：三态复选框，全选/部分/未选分别显示勾、短横、空框 -->
-        <Style x:Key="SelectAllCheckBoxStyle" TargetType="{x:Type CheckBox}">
-            <Setter Property="IsThreeState" Value="True" />
-            <Setter Property="Cursor" Value="Hand" />
-            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="{x:Type CheckBox}">
-                        <Border x:Name="bg" Background="Transparent" CornerRadius="6" Padding="8,5"
-                                SnapsToDevicePixels="True">
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto" />
-                                    <ColumnDefinition Width="*" />
-                                </Grid.ColumnDefinitions>
-                                <Grid Width="16" Height="16" VerticalAlignment="Center">
-                                    <Border x:Name="box" CornerRadius="4" Background="White"
-                                            BorderBrush="#FFD1D5DB" BorderThickness="1.5" />
-                                    <Path x:Name="check" Stretch="Uniform" Width="11" Height="8"
-                                          Data="M0,4.5 L4,8.5 L11,0" Stroke="White" StrokeThickness="1.8"
-                                          StrokeStartLineCap="Round" StrokeEndLineCap="Round"
-                                          StrokeLineJoin="Round" HorizontalAlignment="Center"
-                                          VerticalAlignment="Center" Visibility="Collapsed" />
-                                    <Rectangle x:Name="dash" Width="8" Height="2" RadiusX="1" RadiusY="1"
-                                               Fill="White" HorizontalAlignment="Center"
-                                               VerticalAlignment="Center" Visibility="Collapsed" />
-                                </Grid>
-                                <ContentPresenter Grid.Column="1" Margin="8,0,0,0"
-                                                  VerticalAlignment="Center" />
-                            </Grid>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="bg" Property="Background" Value="#FFF3F6FB" />
-                            </Trigger>
-                            <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="box" Property="Background" Value="#FF2A9FFF" />
-                                <Setter TargetName="box" Property="BorderBrush" Value="#FF2A9FFF" />
-                                <Setter TargetName="check" Property="Visibility" Value="Visible" />
-                            </Trigger>
-                            <Trigger Property="IsChecked" Value="{x:Null}">
-                                <Setter TargetName="box" Property="Background" Value="#FF2A9FFF" />
-                                <Setter TargetName="box" Property="BorderBrush" Value="#FF2A9FFF" />
-                                <Setter TargetName="dash" Property="Visibility" Value="Visible" />
-                            </Trigger>
-                            <Trigger Property="IsEnabled" Value="False">
-                                <Setter Property="Opacity" Value="0.5" />
-                                <Setter TargetName="bg" Property="Background" Value="Transparent" />
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-
-        <!-- 反选：白底描边按钮 + 双向箭头图标，与功能行其它控件同一风格 -->
-        <Style x:Key="InvertOptionButtonStyle" TargetType="{x:Type Button}" BasedOn="{StaticResource UserSecondaryButtonStyle}">
-            <Setter Property="Height" Value="28" />
-            <Setter Property="FontSize" Value="12.5" />
-            <Setter Property="Padding" Value="9,2" />
-            <Setter Property="Foreground" Value="#FF374151" />
-        </Style>
-
         <Style x:Key="ClearSelectionToolButtonStyle" TargetType="{x:Type Button}" BasedOn="{StaticResource ToolButtonStyle}">
             <Setter Property="Background" Value="#FF0D9488" />
         </Style>
