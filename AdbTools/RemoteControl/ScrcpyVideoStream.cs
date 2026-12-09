@@ -21,7 +21,8 @@ namespace AdbTools.RemoteControl
     {
         private const string ServerVersion = "5.0.1";
         private const string ServerFileName = "scrcpy-server";
-        private const string DeviceServerPath = "/data/local/tmp/adbtools-scrcpy-server.jar";
+        // 路径里带版本号：升级 server 后自然指向新文件，不必担心旧文件大小恰好相同而跳过推送
+        private const string DeviceServerPath = "/data/local/tmp/adbtools-scrcpy-server-" + ServerVersion + ".jar";
 
         /// <summary>
         /// 采集帧率上限。不限帧时 120Hz 设备会按 120fps 出流，
@@ -55,9 +56,6 @@ namespace AdbTools.RemoteControl
         /// <summary>服务端提供不了控制通道时置位，后续片段改用纯视频模式（control=false）。</summary>
         private volatile bool _controlDisabled;
 
-        /// <summary>server 进程已输出 Device 信息的标记（说明 app_process 已启动）。</summary>
-        private volatile int _serverReady;
-
         /// <summary>本档位是否已上报过"编码器不支持当前档位"，避免同一档位连续降多档。</summary>
         private int _incompatibleReported;
 
@@ -66,6 +64,9 @@ namespace AdbTools.RemoteControl
 
         private AdbVideoStream _fallback;
         private int _consecutiveFailures;
+
+        /// <summary>连续出现"视频端口未就绪"的片段数，达到阈值才认定设备不支持 scrcpy。</summary>
+        private int _notReadySegments;
 
         public event Action<string> Log;
 
@@ -133,6 +134,8 @@ namespace AdbTools.RemoteControl
             // 同一档位内因断流/看门狗自动重连则不上报，避免连环降档。
             Interlocked.Exchange(ref _incompatibleReported, 0);
             Interlocked.Exchange(ref _incompatiblePending, 0);
+            // 换参数重建属于一次新的验证，端口未就绪的累计次数重新开始
+            _notReadySegments = 0;
             CloseCurrent();
             AdbVideoStream f = _fallback;
             if (f != null) f.Restart();
@@ -153,11 +156,15 @@ namespace AdbTools.RemoteControl
             if (f != null) f.Dispose();
         }
 
-        /// <summary>取流前唤醒、解锁并保持常亮（server 自身也会 power_on，这里做双保险）。</summary>
+        /// <summary>
+        /// 取流前唤醒、解锁并保持常亮（server 自身也会 power_on，这里做双保险）。
+        /// 命令结束只是"请求已下发"，屏幕亮起还要一小会儿，留一个短等待即可；
+        /// 早先固定 300ms 是纯等待，低端设备上白白占了首帧时间。
+        /// </summary>
         public void WakeUpDevice()
         {
             RunAdb("shell \"input keyevent 224; wm dismiss-keyguard; svc power stayon true\"");
-            Thread.Sleep(300);
+            Thread.Sleep(120);
         }
 
         /// <summary>窗口关闭时清理设备端 server 与 adb 转发。</summary>
@@ -191,6 +198,7 @@ namespace AdbTools.RemoteControl
                 DateTime segmentStarted = DateTime.UtcNow;
                 long totalBytes = 0;
                 bool connected = false;
+                bool portNotReady = false;
                 Thread watchdog = null;
                 int[] watchdogStop = null;
                 var heartbeat = Stopwatch.StartNew();
@@ -208,22 +216,44 @@ namespace AdbTools.RemoteControl
                         byte[] buffer = new byte[64 * 1024];
                         NetworkStream stream = null;
 
-                        // server 只 accept 一个 video 连接：反复 Connect 会把它的连接搞断，
-                        // 因此等 app_process 启动、bind 好 localabstract socket 后只连一次。
-                        for (int i = 0; i < 30 && !_stopped && _serverReady == 0; i++) Thread.Sleep(100);
-                        if (!_stopped) Thread.Sleep(300);
-
+                        // server 只 accept 一个 video 连接，连上后不能再重连，所以连接必须一次成功。
+                        // 端口刚转发时设备端 localabstract socket 往往还没创建：adb 会先接受本地连接，
+                        // 再因为设备端连不上而立刻断开，表现为 Connect 成功但连接立刻可读到 EOF。
+                        // 这种假连接既不会让 Connect 抛异常，也会让后面的控制通道假就绪，
+                        // 若当成设备故障，连续两次就会误回退到 screenrecord，所以必须识别并重试。
                         TcpClient client = null;
                         try
                         {
-                            client = new TcpClient();
-                            client.Connect(IPAddress.Loopback, port);
+                            var connectWatch = Stopwatch.StartNew();
+                            while (!_stopped && !_restartRequested && connectWatch.ElapsedMilliseconds < 6000)
+                            {
+                                client = ConnectVideo(port, 500);
+                                if (client == null) continue;   // 本地转发端口还没 listen
+
+                                // 可读却无数据说明对端已关闭，也就是设备端 socket 还没就绪
+                                if (client.Client.Poll(200 * 1000, SelectMode.SelectRead)
+                                    && client.Available == 0)
+                                {
+                                    try { client.Close(); } catch { }
+                                    client = null;
+                                    Thread.Sleep(50);
+                                    continue;
+                                }
+                                break;
+                            }
+
+                            if (client == null)
+                            {
+                                throw new IOException("等待 scrcpy 视频端口超时");
+                            }
                             NetworkStream ns = client.GetStream();
 
                             // server 的 DesktopConnection.open 按 video → control 顺序把所有通道
                             // accept 完才开始推流：控制连接必须在这里建立，
                             // 否则 server 卡在 accept，客户端永远等不到首帧。
-                            if (!OpenControl(port))
+                            // 已降级为 control=false 时 server 只收一条连接，
+                            // 再连第二条只会得到一个无人读取的空洞 socket，注入数据全部丢失。
+                            if (!_controlDisabled && !OpenControl(port))
                             {
                                 // 设备端给不了控制通道：此时 server 仍在等第二条连接，
                                 // 主动断开让本片段立刻结束，下一片段改用 control=false 纯视频模式
@@ -250,6 +280,7 @@ namespace AdbTools.RemoteControl
                             else
                             {
                                 Log?.Invoke("scrcpy 首次读取返回 " + first.ToString(CultureInfo.InvariantCulture));
+                                portNotReady = true;
                                 client.Close();
                             }
                         }
@@ -262,6 +293,7 @@ namespace AdbTools.RemoteControl
                         if (stream != null)
                         {
                             connected = true;
+                            _notReadySegments = 0;
                             // 连接已稳定读到首批数据，此时上报才不会打断连接建立
                             ReportIncompatibility();
                             watchdogStop = new int[1];
@@ -314,6 +346,20 @@ namespace AdbTools.RemoteControl
                             // 主动切换档位/旋转打断的片段，不算设备故障
                             Log?.Invoke("scrcpy 取流已按新参数重启");
                             _consecutiveFailures = 0;
+                        }
+                        else if (portNotReady)
+                        {
+                            // 视频端口尚未就绪：连接被接受却立刻断开，属于 server 启动还没到位。
+                            // 这不该计入"设备不支持"，否则连续两次就会误回退到 screenrecord；
+                            // 用更长的容忍次数覆盖设备启动慢，同时也保证真不支持时最终仍会回退。
+                            _consecutiveFailures = 0;
+                            _notReadySegments++;
+                            Log?.Invoke("scrcpy 视频端口尚未就绪（第 " + _notReadySegments + " 次）");
+                            if (_notReadySegments >= 6)
+                            {
+                                Log?.Invoke("设备不支持 scrcpy server，已回退到 screenrecord 取流");
+                                SwitchToFallback();
+                            }
                         }
                         else
                         {
@@ -374,8 +420,6 @@ namespace AdbTools.RemoteControl
                 return -1;
             }
 
-            _serverReady = 0;
-
             // 每个片段换一个 scid，避免上一次残留的 server 占用同名 localabstract socket
             _scid = NewScid();
             string socketName = "scrcpy_" + _scid.ToString("x8", CultureInfo.InvariantCulture);
@@ -391,7 +435,7 @@ namespace AdbTools.RemoteControl
             }
             _forwardPort = port;
 
-            if (!PushServer())
+            if (!EnsureServerPushed())
             {
                 Log?.Invoke("推送 scrcpy-server 失败");
                 return -1;
@@ -435,8 +479,6 @@ namespace AdbTools.RemoteControl
             server.OutputDataReceived += (s, e) =>
             {
                 if (string.IsNullOrEmpty(e.Data)) return;
-                // Device 日志出现在 app_process 启动之后，用作"可以连接"的信号
-                if (e.Data.IndexOf("Device:", StringComparison.OrdinalIgnoreCase) >= 0) _serverReady = 1;
                 Log?.Invoke("scrcpy: " + e.Data);
             };
             try
@@ -453,6 +495,64 @@ namespace AdbTools.RemoteControl
             }
             lock (_sync) _serverProcess = server;
             return port;
+        }
+
+        /// <summary>
+        /// 连视频端口：端口还没 listen 时 Connect 会立刻失败，按 25ms 间隔重试，
+        /// 一旦连上立即返回，既只占用 server 唯一的那次 accept，也不额外空等。
+        /// </summary>
+        private TcpClient ConnectVideo(int port, int timeoutMs)
+        {
+            var watch = Stopwatch.StartNew();
+            while (!_stopped && watch.ElapsedMilliseconds < timeoutMs)
+            {
+                var client = new TcpClient();
+                try
+                {
+                    client.Connect(IPAddress.Loopback, port);
+                    return client;
+                }
+                catch
+                {
+                    try { client.Close(); } catch { }
+                }
+
+                Thread.Sleep(25);
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// 设备上已有同版本、且大小完全一致的 server 文件就直接复用。
+        /// 无线连接下 adb push 往往是最慢的一步，而重启片段、切换档位都会再走一遍这里。
+        /// </summary>
+        private bool EnsureServerPushed()
+        {
+            long localSize;
+            try
+            {
+                localSize = new FileInfo(_serverPath).Length;
+            }
+            catch
+            {
+                localSize = 0;
+            }
+
+            if (localSize > 0)
+            {
+                // stat -c %s 输出纯数字；设备不支持 stat 时会返回错误文本，据此走正常推送
+                string sizeText = RunAdb("shell stat -c %s " + DeviceServerPath);
+                string trimmed = (sizeText ?? string.Empty).Trim();
+                if (trimmed.Length > 0
+                    && trimmed.IndexOf('\n') < 0
+                    && trimmed == localSize.ToString(CultureInfo.InvariantCulture))
+                {
+                    Log?.Invoke("设备已存在 scrcpy-server，跳过推送");
+                    return true;
+                }
+            }
+
+            return PushServer();
         }
 
         private bool PushServer()

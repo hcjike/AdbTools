@@ -14,7 +14,7 @@ namespace AdbTools
     internal static class AppStore
     {
         /// <summary>库结构版本。新增表/字段时 +1，并在 Upgrade 里补对应分支。</summary>
-        public const int SchemaVersion = 3;
+        public const int SchemaVersion = 4;
 
         /// <summary>旧版本用过的库文件名，启动时清理，避免残留占空间。</summary>
         private static readonly string[] LegacyDatabaseNames = { "app.db", "apps.db", "database.db" };
@@ -146,6 +146,18 @@ namespace AdbTools
                 }
             }
 
+            // v4：remote_window 增加编码器支持的最大采集长边，下次打开可直接跳过不兼容的档位。
+            // 同样就地加列，已保存的窗口尺寸不受影响。
+            if (fromVersion < 4 && TableExists(connection, "remote_window")
+                && !ColumnExists(connection, "remote_window", "max_capture_long_side"))
+            {
+                using (SQLiteCommand command = connection.CreateCommand())
+                {
+                    command.CommandText = "ALTER TABLE remote_window ADD COLUMN max_capture_long_side INTEGER;";
+                    command.ExecuteNonQuery();
+                }
+            }
+
             // user_version 不能放在事务里回滚，单独写入
             using (SQLiteCommand command = connection.CreateCommand())
             {
@@ -196,6 +208,7 @@ namespace AdbTools
                     "landscape_height REAL," +
                     "portrait_width REAL," +
                     "portrait_height REAL," +
+                    "max_capture_long_side INTEGER," +
                     "updated_at INTEGER NOT NULL);");
 
                 transaction.Commit();
