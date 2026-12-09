@@ -48,6 +48,55 @@
             </Setter>
         </Style>
 
+        <!-- 卡片标题右侧的入口按钮：浅紫底，和处理器卡片的强调色一致 -->
+        <Style x:Key="CardHeadButtonStyle" TargetType="{x:Type Button}">
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FontSize" Value="11.5"/>
+            <Setter Property="Foreground" Value="#FF6D28D9"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="{x:Type Button}">
+                        <Border x:Name="border" CornerRadius="6" Background="#FFF5F3FF"
+                                BorderBrush="#FFDDD6FE" BorderThickness="1" Padding="9,3">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="border" Property="Background" Value="#FFEDE9FE"/>
+                                <Setter TargetName="border" Property="BorderBrush" Value="#FFC4B5FD"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="border" Property="Background" Value="#FFDDD6FE"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- 卡片标题右侧的复制图标：平时透明，悬停时浅紫底，点击复制这一张卡片的内容 -->
+        <Style x:Key="CardCopyButtonStyle" TargetType="{x:Type Button}">
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="{x:Type Button}">
+                        <Border x:Name="bg" CornerRadius="6" Background="Transparent">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="bg" Property="Background" Value="#FFEDE9FE"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="bg" Property="Background" Value="#FFDDD6FE"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
         <!-- 刷新：绿色浅色，和「成功 / 重新拉取」语义一致 -->
         <Style x:Key="RefreshButtonStyle" TargetType="{x:Type Button}">
             <Setter Property="Cursor" Value="Hand"/>
@@ -154,13 +203,21 @@
                                         <GradientStop Color="#FF7C3AED" Offset="1"/>
                                     </LinearGradientBrush>
                                 </Border.Background>
-                                <TextBlock x:Name="heroInitial" Text="?" FontSize="17" FontWeight="SemiBold"
-                                           Foreground="White" HorizontalAlignment="Center"
-                                           VerticalAlignment="Center"/>
+                                <!-- 设备类型图标：手机 / 平板 / 电视，几何与主界面设备列表同源，
+                                     白描边压在蓝紫渐变底上保证清晰 -->
+                                <Path x:Name="heroKindIcon" Width="22" Height="22"
+                                      HorizontalAlignment="Center" VerticalAlignment="Center"
+                                      Stretch="Uniform" Stroke="White" StrokeThickness="1.6"
+                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                      StrokeLineJoin="Round"
+                                      Data="{StaticResource IconDevicePhone}"/>
                             </Border>
                             <StackPanel Grid.Column="1" Margin="12,0,12,0" VerticalAlignment="Center">
+                                <!-- 名称保持单行，放不下时省略号收尾，悬停看完整内容 -->
                                 <TextBlock x:Name="heroTitle" FontSize="15" FontWeight="SemiBold"
-                                           Foreground="#FF111827" TextTrimming="CharacterEllipsis"/>
+                                           Foreground="#FF111827" TextTrimming="CharacterEllipsis"
+                                           ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"
+                                           VerticalAlignment="Center"/>
                                 <WrapPanel x:Name="heroChips" Margin="0,6,0,0"/>
                             </StackPanel>
                         </Grid>
@@ -299,7 +356,20 @@
                         </StackPanel>
                     </Grid>
                 </Border>
+
+                <!-- 窗口内轻提示：照文件管理器、应用列表的做法，主题蓝底白字、底部居中浮一层，
+                     几秒后自动收起，不拦截鼠标；浮在按钮区上方，不挡住操作 -->
+                <Border x:Name="toastTip" Grid.RowSpan="4" Panel.ZIndex="300" Visibility="Collapsed"
+                        HorizontalAlignment="Center" VerticalAlignment="Bottom"
+                        Margin="16,0,16,60" MaxWidth="760"
+                        Background="{StaticResource TipToastBackground}" CornerRadius="8" Padding="14,7"
+                        IsHitTestVisible="False">
+                    <TextBlock x:Name="toastTipText" Foreground="{StaticResource TipToastForeground}"
+                               FontSize="12.5" FontWeight="SemiBold"
+                               TextWrapping="Wrap" TextAlignment="Center"/>
+                </Border>
             </Grid>
         </Border>
+
     </Grid>
 </Window>

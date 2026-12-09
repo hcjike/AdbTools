@@ -740,7 +740,13 @@ namespace AdbTools.Windows
 
             _dragFileValid = _lastDropValid;
             dropHintText.Text = _lastDropHint;
-            dropHintText.Foreground = _dragFileValid ? Brushes.LightGreen : Brushes.LightCoral;
+            // 可用时主题蓝底白字；不可用时翻成白底深红字，蓝底上的浅色红字对比太低会发虚
+            dropHintBorder.Background = _dragFileValid
+                ? (Brush)FindResource("TipToastBackground")
+                : Brushes.White;
+            dropHintText.Foreground = _dragFileValid
+                ? Brushes.White
+                : new SolidColorBrush(Color.FromRgb(0xB9, 0x1C, 0x1C));
             e.Effects = _dragFileValid ? DragDropEffects.Copy : DragDropEffects.None;
             dropOverlay.Visibility = Visibility.Visible;
             dropHintBorder.Visibility = Visibility.Visible;

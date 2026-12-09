@@ -4,7 +4,7 @@
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         mc:Ignorable="d"
-        Title="显示设置" FontSize="13" Width="400"
+        Title="显示设置" FontSize="13" Width="460"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         ResizeMode="NoResize" SizeToContent="Height"
         WindowStartupLocation="CenterScreen" ShowInTaskbar="True"
@@ -43,7 +43,7 @@
                 </Border>
 
                 <StackPanel Grid.Row="1" Margin="14,12,14,12">
-                    <!-- 提示区：浅蓝底卡片，关键信息（范围、当前值）由代码用蓝色加粗高亮 -->
+                    <!-- 提示区：浅蓝底卡片，当前值与物理值由代码用蓝色加粗高亮，范围提示写在输入项标题后 -->
                     <Border x:Name="hintBorder" Background="#FFF1F6FF" BorderBrush="#FFDCE8FF" BorderThickness="1"
                             CornerRadius="6" Padding="10,8" Margin="0,0,0,12">
                         <TextBlock x:Name="hintText" FontSize="12.5" Foreground="#FF1F2937"
@@ -63,10 +63,14 @@
                             <RowDefinition Height="Auto"/>
                         </Grid.RowDefinitions>
 
-                        <TextBlock Grid.Row="0" Grid.Column="0" Text="宽度" FontSize="12"
-                                   Foreground="#FF374151" Margin="0,0,0,4"/>
-                        <TextBlock Grid.Row="0" Grid.Column="2" Text="高度" FontSize="12"
-                                   Foreground="#FF374151" Margin="0,0,0,4"/>
+                        <TextBlock Grid.Row="0" Grid.Column="0" FontSize="12"
+                                   Foreground="#FF374151" Margin="0,0,0,4">
+                            <Run Text="宽度"/><Run x:Name="widthRangeRun" FontSize="11" Foreground="#FF9CA3AF"/>
+                        </TextBlock>
+                        <TextBlock Grid.Row="0" Grid.Column="2" FontSize="12"
+                                   Foreground="#FF374151" Margin="0,0,0,4">
+                            <Run Text="高度"/><Run x:Name="heightRangeRun" FontSize="11" Foreground="#FF9CA3AF"/>
+                        </TextBlock>
 
                         <TextBox x:Name="widthInput" Grid.Row="1" Grid.Column="0"
                                  Style="{StaticResource UserTextBox}"
@@ -87,8 +91,10 @@
                     </Grid>
 
                     <!-- DPI：与分辨率同窗展示，排在下一行，400px 宽度不需要加宽 -->
-                    <StackPanel x:Name="densityPanel" Margin="0,12,0,0" Visibility="Collapsed">
-                        <TextBlock Text="DPI（显示密度）" FontSize="12" Foreground="#FF374151" Margin="0,0,0,4"/>
+                    <StackPanel x:Name="densityPanel" Margin="0,12,0,0">
+                        <TextBlock FontSize="12" Foreground="#FF374151" Margin="0,0,0,4">
+                            <Run Text="DPI"/><Run x:Name="densityRangeRun" FontSize="11" Foreground="#FF9CA3AF"/>
+                        </TextBlock>
                         <TextBox x:Name="densityInput" Style="{StaticResource UserTextBox}"
                                  MinHeight="34" Padding="10,5" FontSize="14" MaxLength="3"
                                  TextWrapping="NoWrap" VerticalScrollBarVisibility="Disabled"
@@ -97,19 +103,24 @@
                     </StackPanel>
                 </StackPanel>
 
-                <!-- 按钮区 -->
+                <!-- 按钮区：恢复默认单独靠左，取消与确定靠右 -->
                 <Border Grid.Row="2" Background="#FFF8FAFC" CornerRadius="0,0,9,9"
                         BorderBrush="#FFEEF0F3" BorderThickness="0,1,0,0"
                         SnapsToDevicePixels="True">
-                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right"
-                                Margin="14,10,14,10">
-                        <Button x:Name="cancelButton" Style="{StaticResource DialogSecondaryButtonStyle}" Content="取消"
-                                Margin="0,0,10,0"
-                                IsCancel="True" Click="cancelButton_Click"/>
-                        <Button x:Name="okButton" Style="{StaticResource DialogButtonStyle}" Content="确定"
-                                Background="#FF2A9FFF" Foreground="White"
-                                IsDefault="True" Click="okButton_Click"/>
-                    </StackPanel>
+                    <Grid Margin="14,10,14,10">
+                        <Button x:Name="resetButton" Style="{StaticResource ResetButtonStyle}" Content="恢复默认"
+                                HorizontalAlignment="Left"
+                                ToolTip="同时删除分辨率与 DPI 的覆盖值，回到设备默认显示"
+                                Click="resetButton_Click"/>
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                            <Button x:Name="cancelButton" Style="{StaticResource DialogSecondaryButtonStyle}" Content="取消"
+                                    Margin="0,0,10,0"
+                                    IsCancel="True" Click="cancelButton_Click"/>
+                            <Button x:Name="okButton" Style="{StaticResource DialogButtonStyle}" Content="确定"
+                                    Background="#FF2A9FFF" Foreground="White"
+                                    IsDefault="True" Click="okButton_Click"/>
+                        </StackPanel>
+                    </Grid>
                 </Border>
             </Grid>
         </Border>

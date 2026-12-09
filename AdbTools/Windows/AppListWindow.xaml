@@ -38,15 +38,7 @@
             <Setter Property="Foreground" Value="#FF4B5563" />
         </Style>
 
-        <!-- 左侧选择按钮：三个各自不同的颜色 -->
-        <Style x:Key="SelectAllToolButtonStyle" TargetType="{x:Type Button}" BasedOn="{StaticResource RowButtonStyle}">
-            <Setter Property="Background" Value="#FF0EA5E9" />
-        </Style>
-
-        <Style x:Key="InvertToolButtonStyle" TargetType="{x:Type Button}" BasedOn="{StaticResource RowButtonStyle}">
-            <Setter Property="Background" Value="#FF7C3AED" />
-        </Style>
-
+        <!-- 全选与反选直接沿用安装列表的样式，两处批量选择观感一致 -->
         <Style x:Key="ClearSelectionToolButtonStyle" TargetType="{x:Type Button}" BasedOn="{StaticResource RowButtonStyle}">
             <Setter Property="Background" Value="#FF0D9488" />
         </Style>
@@ -66,6 +58,10 @@
 
         <Style x:Key="ForceStopToolButtonStyle" TargetType="{x:Type Button}" BasedOn="{StaticResource RowButtonStyle}">
             <Setter Property="Background" Value="#FFDB2777" />
+        </Style>
+
+        <Style x:Key="ExportToolButtonStyle" TargetType="{x:Type Button}" BasedOn="{StaticResource RowButtonStyle}">
+            <Setter Property="Background" Value="#FF0891B2" />
         </Style>
 
         <!-- 列表行：白底卡片，悬停变浅蓝，去掉默认选中底色 -->
@@ -171,7 +167,7 @@
                     <Grid Grid.Column="0">
                         <TextBox x:Name="searchBox" Height="32" Style="{StaticResource UserTextBox}"
                                  TextChanged="SearchBox_TextChanged" />
-                        <TextBlock x:Name="searchHint" Text="搜索应用名或包名" Foreground="#FF9CA3AF"
+                        <TextBlock x:Name="searchHint" Text="搜索应用名或包名" Foreground="#FF6B7280"
                                    Margin="12,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False" />
                     </Grid>
 
@@ -189,61 +185,122 @@
                         <ComboBoxItem Content="Debug 应用" Tag="6" />
                     </ComboBox>
 
-                    <Button x:Name="refreshButton" Grid.Column="2" Content="刷新" Height="32" Margin="10,0,0,0"
+                    <Button x:Name="refreshButton" Grid.Column="2" Height="32" Margin="10,0,0,0"
                             Style="{StaticResource RowButtonStyle}" Click="Refresh_Click"
-                            ToolTip="重新读取设备上的应用列表" />
+                            ToolTip="重新读取设备上的应用列表">
+                        <StackPanel Orientation="Horizontal">
+                            <Path Style="{StaticResource MenuIconInlinePath}" Data="{StaticResource IconRefresh}"
+                                  Width="14" Height="14" Stretch="Uniform" Margin="0,0,6,0"
+                                  VerticalAlignment="Center"/>
+                            <TextBlock Text="刷新" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
                 </Grid>
 
                 <Grid Margin="0,10,0,0" VerticalAlignment="Center">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
 
                     <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center"
                                 HorizontalAlignment="Left">
                         <StackPanel x:Name="selectionButtonPanel" Orientation="Horizontal">
-                            <Button x:Name="selectAllButton" Content="全选"
-                                    Style="{StaticResource SelectAllToolButtonStyle}"
-                                    FontSize="12" Padding="10,4" Click="SelectAll_Click"
-                                    ToolTip="全选 / 取消全选当前筛选结果" />
-                            <Button Content="反选" Style="{StaticResource InvertToolButtonStyle}"
-                                    FontSize="12" Padding="10,4" Click="InvertSelection_Click"
-                                    ToolTip="反转当前筛选结果的选择状态" />
+                            <CheckBox x:Name="selectAllCheck" Content="全选"
+                                      Style="{StaticResource SelectAllCheckBoxStyle}"
+                                      Click="SelectAll_Click"
+                                      ToolTip="全选 / 取消全选当前筛选结果；部分选中时显示短横" />
+                            <Button x:Name="invertButton" Style="{StaticResource InvertOptionButtonStyle}"
+                                    Margin="4,0,0,0" Click="InvertSelection_Click"
+                                    ToolTip="反转当前筛选结果的选择状态">
+                                <StackPanel Orientation="Horizontal">
+                                    <Path Data="M2,5 L12,5 M9,2 L12,5 L9,8 M14,11 L4,11 M7,8 L4,11 L7,14"
+                                          Stroke="#FF2A9FFF" StrokeThickness="1.5"
+                                          StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                          StrokeLineJoin="Round" Width="14" Height="14"
+                                          Margin="0,0,6,0" VerticalAlignment="Center" />
+                                    <TextBlock Text="反选" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
                         </StackPanel>
-                        <TextBlock x:Name="selectionText" Text="已选 0 项" Foreground="#FF6B7280"
+                        <TextBlock x:Name="selectionText" Text="已选 0 项" Foreground="#FF4B5563"
                                    Margin="12,0,0,0" VerticalAlignment="Center" />
                     </StackPanel>
 
-                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center"
-                                HorizontalAlignment="Right">
-                        <StackPanel x:Name="batchButtonPanel" Orientation="Horizontal">
-                            <Button Content="停用" Style="{StaticResource ToggleButtonStyle}"
-                                    FontSize="12" Padding="10,4" Click="BatchDisable_Click"
-                                    ToolTip="停用选中应用：保留数据，可随时启用" />
-                            <Button Content="启用" Style="{StaticResource EnableToolButtonStyle}"
-                                    FontSize="12" Padding="10,4" Click="BatchEnable_Click"
-                                    ToolTip="启用选中应用：恢复正常使用" />
-                            <TextBlock Text="|" Foreground="#FFE5E7EB" Margin="8,0,2,0"
-                                    VerticalAlignment="Center" />
-                            <Button Content="卸载" Style="{StaticResource UninstallButtonStyle}"
-                                    FontSize="12" Padding="10,4" Click="BatchUninstall_Click"
-                                    ToolTip="卸载选中应用并删除数据" />
-                            <TextBlock Text="|" Foreground="#FFE5E7EB" Margin="8,0,2,0"
-                                    VerticalAlignment="Center" />
-                            <Button Content="清除数据" Style="{StaticResource ClearDataToolButtonStyle}"
-                                    FontSize="12" Padding="10,4" Click="BatchClearData_Click"
-                                    ToolTip="清除选中应用的账号、设置与缓存，不可撤销" />
-                            <Button Content="强制停止" Style="{StaticResource ForceStopToolButtonStyle}"
-                                    FontSize="12" Padding="10,4" Click="BatchForceStop_Click"
-                                    ToolTip="结束选中应用的进程，不会删除数据" />
-                            <TextBlock Text="|" Foreground="#FFE5E7EB" Margin="8,0,2,0"
-                                    VerticalAlignment="Center" />
-                            <Button Content="解析应用" Style="{StaticResource ResolveToolButtonStyle}"
-                                    FontSize="12" Padding="10,4" Click="BatchReResolve_Click"
-                                    ToolTip="从设备重新解析选中应用的名称、图标与版本" />
-                        </StackPanel>
-                    </StackPanel>
+                    <!-- 批量操作：按钮较多，WrapPanel 在窗口收窄时自动折行，避免被裁掉 -->
+                    <WrapPanel x:Name="batchButtonPanel" Grid.Column="1" Orientation="Horizontal"
+                               VerticalAlignment="Center" HorizontalAlignment="Right">
+                        <Button Style="{StaticResource ToggleButtonStyle}"
+                                FontSize="12" Padding="9,4" Click="BatchDisable_Click"
+                                ToolTip="停用选中应用：保留数据，可随时启用">
+                            <StackPanel Orientation="Horizontal">
+                                <Path Style="{StaticResource MenuIconInlinePath}" Data="{StaticResource IconBan}"
+                                      Width="14" Height="14" Stretch="Uniform" Margin="0,0,5,0"
+                                      VerticalAlignment="Center"/>
+                                <TextBlock Text="停用" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+                        <Button Style="{StaticResource EnableToolButtonStyle}"
+                                FontSize="12" Padding="9,4" Click="BatchEnable_Click"
+                                ToolTip="启用选中应用：恢复正常使用">
+                            <StackPanel Orientation="Horizontal">
+                                <Path Style="{StaticResource MenuIconInlinePath}" Data="{StaticResource IconPlay}"
+                                      Width="14" Height="14" Stretch="Uniform" Margin="0,0,5,0"
+                                      VerticalAlignment="Center"/>
+                                <TextBlock Text="启用" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+                        <Button Style="{StaticResource UninstallButtonStyle}"
+                                FontSize="12" Padding="9,4" Click="BatchUninstall_Click"
+                                ToolTip="卸载选中应用并删除数据">
+                            <StackPanel Orientation="Horizontal">
+                                <Path Style="{StaticResource MenuIconInlinePath}" Data="{StaticResource IconTrash}"
+                                      Width="14" Height="14" Stretch="Uniform" Margin="0,0,5,0"
+                                      VerticalAlignment="Center"/>
+                                <TextBlock Text="卸载" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+                        <Button Style="{StaticResource ClearDataToolButtonStyle}"
+                                FontSize="12" Padding="9,4" Click="BatchClearData_Click"
+                                ToolTip="清除选中应用的账号、设置与缓存，不可撤销">
+                            <StackPanel Orientation="Horizontal">
+                                <Path Style="{StaticResource MenuIconInlinePath}" Data="{StaticResource IconEraser}"
+                                      Width="14" Height="14" Stretch="Uniform" Margin="0,0,5,0"
+                                      VerticalAlignment="Center"/>
+                                <TextBlock Text="清除数据" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+                        <Button Style="{StaticResource ForceStopToolButtonStyle}"
+                                FontSize="12" Padding="9,4" Click="BatchForceStop_Click"
+                                ToolTip="结束选中应用的进程，不会删除数据">
+                            <StackPanel Orientation="Horizontal">
+                                <Path Style="{StaticResource MenuIconInlinePath}" Data="{StaticResource IconStop}"
+                                      Width="14" Height="14" Stretch="Uniform" Margin="0,0,5,0"
+                                      VerticalAlignment="Center"/>
+                                <TextBlock Text="强制停止" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+                        <Button Style="{StaticResource ExportToolButtonStyle}"
+                                FontSize="12" Padding="9,4" Click="BatchExport_Click"
+                                ToolTip="把选中应用安装包导出到本地文件夹">
+                            <StackPanel Orientation="Horizontal">
+                                <Path Style="{StaticResource MenuIconInlinePath}" Data="{StaticResource IconDownload}"
+                                      Width="14" Height="14" Stretch="Uniform" Margin="0,0,5,0"
+                                      VerticalAlignment="Center"/>
+                                <TextBlock Text="导出 APK" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+                        <Button Style="{StaticResource ResolveToolButtonStyle}"
+                                FontSize="12" Padding="9,4" Click="BatchReResolve_Click"
+                                ToolTip="从设备重新解析选中应用的名称、图标与版本">
+                            <StackPanel Orientation="Horizontal">
+                                <Path Style="{StaticResource MenuIconInlinePath}" Data="{StaticResource IconSearch}"
+                                      Width="14" Height="14" Stretch="Uniform" Margin="0,0,5,0"
+                                      VerticalAlignment="Center"/>
+                                <TextBlock Text="解析应用" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+                    </WrapPanel>
                 </Grid>
             </StackPanel>
         </Border>
@@ -367,23 +424,57 @@
                                             </StackPanel>
                                         </ScrollViewer>
                                     </Grid>
-                                    <TextBlock Text="{Binding PackageName}" FontSize="11.5" Foreground="#FF8A94A6"
+                                    <TextBlock Text="{Binding PackageName}" FontSize="11.5" Foreground="#FF6B7280"
                                            Margin="0,4,0,0" TextTrimming="CharacterEllipsis" />
                                 </StackPanel>
                             </Grid>
 
-                            <TextBlock Grid.Column="1" Text="处理中…" Foreground="#FF9CA3AF" FontSize="12"
+                            <TextBlock Grid.Column="1" Text="处理中…" Foreground="#FF6B7280" FontSize="12"
                                        VerticalAlignment="Center" Margin="10,0,0,0"
                                        Visibility="{Binding IsBusy, Converter={StaticResource BoolToVis}}" />
 
                             <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
-                                <Button Content="{Binding ActionText}" Style="{StaticResource ToggleButtonStyle}"
-                                        IsEnabled="{Binding IsNotBusy}" Click="ToggleApp_Click" />
-                                <Button Content="卸载" Style="{StaticResource UninstallButtonStyle}"
+                                <Button Style="{StaticResource ToggleButtonStyle}" ToolTip="{Binding ActionText}"
+                                        IsEnabled="{Binding IsNotBusy}" Click="ToggleApp_Click">
+                                    <StackPanel Orientation="Horizontal">
+                                        <!-- 图标随状态切换：可停用显示禁止，已停用显示可启用 -->
+                                        <Path Width="14" Height="14" Stretch="Uniform" Margin="0,0,5,0"
+                                              VerticalAlignment="Center">
+                                            <Path.Style>
+                                                <Style TargetType="{x:Type Path}" BasedOn="{StaticResource MenuIconInlinePath}">
+                                                    <Setter Property="Data" Value="{StaticResource IconBan}"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsDisabled}" Value="True">
+                                                            <Setter Property="Data" Value="{StaticResource IconPlay}"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Path.Style>
+                                        </Path>
+                                        <TextBlock Text="{Binding ActionText}" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Style="{StaticResource UninstallButtonStyle}"
                                         IsEnabled="{Binding IsNotBusy}" Click="UninstallApp_Click"
-                                        Visibility="{Binding IsInstalled, Converter={StaticResource BoolToVis}}" />
-                                <Button Content="更多" Style="{StaticResource MoreButtonStyle}"
-                                        IsEnabled="{Binding IsNotBusy}" Click="More_Click" />
+                                        Visibility="{Binding IsInstalled, Converter={StaticResource BoolToVis}}"
+                                        ToolTip="卸载该应用并删除数据">
+                                    <StackPanel Orientation="Horizontal">
+                                        <Path Style="{StaticResource MenuIconInlinePath}" Data="{StaticResource IconTrash}"
+                                              Width="14" Height="14" Stretch="Uniform" Margin="0,0,5,0"
+                                              VerticalAlignment="Center"/>
+                                        <TextBlock Text="卸载" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Style="{StaticResource MoreButtonStyle}"
+                                        IsEnabled="{Binding IsNotBusy}" Click="More_Click"
+                                        ToolTip="更多操作">
+                                    <StackPanel Orientation="Horizontal">
+                                        <Path Style="{StaticResource MenuIconInlinePath}" Data="{StaticResource IconSliders}"
+                                              Width="14" Height="14" Stretch="Uniform" Margin="0,0,5,0"
+                                              VerticalAlignment="Center"/>
+                                        <TextBlock Text="更多" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
                             </StackPanel>
                         </Grid>
                     </DataTemplate>
@@ -393,20 +484,21 @@
             <!-- 操作结果提示：默认隐藏，操作后显示最多 5 秒 -->
             <Border x:Name="actionTip" Visibility="Collapsed" HorizontalAlignment="Center"
                     VerticalAlignment="Bottom" Margin="0,0,0,12" MaxWidth="760"
-                    Background="#E60F172A" CornerRadius="8" Padding="14,7"
+                    Background="{StaticResource TipToastBackground}" CornerRadius="8" Padding="14,7"
                     IsHitTestVisible="False" Panel.ZIndex="2">
-                <TextBlock x:Name="actionTipText" Foreground="White" FontSize="12.5"
+                <TextBlock x:Name="actionTipText" Foreground="{StaticResource TipToastForeground}"
+                           FontSize="12.5" FontWeight="SemiBold"
                            TextWrapping="Wrap" TextAlignment="Center" />
             </Border>
 
-            <TextBlock x:Name="emptyHint" Text="没有符合条件的应用" Foreground="#FF9CA3AF"
+            <TextBlock x:Name="emptyHint" Text="没有符合条件的应用" Foreground="#FF6B7280"
                        HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" />
 
             <Border x:Name="loadingMask" Background="#E6F3F4F6" Visibility="Collapsed">
                 <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
                     <ProgressBar IsIndeterminate="True" Width="200" Height="4" BorderThickness="0"
                                  Foreground="#FF2A9FFF" Background="#FFE5E7EB" />
-                    <TextBlock x:Name="loadingText" Text="正在读取应用列表…" Foreground="#FF6B7280"
+                    <TextBlock x:Name="loadingText" Text="正在读取应用列表…" Foreground="#FF4B5563"
                                Margin="0,12,0,0" HorizontalAlignment="Center" />
                 </StackPanel>
             </Border>
@@ -414,14 +506,30 @@
 
         <!-- 状态栏 -->
         <Grid Grid.Row="2" Margin="4,10,4,0">
-            <TextBlock x:Name="statusText" Foreground="#FF6B7280" VerticalAlignment="Center"
+            <TextBlock x:Name="statusText" Foreground="#FF4B5563" VerticalAlignment="Center"
                        TextTrimming="CharacterEllipsis" Margin="0,0,220,0" />
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                <TextBlock x:Name="progressText" Foreground="#FF9CA3AF" VerticalAlignment="Center" Margin="0,0,8,0" />
-                <Button x:Name="stopBatchButton" Content="停止操作" FontSize="11" Padding="10,3"
-                        Style="{StaticResource MoreButtonStyle}" Visibility="Collapsed" Click="StopBatch_Click" />
-                <Button x:Name="stopResolveButton" Content="停止获取名称" FontSize="11" Padding="10,3"
-                        Style="{StaticResource MoreButtonStyle}" Visibility="Collapsed" Click="StopResolve_Click" />
+                <TextBlock x:Name="progressText" Foreground="#FF4B5563" VerticalAlignment="Center" Margin="0,0,8,0" />
+                <Button x:Name="stopBatchButton" FontSize="11" Padding="8,3"
+                        Style="{StaticResource MoreButtonStyle}" Visibility="Collapsed" Click="StopBatch_Click"
+                        ToolTip="当前命令执行完后停止后续操作">
+                    <StackPanel Orientation="Horizontal">
+                        <Path Style="{StaticResource MenuIconInlinePath}" Data="{StaticResource IconStop}"
+                              Width="12" Height="12" Stretch="Uniform" Margin="0,0,4,0"
+                              VerticalAlignment="Center"/>
+                        <TextBlock Text="停止操作" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
+                <Button x:Name="stopResolveButton" FontSize="11" Padding="8,3"
+                        Style="{StaticResource MoreButtonStyle}" Visibility="Collapsed" Click="StopResolve_Click"
+                        ToolTip="停止解析剩余应用的名称">
+                    <StackPanel Orientation="Horizontal">
+                        <Path Style="{StaticResource MenuIconInlinePath}" Data="{StaticResource IconCircleX}"
+                              Width="12" Height="12" Stretch="Uniform" Margin="0,0,4,0"
+                              VerticalAlignment="Center"/>
+                        <TextBlock Text="停止获取名称" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
             </StackPanel>
         </Grid>
         </Grid>

@@ -165,6 +165,15 @@ namespace AdbTools.RemoteControl
         /// <summary>同一档位连续取流失败的次数，达到 2 次才认定该档不可用。</summary>
         private int _failureCount;
 
+        /// <summary>该设备编码器已验证支持的最大采集长边；0 表示没有记录，从最高档开始试。</summary>
+        private int _captureLimit;
+
+        /// <summary>本次降级到的档位长边，等它真正出画面后再写入记录。</summary>
+        private int _pendingCaptureLimit;
+
+        /// <summary>正在由降级或记录回选改档，此时不应把切换当成用户主动上调档位。</summary>
+        private bool _autoSwitching;
+
         /// <summary>是否已记录过一次方向查询结果（用于确认轮询链路正常）。</summary>
         private bool _orientationProbeLogged;
 
@@ -524,6 +533,14 @@ namespace AdbTools.RemoteControl
 
             // 先取回该设备保存的窗口尺寸，首帧适配时直接按用户设定显示
             LoadSavedSize();
+
+            // 再取回该设备编码器验证过的最大采集长边：有记录就跳过不兼容的档位，
+            // 不必每次打开都从原画开始逐个降级
+            _captureLimit = RemoteWindowStore.LoadCaptureLimit(_deviceKey);
+            if (_captureLimit > 0)
+            {
+                LogToFile("已记录该设备可用采集长边 " + _captureLimit + "，启动时直接按它选档");
+            }
             // 分辨率查询放到后台线程（见 StartCaptureAsync），这里不做阻塞的 adb 调用
 
             // 窗口尺寸、深色背景与四行布局（状态栏 / 手机外框 / 虚拟按键栏 / 隐藏输入框）
@@ -791,8 +808,9 @@ namespace AdbTools.RemoteControl
                 if (!string.IsNullOrEmpty(msg) && msg.StartsWith("档位不兼容", StringComparison.Ordinal))
                 {
                     // scrcpy server 报编码器不支持后由自身 downsize 兜底，不会走"取流失败"；
-                    // 但降低 max_size 能让它原生编码、画面反而更清晰，这里同样依次向下找兼容档位
-                    Dispatcher.BeginInvoke(new Action(() => DowngradeResolution("设备编码器不支持当前档位")));
+                    // 但降低 max_size 能让它原生编码、画面反而更清晰，这里同样依次向下找兼容档位。
+                    // 这个信号来自编码器本身，降级后出画面就把长边记下来，下次打开直接跳过该档位
+                    Dispatcher.BeginInvoke(new Action(() => DowngradeResolution("设备编码器不支持当前档位", true)));
                 }
                 if (!string.IsNullOrEmpty(msg) && msg.StartsWith("取流片段", StringComparison.Ordinal))
                 {
@@ -913,6 +931,9 @@ namespace AdbTools.RemoteControl
             // 有画面进来就说明当前分辨率可用，清空失败/停滞计数，停止继续降档
             _stallCount = 0;
             _failureCount = 0;
+            // 降级后的档位真正出画面，才算验证通过，写入记录供下次直接使用。
+            // 放在这里而不是首帧分支：运行中降级时首帧早已上屏，也要能记录
+            SavePendingCaptureLimit();
 
             if (!_connected)
             {
@@ -1783,9 +1804,75 @@ namespace AdbTools.RemoteControl
                                 + "（设备原始长边 " + nativeLongSide + "）");
                         }
                     }
+
+                    // 裁剪完再按记录选档：此时才拿得到真实原生长边
+                    SelectPresetByCaptureLimit(nativeLongSide);
                 }));
             }
             catch { }
+        }
+
+        /// <summary>
+        /// 按记录的采集长边直接选中合适档位，避免每次打开都先按原画试一次再逐个降级。
+        /// 没有记录、或记录已经覆盖原生长边时保持原画。
+        /// </summary>
+        private void SelectPresetByCaptureLimit(int nativeLongSide)
+        {
+            if (_resolutionBox == null || _captureLimit <= 0) return;
+            if (_captureLimit >= nativeLongSide) return;
+
+            int bestIndex = -1;
+            int bestEffective = 0;
+            for (int i = 0; i < _resolutionBox.Items.Count; i++)
+            {
+                ResolutionPreset preset = _resolutionBox.Items[i] as ResolutionPreset;
+                int effective = EffectiveLongSide(preset, nativeLongSide);
+                // 取不超过记录值的最大一档，记录值本身来自某个档位，必定能命中
+                if (effective <= bestEffective || effective > _captureLimit) continue;
+                bestEffective = effective;
+                bestIndex = i;
+            }
+
+            if (bestIndex < 0) return;
+            ResolutionPreset target = _resolutionBox.Items[bestIndex] as ResolutionPreset;
+            // 先同步档位值，避免选中事件把这次应用当成用户切换而多重启一次
+            _presetLongSide = target.LongSide;
+            _resolutionBox.SelectedIndex = bestIndex;
+            LogToFile("直接使用记录档位 " + target.Name + "，跳过编码器不支持的更高档位");
+        }
+
+        /// <summary>档位实际采集长边：原画档等于设备原生长边，其余不超过原生。</summary>
+        private static int EffectiveLongSide(ResolutionPreset preset, int nativeLongSide)
+        {
+            if (preset == null || nativeLongSide <= 0) return 0;
+            return preset.LongSide <= 0 ? nativeLongSide : Math.Min(preset.LongSide, nativeLongSide);
+        }
+
+        /// <summary>
+        /// 降级后的档位出画面说明编码器支持它，把长边写入设备记录；
+        /// 下次打开直接选这一档，不必再从上往下试。写库放到线程池，不阻塞解码线程。
+        /// </summary>
+        private void SavePendingCaptureLimit()
+        {
+            int limit = _pendingCaptureLimit;
+            if (limit <= 0) return;
+            _pendingCaptureLimit = 0;
+
+            // 用户已经手动切到别的档位：这条待保存值不再对应当前正在验证的画面
+            int nativeLongSide = Math.Max(_deviceWidth, _deviceHeight);
+            int current = _presetLongSide <= 0
+                ? nativeLongSide
+                : Math.Min(_presetLongSide, nativeLongSide);
+            if (current != limit || limit == _captureLimit) return;
+
+            _captureLimit = limit;
+            string key = _deviceKey;
+            LogToFile("记录该设备可用采集长边：" + limit);
+            ThreadPool.QueueUserWorkItem(_ =>
+            {
+                try { RemoteWindowStore.SaveCaptureLimit(key, limit); }
+                catch (Exception ex) { LogToFile("保存采集长边记录失败：" + ex.Message); }
+            });
         }
 
         /// <summary>关闭窗口后取消"保持常亮"，恢复设备原有行为。</summary>
@@ -2366,6 +2453,15 @@ namespace AdbTools.RemoteControl
             _presetLongSide = longSide;
             _stallCount = 0;
             _failureCount = 0;
+
+            // 用户主动切到比记录更高的档位说明想试试更好画质：
+            // 这一档若真能出画面就提升记录，固件升级后编码器变强时下次打开会自动用上
+            if (!_autoSwitching && _captureLimit > 0)
+            {
+                int effective = EffectiveLongSide(item, Math.Max(_deviceWidth, _deviceHeight));
+                if (effective > _captureLimit) _pendingCaptureLimit = effective;
+            }
+
             ApplyResolutionChange();
         }
 
@@ -2447,8 +2543,9 @@ namespace AdbTools.RemoteControl
         /// <summary>
         /// 把分辨率降一档，并把确认不可用的档位从下拉菜单移除；
         /// 这样会一直往下找，直到某个档位能正常出画面为止。
+        /// persistLimit 为 true 时把降级后的长边记为待保存值，出画面后写入设备记录。
         /// </summary>
-        private void DowngradeResolution(string reason)
+        private void DowngradeResolution(string reason, bool persistLimit = false)
         {
             // 基于菜单里实际存在的档位找下一档：启动裁剪可能已移除设备达不到的高档位，
             // 不能再按静态数组 index+1 去找，否则找不到目标会卡住降级。
@@ -2468,8 +2565,15 @@ namespace AdbTools.RemoteControl
             if (nextPreset == null) return;
 
             LogToFile(reason + "，分辨率降级为 " + nextPreset.Name);
+            if (persistLimit)
+            {
+                // 先记下待保存值：只有这一档真的出了画面，才说明编码器支持它
+                _pendingCaptureLimit = EffectiveLongSide(nextPreset, Math.Max(_deviceWidth, _deviceHeight));
+            }
             // 一次只降一档，切过去重建取流真正验证；仍不兼容会再次收到信号继续往下降
-            _resolutionBox.SelectedItem = nextPreset;
+            _autoSwitching = true;
+            try { _resolutionBox.SelectedItem = nextPreset; }
+            finally { _autoSwitching = false; }
             // 切走后再移除旧档位，避免 ComboBox 自动改选造成一次无谓重启
             if (currentPreset != null) _resolutionBox.Items.Remove(currentPreset);
         }

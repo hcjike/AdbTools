@@ -57,6 +57,41 @@ namespace AdbTools.bean
         /// <summary>序列号是否已尝试读取过：失败时不反复查询，避免定时刷新持续发命令。</summary>
         private bool _keyQueried;
 
+        /// <summary>设备形态是否已尝试判定过：判定不出时不再重复查询。</summary>
+        private bool _kindQueried;
+
+        private DeviceKind _kind = DeviceKind.Phone;
+
+        /// <summary>
+        /// 设备形态：手机 / 平板 / TV。首次读设备信息时随品牌型号一起判定，
+        /// 判不出来的一律按手机显示，不影响其它功能。
+        /// </summary>
+        public DeviceKind Kind
+        {
+            get { return _kind; }
+            private set
+            {
+                if (_kind == value) return;
+                _kind = value;
+                OnPropertyChanged(nameof(Kind));
+                OnPropertyChanged(nameof(KindIconKey));
+            }
+        }
+
+        /// <summary>托盘菜单里的设备图标资源键，与主界面列表共用同一套几何。</summary>
+        public string KindIconKey
+        {
+            get
+            {
+                switch (_kind)
+                {
+                    case DeviceKind.Tablet: return "IconDeviceTablet";
+                    case DeviceKind.Tv: return "IconDeviceTv";
+                    default: return "IconDevicePhone";
+                }
+            }
+        }
+
         public bool IsWifiConnect { get; set; }
 
         public string ShowDeviceName { get; set; }
@@ -77,7 +112,8 @@ namespace AdbTools.bean
 
 
         /// <summary>
-        /// 刷新设备信息（品牌、型号、硬件序列号缺失时才查询，查询为异步，完成后自动更新界面）
+        /// 刷新设备信息（品牌、型号、硬件序列号、系统版本与设备形态缺失时才查询，
+        /// 查询为异步，完成后自动更新界面）
         /// </summary>
         public void Refresh()
         {
@@ -88,64 +124,75 @@ namespace AdbTools.bean
             // 序列号只查一次：个别设备取不到时不反复尝试，避免定时刷新持续发命令
             bool needKey = string.IsNullOrWhiteSpace(HardwareKey) && !_keyQueried;
             bool needSdk = SdkVersion <= 0;
+            bool needKind = !_kindQueried;
 
-            if (needBrand || needModel || needKey || needSdk)
+            if (needBrand || needModel || needKey || needSdk || needKind)
             {
-                QueryDeviceProps(needBrand, needModel, needKey, needSdk);
+                QueryDeviceProps(needBrand, needModel, needKey, needSdk, needKind);
             }
         }
 
         /// <summary>
-        /// 一次取回品牌、型号、硬件序列号与系统 SDK：都合并在同一条 shell 命令里，
-        /// 比分开查省几次 adb 往返。输出用 @@B / @@M / @@S / @@K / @@V 分段，
+        /// 一次取回品牌、型号、硬件序列号、系统 SDK 与设备形态：都合并在同一条 shell 命令里，
+        /// 比分开查省几次 adb 往返。输出用 @@B / @@M / @@S / @@K / @@V / @@C / @@Z / @@W 分段，
         /// 某个属性为空时也不会张冠李戴。
         /// </summary>
-        private void QueryDeviceProps(bool needBrand, bool needModel, bool needKey, bool needSdk)
+        private void QueryDeviceProps(bool needBrand, bool needModel, bool needKey, bool needSdk, bool needKind)
         {
             if (needKey)
             {
                 _keyQueried = true;
             }
+            if (needKind)
+            {
+                _kindQueried = true;
+            }
 
+            // 形态判定：先取系统自报的 characteristics（tv / tablet），
+            // 再取 wm size 与 wm density 作为平板判定的兜底，都不额外增加 adb 往返
             string command = MainWindow.adbPath + " -s " + SerialArg
                 + " shell \"echo @@B; getprop ro.product.brand; echo @@M; getprop ro.product.model"
                 + "; echo @@S; getprop ro.serialno; echo @@K; getprop ro.boot.serialno"
-                + "; echo @@V; getprop ro.build.version.sdk\"";
+                + "; echo @@V; getprop ro.build.version.sdk"
+                + "; echo @@C; getprop ro.build.characteristics"
+                + "; echo @@Z; wm size; echo @@W; wm density\"";
 
             CmdExecutor.ExecuteCommandAndReturnAsync(new[] { command }, result =>
             {
                 // 回调已在UI线程，可直接更新；解析失败时保留原值，避免名字被清空
-                string brand;
-                string model;
-                string serial;
-                string bootSerial;
-                int sdk;
-                ParseDeviceProps(result, out brand, out model, out serial, out bootSerial, out sdk);
+                DeviceProps props = new DeviceProps();
+                ParseDeviceProps(result, props);
 
                 bool changed = false;
-                if (needBrand && !string.IsNullOrWhiteSpace(brand))
+                if (needBrand && !string.IsNullOrWhiteSpace(props.Brand))
                 {
-                    DeviceBrand = brand;
+                    DeviceBrand = props.Brand;
                     changed = true;
                 }
-                if (needModel && !string.IsNullOrWhiteSpace(model))
+                if (needModel && !string.IsNullOrWhiteSpace(props.Model))
                 {
-                    DeviceModel = model;
+                    DeviceModel = props.Model;
                     changed = true;
                 }
 
                 if (needKey)
                 {
-                    string key = PickHardwareKey(serial, bootSerial);
+                    string key = PickHardwareKey(props.Serial, props.BootSerial);
                     if (key != null)
                     {
                         HardwareKey = key;
                     }
                 }
 
-                if (needSdk && sdk > 0)
+                if (needSdk && props.Sdk > 0)
                 {
-                    SdkVersion = sdk;
+                    SdkVersion = props.Sdk;
+                }
+
+                if (needKind)
+                {
+                    Kind = DetectKind(props.Characteristics, props.ScreenWidth, props.ScreenHeight, props.Density);
+                    changed = true;
                 }
 
                 if (changed)
@@ -170,18 +217,26 @@ namespace AdbTools.bean
             return null;
         }
 
+        /// <summary>一条 shell 命令取回的全部设备属性，解析结果先落在实例上再逐项采用。</summary>
+        private sealed class DeviceProps
+        {
+            public string Brand;
+            public string Model;
+            public string Serial;
+            public string BootSerial;
+            public int Sdk;
+            public string Characteristics;
+            public int ScreenWidth;
+            public int ScreenHeight;
+            public int Density;
+        }
+
         /// <summary>
         /// 解析 "echo @@B; getprop brand; echo @@M; getprop model; echo @@S; ..." 的输出：
         /// 跳过命令回显行，按分段标记取值，各段取最后一个有效行。
         /// </summary>
-        private static void ParseDeviceProps(string result, out string brand, out string model,
-            out string serial, out string bootSerial, out int sdk)
+        private static void ParseDeviceProps(string result, DeviceProps props)
         {
-            brand = null;
-            model = null;
-            serial = null;
-            bootSerial = null;
-            sdk = 0;
             if (string.IsNullOrEmpty(result))
             {
                 return;
@@ -205,20 +260,103 @@ namespace AdbTools.bean
                 if (line == "@@S") { section = "s"; continue; }
                 if (line == "@@K") { section = "k"; continue; }
                 if (line == "@@V") { section = "v"; continue; }
+                if (line == "@@C") { section = "c"; continue; }
+                if (line == "@@Z") { section = "z"; continue; }
+                if (line == "@@W") { section = "w"; continue; }
 
                 // 提示符行与 adb 错误信息都不是属性值
                 if (line.Contains(">") || LooksLikeError(line)) continue;
 
-                if (section == "b") brand = line;
-                else if (section == "m") model = line;
-                else if (section == "s") serial = line;
-                else if (section == "k") bootSerial = line;
+                if (section == "b") props.Brand = line;
+                else if (section == "m") props.Model = line;
+                else if (section == "s") props.Serial = line;
+                else if (section == "k") props.BootSerial = line;
                 else if (section == "v")
                 {
                     int value;
-                    if (int.TryParse(line, out value)) sdk = value;
+                    if (int.TryParse(line, out value)) props.Sdk = value;
+                }
+                else if (section == "c") props.Characteristics = line;
+                else if (section == "z")
+                {
+                    // wm size 可能连打 Physical / Override 两行，取第一行物理尺寸
+                    int width;
+                    int height;
+                    if (props.ScreenWidth == 0 && TryParseScreenSize(line, out width, out height))
+                    {
+                        props.ScreenWidth = width;
+                        props.ScreenHeight = height;
+                    }
+                }
+                else if (section == "w")
+                {
+                    if (props.Density == 0) props.Density = ParseDensity(line);
                 }
             }
+        }
+
+        /// <summary>
+        /// 判定设备形态：先看系统自报的 ro.build.characteristics（tv / tablet），
+        /// 没有明确声明时再按最小宽度 600dp 的官方口径，用 wm size 与 wm density 区分平板和手机。
+        /// 都判不出来的一律按手机处理，图标退回手机轮廓。
+        /// </summary>
+        private static DeviceKind DetectKind(string characteristics, int width, int height, int density)
+        {
+            if (HasCharacteristic(characteristics, "tv")) return DeviceKind.Tv;
+            if (HasCharacteristic(characteristics, "tablet")) return DeviceKind.Tablet;
+
+            if (width > 0 && height > 0 && density > 0)
+            {
+                double smallestWidthDp = Math.Min(width, height) * 160.0 / density;
+                if (smallestWidthDp >= 600)
+                {
+                    return DeviceKind.Tablet;
+                }
+            }
+            return DeviceKind.Phone;
+        }
+
+        /// <summary>ro.build.characteristics 是逗号分隔的标记串，按整词比较避免误命中。</summary>
+        private static bool HasCharacteristic(string characteristics, string value)
+        {
+            if (string.IsNullOrEmpty(characteristics)) return false;
+
+            foreach (string token in characteristics.Split(','))
+            {
+                if (string.Equals(token.Trim(), value, StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /// <summary>解析 wm size 的 "Physical size: 1080x2400" 形式。</summary>
+        private static bool TryParseScreenSize(string value, out int width, out int height)
+        {
+            width = 0;
+            height = 0;
+            if (string.IsNullOrEmpty(value)) return false;
+
+            int colon = value.IndexOf(':');
+            string text = colon >= 0 ? value.Substring(colon + 1) : value;
+            string[] parts = text.Trim().Split('x');
+            if (parts.Length != 2) return false;
+
+            return int.TryParse(parts[0].Trim(), out width)
+                && int.TryParse(parts[1].Trim(), out height)
+                && width > 0 && height > 0;
+        }
+
+        /// <summary>解析 wm density 的 "Physical density: 420" 形式，取不到时返回 0。</summary>
+        private static int ParseDensity(string value)
+        {
+            if (string.IsNullOrEmpty(value)) return 0;
+
+            int colon = value.IndexOf(':');
+            string text = colon >= 0 ? value.Substring(colon + 1) : value;
+            int density;
+            return int.TryParse(text.Trim(), out density) ? density : 0;
         }
 
         /// <summary>
@@ -264,5 +402,20 @@ namespace AdbTools.bean
             brush.Freeze();
             return brush;
         }
+    }
+
+    /// <summary>
+    /// 设备形态：设备列表与托盘按它挑选手机 / 平板 / TV 图标，连接方式仍由颜色区分。
+    /// </summary>
+    public enum DeviceKind
+    {
+        /// <summary>手机，也是判定不出形态时的默认值。</summary>
+        Phone,
+
+        /// <summary>平板：系统声明 tablet，或最小宽度达到 600dp。</summary>
+        Tablet,
+
+        /// <summary>TV：系统声明 tv 的电视与 Android TV 设备。</summary>
+        Tv
     }
 }

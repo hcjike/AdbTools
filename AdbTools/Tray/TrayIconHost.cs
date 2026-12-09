@@ -73,6 +73,8 @@ namespace AdbTools.Tray
             _staticItems.Add(_refreshIntervalMenuItem);
             _staticItems.Add(_notifyMenuItem);
             _staticItems.Add(_autoStartMenuItem);
+            // 「重启 adb 服务」是全局维护动作，与上面的日常操作分开一段
+            _staticItems.Add(new Separator());
             _staticItems.Add(CreateItem("重启 adb 服务", (s, e) => App.MainWindowInstance?.TrayRestartAdbServer(), "IconReset"));
             // 「断开所有设备」已包含在每台设备的右键菜单里，这里不再重复一项
             _staticItems.Add(new Separator());
@@ -178,7 +180,8 @@ namespace AdbTools.Tray
                 // 名字被截断时，悬停可看到完整的设备名、连接方式与连接标识
                 ToolTip = BuildDeviceToolTip(device)
             };
-            MenuIcon.SetIcon(entry, "IconPhone");
+            // 图标形状跟随设备形态，颜色仍由列表页的连接方式徽章表达
+            MenuIcon.SetIcon(entry, device.KindIconKey);
             // 二级菜单在悬停约 400ms 后展开，提示提前一点点出现并停留更久，免得还没看清就被挡住
             ToolTipService.SetInitialShowDelay(entry, 300);
             ToolTipService.SetShowDuration(entry, 30000);

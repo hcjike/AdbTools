@@ -120,6 +120,12 @@ namespace AdbTools.Windows
         private volatile int _minLevel;
         private volatile string _keyword = string.Empty;
         private volatile bool _tailDisabled;
+
+        /// <summary>设备 logcat 不认 --uid 时置位，之后改用 pid 过滤。</summary>
+        private volatile bool _uidDisabled;
+
+        /// <summary>设备 logcat 不认 --pid 时置位，之后一律退回全部进程。</summary>
+        private volatile bool _pidDisabled;
         private bool _suppressAutoWrapEvent;
         private int _streamGeneration;
 
@@ -131,12 +137,9 @@ namespace AdbTools.Windows
 
         /// <summary>
         /// 按 UID 过滤时使用的 uid，0 表示不用。
-        /// 应用当前没有运行时 pid 查不到，用 UID 过滤依然能收到它之后启动产生的日志。
+        /// 首选它是因为 UID 由安装时分配、不随进程重启变化，应用没在运行也能收到它之后启动的日志。
         /// </summary>
         private volatile int _uidFilter;
-
-        /// <summary>包名 → uid，来自 pm list packages -U，应用没进程时用它退回 UID 过滤。</summary>
-        private readonly Dictionary<string, int> _packageUid = new Dictionary<string, int>(StringComparer.Ordinal);
 
         /// <summary>当前过滤的包名，用于「重连」时重新解析 pid（进程重启后 pid 会变）。</summary>
         private string _processPackage;
@@ -160,6 +163,9 @@ namespace AdbTools.Windows
 
         private DispatcherTimer _flushTimer;
         private DispatcherTimer _filterTimer;
+
+        /// <summary>窗口内轻提示的自动隐藏计时器。</summary>
+        private DispatcherTimer _toastTimer;
 
         public DeviceLogWindow(string adbPath, string serial, string deviceName, string initialKeyword = null)
         {
@@ -207,6 +213,25 @@ namespace AdbTools.Windows
                 _keyword = filterBox.Text.Trim();
                 RebuildView();
             };
+
+            _toastTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
+            _toastTimer.Tick += (s, e) =>
+            {
+                _toastTimer.Stop();
+                toastTip.Visibility = Visibility.Collapsed;
+            };
+        }
+
+        /// <summary>窗口内轻提示：底部居中浮一层，5 秒后自动收起，新提示直接覆盖旧的。</summary>
+        private void ShowToast(string text)
+        {
+            if (_closing || string.IsNullOrWhiteSpace(text)) return;
+
+            toastTipText.Text = text;
+            toastTip.Visibility = Visibility.Visible;
+
+            _toastTimer.Stop();
+            _toastTimer.Start();
         }
 
         private void Window_Loaded(object sender, RoutedEventArgs e)
@@ -258,6 +283,7 @@ namespace AdbTools.Windows
             Interlocked.Increment(ref _streamGeneration);
             try { _flushTimer?.Stop(); } catch { }
             try { _filterTimer?.Stop(); } catch { }
+            try { _toastTimer?.Stop(); } catch { }
             KillProcessCore();
         }
 
@@ -703,36 +729,21 @@ namespace AdbTools.Windows
             _loadingPackages = true;
 
             CmdExecutor.ExecuteCommandAndReturnAsync(
-                // 带 -U 一次拿到 uid：应用没在运行时用它退回 UID 过滤
-                new[] { _adbPath + " -s " + Globals.QuoteSerial(_serial) + " shell pm list packages -U" },
+                // 只要包名：过滤统一走 pid，不再依赖 logcat 的 --uid
+                new[] { _adbPath + " -s " + Globals.QuoteSerial(_serial) + " shell pm list packages" },
                 result =>
                 {
                     _loadingPackages = false;
 
                     List<string> packages = new List<string>();
-                    _packageUid.Clear();
 
                     foreach (string raw in result.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
                     {
                         string line = raw.Trim();
                         if (!line.StartsWith("package:", StringComparison.Ordinal)) continue;
 
-                        // pm list packages -U 的输出形如：package:com.xxx uid:10123
-                        string body = line.Substring("package:".Length).Trim();
-                        string name = body;
-
-                        int uidAt = body.IndexOf(" uid:", StringComparison.Ordinal);
-                        if (uidAt > 0)
-                        {
-                            name = body.Substring(0, uidAt).Trim();
-
-                            int uid;
-                            if (int.TryParse(body.Substring(uidAt + " uid:".Length).Trim(), out uid) && uid > 0)
-                            {
-                                _packageUid[name] = uid;
-                            }
-                        }
-
+                        // pm list packages 的输出形如：package:com.xxx
+                        string name = line.Substring("package:".Length).Trim();
                         if (name.Length > 0) packages.Add(name);
                     }
 
@@ -785,19 +796,22 @@ namespace AdbTools.Windows
                 return;
             }
 
-            // 先把输入框切到选中值：查 pid 是异步的，这段时间里任何一次失焦都会把旧文字还原回去，
+            // 先把输入框切到选中值：查 uid/pid 是异步的，这段时间里任何一次失焦都会把旧文字还原回去，
             // 表现就是「选了但马上变成全部进程」
             SetProcessText(value);
 
-            // pidof 与系统版本一次问完：Android 7.0 以下没有 logcat --pid，提前拦下比让日志流空跑更清楚
-            string script = "echo @@P; pidof " + value + "; echo @@S; getprop ro.build.version.sdk";
+            // uid、pid、系统版本一次问完：Android 7.0 以下两个过滤选项都没有，提前拦下比让日志流空跑更清楚
+            string script = "echo @@P; pidof " + value
+                + "; echo @@U; pm list packages -U " + value
+                + "; echo @@S; getprop ro.build.version.sdk";
             CmdExecutor.ExecuteCommandAndReturnAsync(
                 new[] { _adbPath + " -s " + Globals.QuoteSerial(_serial) + " shell \"" + script + "\"" },
                 result =>
                 {
                     string pidText;
+                    string uidText;
                     string sdkText;
-                    ParseMarkedValue(result, out pidText, out sdkText);
+                    ParseMarkedValue(result, out pidText, out uidText, out sdkText);
 
                     int sdk;
                     if (int.TryParse((sdkText ?? string.Empty).Trim(), out sdk) && sdk > 0 && sdk < 24)
@@ -809,47 +823,62 @@ namespace AdbTools.Windows
                         ClearLocal();
                         StartStream();
 
-                        UpdateStatus("设备为 Android " + sdk + "，不支持 logcat 按进程过滤，仍显示全部进程日志");
+                        UpdateStatus("设备为 Android " + sdk + "，不支持 logcat 按应用过滤，仍显示全部进程日志");
                         return;
                     }
 
                     int pid = ParseFirstPid(pidText);
-                    if (pid <= 0)
+                    int uid = ParsePackageUid(uidText, value);
+
+                    // 首选 UID：安装时分配、不随进程重启变化，应用没在运行也能收到它之后启动的日志
+                    if (!_uidDisabled && uid > 0)
                     {
-                        // 应用没在跑：pidof 查不到，改用 UID 过滤，它之后启动的日志也能收到
-                        int uid;
-                        if (_packageUid.TryGetValue(value, out uid) && uid > 0)
-                        {
-                            _processPackage = value;
-                            _pidFilter = 0;
-                            _uidFilter = uid;
-                            SetProcessText(value);
-
-                            ClearLocal();
-                            StartStream();
-                            UpdateStatus("应用「" + value + "」当前没有运行中的进程，已按 UID " + uid
-                                + " 过滤，它启动后的日志会显示在这里");
-                            return;
-                        }
-
-                        _processPackage = null;
+                        _processPackage = value;
                         _pidFilter = 0;
-                        _uidFilter = 0;
-                        SetProcessText(AllProcessesText);
+                        _uidFilter = uid;
+                        SetProcessText(value);
 
                         ClearLocal();
                         StartStream();
-                        UpdateStatus("应用「" + value + "」当前没有运行中的进程，仍显示全部进程日志");
+                        UpdateStatus(pid > 0
+                            ? "应用「" + value + "」已按 UID " + uid + " 过滤"
+                            : "应用「" + value + "」当前没有运行，已按 UID " + uid + " 过滤，它启动后的日志会显示在这里");
                         return;
                     }
 
-                    _processPackage = value;
-                    _pidFilter = pid;
+                    // 其次 PID：UID 被设备否决或查不到时的退路，只对当前这一个进程有效
+                    if (!_pidDisabled && pid > 0)
+                    {
+                        _processPackage = value;
+                        _pidFilter = pid;
+                        _uidFilter = 0;
+                        SetProcessText(value);
+
+                        ClearLocal();
+                        StartStream();
+                        UpdateStatus("应用「" + value + "」已按 PID " + pid + " 过滤");
+                        return;
+                    }
+
+                    // 两条路都断了：要么设备不认这两个选项，要么应用没在运行又查不到 uid
+                    _processPackage = null;
+                    _pidFilter = 0;
                     _uidFilter = 0;
-                    SetProcessText(value);
+                    SetProcessText(AllProcessesText);
 
                     ClearLocal();
                     StartStream();
+
+                    if (_uidDisabled && _pidDisabled)
+                    {
+                        UpdateStatus("该设备的 logcat 不支持按应用过滤，仍显示全部进程日志");
+                        ShowToast("该设备的 logcat 既不支持按 UID 也不支持按 PID 过滤，"
+                            + "暂时只能显示全部进程日志");
+                    }
+                    else
+                    {
+                        UpdateStatus("应用「" + value + "」当前没有可用的过滤依据，仍显示全部进程日志");
+                    }
                 },
                 err =>
                 {
@@ -871,10 +900,12 @@ namespace AdbTools.Windows
             return 0;
         }
 
-        /// <summary>按 @@P / @@S 标记拆出 pidof 与系统版本两段输出。</summary>
-        private static void ParseMarkedValue(string output, out string pidText, out string sdkText)
+        /// <summary>按 @@P / @@U / @@S 标记拆出 pidof、包名与 uid、系统版本三段输出。</summary>
+        private static void ParseMarkedValue(string output,
+            out string pidText, out string uidText, out string sdkText)
         {
             pidText = string.Empty;
+            uidText = string.Empty;
             sdkText = string.Empty;
             if (string.IsNullOrWhiteSpace(output)) return;
 
@@ -893,8 +924,36 @@ namespace AdbTools.Windows
                 }
 
                 if (section == "P") pidText += line;
+                else if (section == "U") uidText += line + "\n";
                 else if (section == "S") sdkText += line;
             }
+        }
+
+        /// <summary>
+        /// 从 pm list packages -U 的输出里取指定包名的 uid，形如 package:com.xxx uid:10123。
+        /// 部分设备不认包名过滤参数，会把整份列表吐出来，这里按行精确匹配包名即可兼容。
+        /// </summary>
+        private static int ParsePackageUid(string output, string package)
+        {
+            if (string.IsNullOrWhiteSpace(output) || string.IsNullOrEmpty(package)) return 0;
+
+            string prefix = "package:" + package;
+            foreach (string raw in output.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                string line = raw.Trim();
+                if (!line.StartsWith(prefix, StringComparison.Ordinal)) continue;
+
+                // 包名后面必须紧跟空白，避免 com.foo 命中 com.foobar
+                if (line.Length > prefix.Length && !char.IsWhiteSpace(line[prefix.Length])) continue;
+
+                int uidAt = line.IndexOf(" uid:", StringComparison.Ordinal);
+                if (uidAt < 0) return 0;
+
+                int uid;
+                string tail = line.Substring(uidAt + " uid:".Length).Trim();
+                return int.TryParse(tail, out uid) && uid > 0 ? uid : 0;
+            }
+            return 0;
         }
 
         private static string FirstLineOf(string text)
@@ -1097,8 +1156,8 @@ namespace AdbTools.Windows
                 sb.AppendLine("进程：" + (string.IsNullOrEmpty(_processPackage)
                     ? "-"
                     : _processPackage
-                      + (_pidFilter > 0 ? "（pid " + _pidFilter + "）"
-                          : (_uidFilter > 0 ? "（uid " + _uidFilter + "，未运行）" : "（未过滤）"))));
+                      + (_uidFilter > 0 ? "（uid " + _uidFilter + "）"
+                          : (_pidFilter > 0 ? "（pid " + _pidFilter + "）" : "（未过滤）"))));
                 sb.AppendLine("关键字：" + (_keyword.Length > 0 ? _keyword : "-"));
                 sb.AppendLine(new string('-', 60));
                 foreach (LogLine line in _visible)
@@ -1161,12 +1220,12 @@ namespace AdbTools.Windows
             if (_closing || generation != _streamGeneration) return;
 
             bool useTail = !_tailDisabled;
-            int pid = _pidFilter;
-            int uid = _uidFilter;
+            int pid = _pidDisabled ? 0 : _pidFilter;
+            int uid = _uidDisabled ? 0 : _uidFilter;
             string arguments = "-s " + Globals.QuoteSerial(_serial)
                 + " logcat -b " + _buffer
-                + (pid > 0 ? " --pid=" + pid : string.Empty)
                 + (uid > 0 ? " --uid=" + uid : string.Empty)
+                + (pid > 0 ? " --pid=" + pid : string.Empty)
                 + (useTail ? " -T " + InitialTailLines : string.Empty)
                 + " -v threadtime";
 
@@ -1213,7 +1272,7 @@ namespace AdbTools.Windows
             }
             UpdateStatusOnUi("日志流已启动");
 
-            _reader = new Thread(() => ReaderLoop(process, generation, useTail, stderr, stderrLock))
+            _reader = new Thread(() => ReaderLoop(process, generation, useTail, pid, uid, stderr, stderrLock))
             {
                 IsBackground = true,
                 Name = "device-logcat"
@@ -1221,7 +1280,7 @@ namespace AdbTools.Windows
             _reader.Start();
         }
 
-        private void ReaderLoop(Process process, int generation, bool useTail,
+        private void ReaderLoop(Process process, int generation, bool useTail, int pid, int uid,
             StringBuilder stderr, object stderrLock)
         {
             try
@@ -1240,29 +1299,103 @@ namespace AdbTools.Windows
 
             if (_closing || generation != _streamGeneration) return;
 
-            if (useTail && !_tailDisabled)
+            string errorText;
+            lock (stderrLock) errorText = stderr.ToString();
+
+            // 老设备的 logcat 可能没有 --uid / --pid，带上就直接报 Unknown option 退出。
+            // 按 UID → PID → 全部的顺序逐级退，别让用户对着一条报错干瞪眼。
+            if (IsUnknownLogcatOption(errorText))
             {
-                string errorText;
-                lock (stderrLock) errorText = stderr.ToString();
-                if (IsUnsupportedTailOption(errorText))
+                if (uid > 0 && MentionsOption(errorText, "--uid"))
                 {
-                    _tailDisabled = true;
-                    UpdateStatusOnUi("设备 logcat 不支持 -T，已切换到兼容模式");
-                    StartStream();
+                    _uidDisabled = true;
+                    _uidFilter = 0;
+                    RetryWithNextChoice("该设备的 logcat 不支持按 UID 过滤，已改用进程过滤");
                     return;
                 }
+
+                if (pid > 0 && MentionsOption(errorText, "--pid"))
+                {
+                    _pidDisabled = true;
+                    _pidFilter = 0;
+                    RetryWithNextChoice("该设备的 logcat 不支持按进程过滤，已改为显示全部进程");
+                    return;
+                }
+            }
+
+            if (useTail && !_tailDisabled && IsUnknownLogcatOption(errorText))
+            {
+                _tailDisabled = true;
+                UpdateStatusOnUi("设备 logcat 不支持 -T，已切换到兼容模式");
+                StartStream();
+                return;
             }
 
             UpdateStatusOnUi("日志流已结束，设备可能已断开，可点「重连」");
         }
 
-        private static bool IsUnsupportedTailOption(string stderr)
+        /// <summary>
+        /// 退回全部进程：输入框、缓存一起复位后重开流，否则界面还挂着包名，
+        /// 看着像过滤仍然生效，实际收到的却是全部日志。
+        /// </summary>
+        private void FallBackToAllProcesses(string hint)
+        {
+            try
+            {
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    if (_closing) return;
+                    SetProcessText(AllProcessesText);
+                    ClearLocal();
+                    UpdateStatus(hint);
+                    StartStream();
+                }));
+            }
+            catch { }
+        }
+
+        /// <summary>
+        /// 某个过滤选项被设备否决后重来一次：还记着包名就重新解析、走下一级过滤，
+        /// 包名已经不在了就直接退到全部进程。
+        /// </summary>
+        private void RetryWithNextChoice(string hint)
+        {
+            string package = _processPackage;
+            if (string.IsNullOrEmpty(package))
+            {
+                FallBackToAllProcesses(hint);
+                return;
+            }
+
+            try
+            {
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    if (_closing) return;
+                    _pidFilter = 0;
+                    _uidFilter = 0;
+                    UpdateStatus(hint);
+                    ApplyProcessFilter(package);
+                }));
+            }
+            catch { }
+        }
+
+        /// <summary>logcat 不认识某个命令行选项时的固定报错：Unknown option / unrecognized option。</summary>
+        private static bool IsUnknownLogcatOption(string stderr)
         {
             if (string.IsNullOrEmpty(stderr)) return false;
             return stderr.IndexOf("unrecognized option", StringComparison.OrdinalIgnoreCase) >= 0
                 || stderr.IndexOf("unknown option", StringComparison.OrdinalIgnoreCase) >= 0
                 || stderr.IndexOf("invalid option", StringComparison.OrdinalIgnoreCase) >= 0
                 || stderr.IndexOf("bad option", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        /// <summary>报错里是否点到了某个具体选项，用来判断该退哪一项过滤。</summary>
+        private static bool MentionsOption(string stderr, string option)
+        {
+            return !string.IsNullOrEmpty(stderr)
+                && stderr.IndexOf(option, StringComparison.OrdinalIgnoreCase) >= 0;
         }
 
         private void KillProcessCore()
@@ -1516,13 +1649,13 @@ namespace AdbTools.Windows
 
             string text = hint ??
                 ("缓冲 " + _buffer + "    共接收 " + rawCount + " 行，显示 " + _visible.Count + " 行");
-            if (hint == null && _pidFilter > 0)
-            {
-                text += "    PID " + _pidFilter;
-            }
             if (hint == null && _uidFilter > 0)
             {
                 text += "    UID " + _uidFilter;
+            }
+            if (hint == null && _pidFilter > 0)
+            {
+                text += "    PID " + _pidFilter;
             }
             if (hint == null && _paused) text += "（已暂停）";
 

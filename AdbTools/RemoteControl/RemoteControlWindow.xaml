@@ -447,17 +447,23 @@
             <!-- 操作提示浮层：短暂提示，5 秒后自动隐藏，不参与启动/息屏卡片的状态判断。
                  带产物路径时（截图/录像完成）可点击打开所在文件夹，这时才参与命中测试，
                  避免平时挡住画面上的点击注入 -->
-            <Border x:Name="_toast" Background="#EE1A1A22" BorderBrush="#FF3F3F46" BorderThickness="1"
+            <Border x:Name="_toast" Background="{StaticResource TipToastBackground}"
+                    BorderBrush="#FF1E88E5" BorderThickness="1"
                     CornerRadius="8" Padding="14,8" Margin="0,0,0,16"
                     HorizontalAlignment="Center" VerticalAlignment="Bottom"
                     Visibility="Collapsed" IsHitTestVisible="False"
                     MouseLeftButtonUp="Toast_Click">
                 <StackPanel>
-                    <TextBlock x:Name="_toastText" Foreground="#FFF2F2F2" FontSize="12.5"
+                    <TextBlock x:Name="_toastText" Foreground="{StaticResource TipToastForeground}"
+                               FontSize="12.5" FontWeight="SemiBold"
                                TextAlignment="Center" TextWrapping="Wrap" MaxWidth="420" />
-                    <TextBlock x:Name="_toastAction" Text="点击打开所在文件夹"
-                               Foreground="#FF6EA8FF" FontSize="12" TextAlignment="Center"
-                               Margin="0,4,0,0" Visibility="Collapsed" />
+                    <!-- 可点击提示做成白底蓝字的胶囊按钮：浅色文字压在蓝底上分不出可点击，
+                         按钮形状本身就是"这里能点"的信号 -->
+                    <Border x:Name="_toastAction" Visibility="Collapsed" HorizontalAlignment="Center"
+                            Margin="0,7,0,0" Background="White" CornerRadius="9" Padding="10,2">
+                        <TextBlock Text="打开文件所在文件夹" Foreground="#FF2A9FFF" FontSize="12"
+                                   FontWeight="SemiBold" TextAlignment="Center"/>
+                    </Border>
                 </StackPanel>
             </Border>
         </Grid>

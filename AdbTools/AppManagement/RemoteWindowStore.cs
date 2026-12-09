@@ -102,6 +102,82 @@ namespace AdbTools
             }
         }
 
+        /// <summary>
+        /// 保存该设备编码器已验证支持的最大采集长边。下次打开远程控制时按它裁剪档位，
+        /// 不必再从最高档一路试到能出画面为止。传 0 表示清除记录。
+        /// </summary>
+        public static void SaveCaptureLimit(string deviceKey, int longSide)
+        {
+            if (string.IsNullOrEmpty(deviceKey) || longSide < 0)
+            {
+                return;
+            }
+
+            try
+            {
+                using (SQLiteConnection connection = AppStore.OpenConnection())
+                {
+                    if (connection == null) return;
+
+                    using (SQLiteCommand command = connection.CreateCommand())
+                    {
+                        command.CommandText =
+                            "INSERT INTO remote_window(device_key, max_capture_long_side, updated_at) " +
+                            "VALUES(@d, @l, @t) " +
+                            "ON CONFLICT(device_key) DO UPDATE SET max_capture_long_side = @l, updated_at = @t;";
+                        command.Parameters.AddWithValue("@d", AppDeviceKey.Normalize(deviceKey));
+                        command.Parameters.AddWithValue("@l", longSide);
+                        command.Parameters.AddWithValue("@t", DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+                        command.ExecuteNonQuery();
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                AppLog.Write("保存远程控制编码能力失败：{0}", ex.Message);
+            }
+        }
+
+        /// <summary>读取该设备记录的最大采集长边；没有记录或记录为 0 时返回 0。</summary>
+        public static int LoadCaptureLimit(string deviceKey)
+        {
+            if (string.IsNullOrEmpty(deviceKey))
+            {
+                return 0;
+            }
+
+            try
+            {
+                using (SQLiteConnection connection = AppStore.OpenConnection())
+                {
+                    if (connection == null) return 0;
+
+                    using (SQLiteCommand command = connection.CreateCommand())
+                    {
+                        command.CommandText =
+                            "SELECT max_capture_long_side FROM remote_window WHERE device_key = @d LIMIT 1;";
+                        command.Parameters.AddWithValue("@d", AppDeviceKey.Normalize(deviceKey));
+
+                        using (SQLiteDataReader reader = command.ExecuteReader())
+                        {
+                            if (!reader.Read() || reader.IsDBNull(0))
+                            {
+                                return 0;
+                            }
+
+                            int value = reader.GetInt32(0);
+                            return value > 0 ? value : 0;
+                        }
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                AppLog.Write("读取远程控制编码能力失败：{0}", ex.Message);
+                return 0;
+            }
+        }
+
         private static double ReadDouble(SQLiteDataReader reader, int index)
         {
             return reader.IsDBNull(index) ? 0 : reader.GetDouble(index);
