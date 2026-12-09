@@ -1178,6 +1178,18 @@ namespace AdbTools.Windows
             // 传入设备来源：安装窗口据此提供「同时装到其他设备」的批量分发
             ApkInstallWindow window = new ApkInstallWindow(paths, device, adbPath, GetConnectedDevices);
             window.Show();
+
+            // 主窗口收在托盘或最小化时，新开的安装窗口没有宿主、又不在任务栏，
+            // 单纯 Show 可能停在其它窗口后面，看起来像“点了没反应”，这里强制提到前台
+            if (!IsVisible || WindowState == WindowState.Minimized)
+            {
+                bool topmost = window.Topmost;
+                window.Topmost = true;
+                window.Topmost = false;
+                window.Topmost = topmost;
+            }
+            window.Activate();
+            window.Focus();
         }
 
         /// <summary>当前列表中的全部设备（含被分发的目标），由安装窗口自行排除自身。</summary>
@@ -2123,7 +2135,9 @@ namespace AdbTools.Windows
             RoutedEventArgs args = new RoutedEventArgs();
             switch (action)
             {
-                case "installApkItem": installApkItem_Click(this, args); break;
+                // 托盘里不弹系统文件选择框：主窗口可能收在托盘，没有宿主的选择框容易打不开；
+                // 直接打开空的安装窗口，由用户点窗口内的按钮添加 APK
+                case "installApkItem": TrayOpenApkInstall(target); break;
                 case "remoteControlItem": remoteControlItem_Click(this, args); break;
                 case "appList": appList_Click(this, args); break;
                 case "fileManagerItem": fileManagerItem_Click(this, args); break;
