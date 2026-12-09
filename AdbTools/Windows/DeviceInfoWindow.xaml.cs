@@ -134,6 +134,17 @@ namespace AdbTools.Windows
             public string Detail { get; set; }
         }
 
+        /// <summary>CPU 占用最高的若干个进程，按占整机 CPU 的百分比降序排列。</summary>
+        public List<ProcessCpuReading> Processes { get; set; } = new List<ProcessCpuReading>();
+
+        /// <summary>一条进程 CPU 占用。</summary>
+        public sealed class ProcessCpuReading
+        {
+            public string Name { get; set; }
+            public string Value { get; set; }
+            public double Percent { get; set; }
+        }
+
         public string NetworkInterface { get; set; }
         public string IpAddress { get; set; }
 
@@ -185,6 +196,9 @@ namespace AdbTools.Windows
                 // CPU 使用率要两轮采样：第一次放在这里，第二次放到命令末尾，
                 // 中间的命令天然构成间隔，省掉固定的 sleep 等待
                 + "; echo @@CPUSTAT; grep '^cpu' /proc/stat"
+                // 进程 CPU 占用：第一轮快照，和第二轮之间隔着频率、网络、屏幕等命令，
+                // 用这段天然间隔算差值，不额外 sleep；一次批量读全部进程，避免逐个起子进程
+                + "; echo @@PROC1; cat /proc/[0-9]*/stat 2>/dev/null"
                 // 各核心的当前频率与最高频率：一次 grep 批量读，
                 // 不要按核心起子进程，8 核能省掉二十多次 fork
                 + "; echo @@FREQ; grep -H . /sys/devices/system/cpu/cpu*/cpufreq/scaling_cur_freq /sys/devices/system/cpu/cpu*/cpufreq/cpuinfo_max_freq /sys/devices/system/cpu/cpu*/cpufreq/scaling_max_freq 2>/dev/null"
@@ -205,7 +219,13 @@ namespace AdbTools.Windows
                 // thermalservice 顺带给出「Thermal Status」温控等级，所以每次都读一遍；
                 // thermal_zone 读不到时（部分机型限制权限）它也充当温度兜底。
                 // 不用 { } 分组，cmd 转发参数时会破坏大括号
-                + "; echo @@THS; dumpsys thermalservice 2>/dev/null";
+                + "; echo @@THS; dumpsys thermalservice 2>/dev/null"
+                // 第二轮进程快照放到最后：和第一轮之间隔着频率、网络、屏幕、温度的整段命令，
+                // 采样窗口够长，进程占用才不会因为 jiffies 只涨一两跳而全是 0。
+                // 顺带一次批量读 cmdline：stat 里的 comm 会被截断，套壳应用还会丢掉包名前缀，
+                // 用 cmdline 首段才能显示完整进程名或包名
+                + "; echo @@PROC2; cat /proc/[0-9]*/stat 2>/dev/null"
+                + "; grep -a -H . /proc/[0-9]*/cmdline 2>/dev/null";
 
             return adbPath + " -s " + serialArg + " shell \"" + script + "\"";
         }
@@ -221,6 +241,8 @@ namespace AdbTools.Windows
                 "echo @@T; cat /proc/uptime"
                 // 第一次 CPU 采样放在开头，第二次放末尾，中间的命令充当采样间隔
                 + "; echo @@CPUSTAT; grep '^cpu' /proc/stat"
+                // 进程占用同样两轮快照，间隔由中间的电池、内存、温度等命令构成
+                + "; echo @@PROC1; cat /proc/[0-9]*/stat 2>/dev/null"
                 + "; echo @@BAT; dumpsys battery"
                 // 满电容量与设计容量一起读：健康度要两者都在才能算，且这两个文件读起来几乎不耗时
                 + "; echo @@BATF; cat /sys/class/power_supply/battery/charge_full 2>/dev/null"
@@ -233,7 +255,9 @@ namespace AdbTools.Windows
                 + "; echo @@THERM; grep -H . /sys/class/thermal/thermal_zone*/type /sys/class/thermal/thermal_zone*/temp 2>/dev/null"
                 // 温控等级只能从 thermalservice 取，每轮都读；thermal_zone 不可读时它也充当温度兜底
                 + "; echo @@THS; dumpsys thermalservice 2>/dev/null"
-                + "; echo @@CPUSTAT2; grep '^cpu' /proc/stat";
+                + "; echo @@CPUSTAT2; grep '^cpu' /proc/stat"
+                + "; echo @@PROC2; cat /proc/[0-9]*/stat 2>/dev/null"
+                + "; grep -a -H . /proc/[0-9]*/cmdline 2>/dev/null";
 
             return adbPath + " -s " + serialArg + " shell \"" + script + "\"";
         }
@@ -466,6 +490,11 @@ namespace AdbTools.Windows
                 case "CPUSTAT2":
                     // 两轮采样分在两个段落里，拼起来交给同一个解析器
                     ParseCpuUsage(value, Text(multi, "CPUSTAT") + "\n" + Text(multi, "CPUSTAT2"));
+                    break;
+                case "PROC2":
+                    // 进程榜单同样靠两轮差值，分母复用 /proc/stat 聚合行的总 jiffies 增量
+                    ParseProcessUsage(value, Text(multi, "PROC1"), Text(multi, "PROC2"),
+                        Text(multi, "CPUSTAT"), Text(multi, "CPUSTAT2"));
                     break;
                 case "FREQ":
                     ParseCpuFreqs(value, Text(multi, "FREQ"));
@@ -974,6 +1003,259 @@ namespace AdbTools.Windows
                     Value = Math.Round(busy).ToString("0", CultureInfo.InvariantCulture) + "%"
                 });
             }
+        }
+
+        /// <summary>
+        /// 进程 CPU 占用：两轮 /proc/pid/stat 里 utime+stime 的增量，除以 /proc/stat 聚合行的总 jiffies 增量，
+        /// 得到占整机 CPU 的百分比。同名的多份进程合并成一条，取最高的若干条。
+        /// 分母用聚合行而不是各进程之和，没露面的内核线程和受限进程不会把数值虚高。
+        /// </summary>
+        private static void ParseProcessUsage(DeviceInfoSnapshot value, string first, string second,
+            string statFirst, string statSecond)
+        {
+            value.Processes.Clear();
+            if (string.IsNullOrWhiteSpace(first) || string.IsNullOrWhiteSpace(second))
+            {
+                return;
+            }
+
+            long totalDelta;
+            if (!TryTotalCpuDelta(statFirst, statSecond, out totalDelta))
+            {
+                return;
+            }
+
+            Dictionary<long, ProcSample> before = ParseProcSamples(first);
+            Dictionary<long, ProcSample> after = ParseProcSamples(second);
+            if (before.Count == 0 || after.Count == 0)
+            {
+                return;
+            }
+
+            // stat 里的 comm 只有 15 字节且可能被套壳改写，优先用 cmdline 首段
+            Dictionary<long, string> names = ParseProcNames(second);
+
+            // 同名进程可能有多份，例如 kworker 和同一应用的子进程，合并后更好读
+            Dictionary<string, double> totals = new Dictionary<string, double>(StringComparer.Ordinal);
+            foreach (KeyValuePair<long, ProcSample> item in after)
+            {
+                ProcSample old;
+                // 两次采样之间新起的进程没有基线，直接跳过
+                if (!before.TryGetValue(item.Key, out old))
+                {
+                    continue;
+                }
+
+                long delta = item.Value.Ticks - old.Ticks;
+                if (delta <= 0)
+                {
+                    continue;
+                }
+
+                string label;
+                if (!names.TryGetValue(item.Key, out label) || string.IsNullOrWhiteSpace(label))
+                {
+                    label = item.Value.Name;
+                }
+
+                double percent = delta * 100.0 / totalDelta;
+                double sum;
+                totals.TryGetValue(label, out sum);
+                totals[label] = sum + percent;
+            }
+
+            List<ProcessCpuReading> readings = new List<ProcessCpuReading>();
+            foreach (KeyValuePair<string, double> item in totals)
+            {
+                // 数值已经按增量算过，只要有一点占用就保留，设备空闲时榜单自然会短一些
+                if (item.Value <= 0)
+                {
+                    continue;
+                }
+
+                readings.Add(new ProcessCpuReading
+                {
+                    Name = item.Key,
+                    Percent = item.Value,
+                    Value = item.Value.ToString("0.0", CultureInfo.InvariantCulture) + "%"
+                });
+            }
+
+            readings.Sort((left, right) => right.Percent.CompareTo(left.Percent));
+            int take = Math.Min(10, readings.Count);
+            for (int i = 0; i < take; i++)
+            {
+                value.Processes.Add(readings[i]);
+            }
+        }
+
+        /// <summary>单条 /proc/pid/stat 的采样：进程名与 utime+stime 之和。</summary>
+        private struct ProcSample
+        {
+            public string Name;
+            public long Ticks;
+        }
+
+        /// <summary>
+        /// 解析一次 cat /proc/[0-9]*/stat 的输出。行格式为「pid (comm) state ...」，
+        /// comm 里可能带空格和括号，所以按第一个左括号和最后一个右括号切分；
+        /// 右括号之后的第一个字段是 state，utime 与 stime 分别落在索引 11 和 12。
+        /// </summary>
+        private static Dictionary<long, ProcSample> ParseProcSamples(string text)
+        {
+            Dictionary<long, ProcSample> samples = new Dictionary<long, ProcSample>();
+            foreach (string raw in text.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                string line = raw.Trim();
+                int open = line.IndexOf('(');
+                int close = line.LastIndexOf(')');
+                if (open <= 0 || close <= open)
+                {
+                    continue;
+                }
+
+                long pid;
+                if (!long.TryParse(line.Substring(0, open).Trim(), NumberStyles.Integer,
+                        CultureInfo.InvariantCulture, out pid))
+                {
+                    continue;
+                }
+
+                string name = line.Substring(open + 1, close - open - 1).Trim();
+                if (name.Length == 0)
+                {
+                    continue;
+                }
+
+                string[] fields = line.Substring(close + 1)
+                    .Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
+                if (fields.Length < 13)
+                {
+                    continue;
+                }
+
+                long utime;
+                long stime;
+                if (!long.TryParse(fields[11], NumberStyles.Integer, CultureInfo.InvariantCulture, out utime)
+                    || !long.TryParse(fields[12], NumberStyles.Integer, CultureInfo.InvariantCulture, out stime))
+                {
+                    continue;
+                }
+
+                ProcSample sample;
+                sample.Name = name;
+                sample.Ticks = utime + stime;
+                samples[pid] = sample;
+            }
+
+            return samples;
+        }
+
+        /// <summary>
+        /// 解析 grep -a -H 输出的 /proc/pid/cmdline，形如「/proc/1234/cmdline:com.foo」。
+        /// cmdline 是 NUL 分隔的参数列表，只取首段；可执行文件路径只保留文件名，包名保持原样。
+        /// </summary>
+        private static Dictionary<long, string> ParseProcNames(string text)
+        {
+            Dictionary<long, string> names = new Dictionary<long, string>();
+            foreach (string raw in text.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                string line = raw.Trim();
+                if (!line.StartsWith("/proc/", StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                int colon = line.IndexOf(':');
+                if (colon <= 6)
+                {
+                    continue;
+                }
+
+                string path = line.Substring(0, colon);
+                int slash = path.LastIndexOf('/');
+                if (slash <= 6)
+                {
+                    continue;
+                }
+
+                long pid;
+                if (!long.TryParse(path.Substring(6, slash - 6), NumberStyles.Integer,
+                        CultureInfo.InvariantCulture, out pid))
+                {
+                    continue;
+                }
+
+                string cmd = line.Substring(colon + 1);
+                int nul = cmd.IndexOf('\0');
+                if (nul >= 0)
+                {
+                    cmd = cmd.Substring(0, nul);
+                }
+
+                cmd = cmd.Trim();
+                if (cmd.Length == 0)
+                {
+                    continue;
+                }
+
+                // /system/bin/surfaceflinger 只留 surfaceflinger，包名原样保留
+                int cut = cmd.LastIndexOf('/');
+                if (cut >= 0 && cut < cmd.Length - 1)
+                {
+                    cmd = cmd.Substring(cut + 1);
+                }
+
+                names[pid] = cmd;
+            }
+
+            return names;
+        }
+
+        /// <summary>两轮 /proc/stat 聚合行的总 jiffies 增量，用作进程占用百分比的分母。</summary>
+        private static bool TryTotalCpuDelta(string first, string second, out long totalDelta)
+        {
+            totalDelta = 0;
+            long[] before = FindAggregateCpuLine(first);
+            long[] after = FindAggregateCpuLine(second);
+            if (before == null || after == null)
+            {
+                return false;
+            }
+
+            int count = Math.Min(before.Length, after.Length);
+            for (int i = 0; i < count; i++)
+            {
+                long delta = after[i] - before[i];
+                if (delta > 0)
+                {
+                    totalDelta += delta;
+                }
+            }
+
+            return totalDelta > 0;
+        }
+
+        /// <summary>从 /proc/stat 输出里取出「cpu」聚合行，cpu0 这类核心行不算。</summary>
+        private static long[] FindAggregateCpuLine(string text)
+        {
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                return null;
+            }
+
+            foreach (string raw in text.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                string line = raw.Trim();
+                if (!line.StartsWith("cpu ", StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                return ParseStatFields(line.Substring(4));
+            }
+
+            return null;
         }
 
         /// <summary>/proc/stat 里的行名只接受「cpu」和「cpu0…cpu15」。</summary>
@@ -2103,6 +2385,9 @@ namespace AdbTools.Windows
         private static readonly Brush StatusBrush = CreateBrush(0x6B, 0x72, 0x80);
 
         private static readonly Brush ErrorBrush = CreateBrush(0xDC, 0x26, 0x26);
+
+        /// <summary>轻提示失败时的深红字，和文件管理器、应用列表的提示保持一致。</summary>
+        private static readonly Brush ToastErrorBrush = CreateBrush(0xB9, 0x1C, 0x1C);
         private static readonly Brush CardBorderBrush = CreateBrush(0xE7, 0xEA, 0xF0);
         private static readonly Brush DividerBrush = CreateBrush(0xF1, 0xF3, 0xF6);
         private static readonly Brush TrackBrush = CreateBrush(0xEC, 0xEF, 0xF4);
@@ -2165,6 +2450,11 @@ namespace AdbTools.Windows
         private const string IconGauge =
             "M3.5,17 A8.5,8.5 0 1 1 20.5,17 M12,17 L16.2,11.2";
 
+        /// <summary>复制图标：前面板加后面板的 L 形轮廓。</summary>
+        private const string IconCopy =
+            "M9,3.5 H18 A1.5,1.5 0 0 1 19.5,5 V14 A1.5,1.5 0 0 1 18,15.5 H9 "
+            + "A1.5,1.5 0 0 1 7.5,14 V5 A1.5,1.5 0 0 1 9,3.5 Z M4.5,8 V18.5 A1.5,1.5 0 0 0 6,20 H15";
+
         private readonly string _adbPath;
         private readonly string _serial;
         private readonly string _deviceName;
@@ -2192,6 +2482,9 @@ namespace AdbTools.Windows
 
         /// <summary>定时刷新计时器：间隔为 0（不刷新）时不启动。</summary>
         private readonly DispatcherTimer _autoRefreshTimer = new DispatcherTimer();
+
+        /// <summary>轻提示的自动收起计时器，每次弹出重新计时。</summary>
+        private readonly DispatcherTimer _toastTimer = new DispatcherTimer();
 
         /// <summary>是否有一次定时刷新正在执行，避免与上一次、与全量刷新叠加。</summary>
         private bool _liveRefreshing;
@@ -2295,6 +2588,13 @@ namespace AdbTools.Windows
             RestoreAutoRefreshSetting();
 
             _autoRefreshTimer.Tick += AutoRefresh_Tick;
+
+            _toastTimer.Interval = TimeSpan.FromSeconds(3);
+            _toastTimer.Tick += (sender, args) =>
+            {
+                _toastTimer.Stop();
+                toastTip.Visibility = Visibility.Collapsed;
+            };
         }
 
         /// <summary>
@@ -2379,7 +2679,9 @@ namespace AdbTools.Windows
         {
             // 窗口关掉后必须停表，否则计时器会一直引用已关闭的窗口继续发 adb 命令
             _autoRefreshTimer.Stop();
+            _toastTimer.Stop();
             _loadToken++;
+
             base.OnClosed(e);
         }
 
@@ -2518,6 +2820,8 @@ namespace AdbTools.Windows
             FillAllCards(info);
             BuildPlainText(info);
             RefreshLateCells(info);
+            // 兜底：进程数据在命令末尾才齐，卡片可能还停在上一轮的列表上
+            FillProcessPanel(info);
 
             string error = _pendingError;
             _pendingError = null;
@@ -2577,6 +2881,9 @@ namespace AdbTools.Windows
             FillCardOnce("storage", true, body => FillStorageCard(body, info));
             FillCardOnce("screen", true, body => FillScreenCard(body, info));
             FillCardOnce("thermal", true, body => FillThermalCard(body, info));
+
+            // 卡片内容齐了才有真实高度，这时候再把两列重新分一次
+            ScheduleColumnBalance();
         }
 
         /// <summary>
@@ -2620,6 +2927,8 @@ namespace AdbTools.Windows
 
             leftColumn.Children.Clear();
             rightColumn.Children.Clear();
+            _cards.Clear();
+            _cardsArranged = false;
 
             _cardBodies.Clear();
             _filledCards.Clear();
@@ -2642,20 +2951,22 @@ namespace AdbTools.Windows
             heroChips.Children.Clear();
             BuildOverview(new DeviceInfoSnapshot());
 
-            AddPendingCard("device", AddCard(leftColumn, "设备", AccentBlue, ChipBlueBg, IconDevice));
-            AddPendingCard("cpu", AddCard(leftColumn, "处理器", AccentPurple, ChipPurpleBg, IconCpu));
-            AddPendingCard("memory", AddCard(leftColumn, "内存", AccentTeal, ChipTealBg, IconMemory));
-            AddPendingCard("network", AddCard(leftColumn, "网络", AccentSky, ChipSkyBg, IconNetwork));
-            AddPendingCard("battery", AddCard(rightColumn, "电池", AccentGreen, ChipGreenBg, IconBattery));
-            AddPendingCard("thermal", AddCard(rightColumn, "硬件温度", AccentCoral, ChipCoralBg, IconThermo));
-            AddPendingCard("storage", AddCard(rightColumn, "存储", AccentAmber, ChipAmberBg, IconStorage));
-            AddPendingCard("screen", AddCard(rightColumn, "屏幕", AccentRose, ChipRoseBg, IconScreen));
+            AddPendingCard("device", leftColumn, AddCard(leftColumn, "设备", AccentBlue, ChipBlueBg, IconDevice));
+            AddPendingCard("cpu", leftColumn, AddCard(leftColumn, "处理器", AccentPurple, ChipPurpleBg, IconCpu));
+            AddProcessCard(leftColumn);
+            AddPendingCard("memory", leftColumn, AddCard(leftColumn, "内存", AccentTeal, ChipTealBg, IconMemory));
+            AddPendingCard("network", leftColumn, AddCard(leftColumn, "网络", AccentSky, ChipSkyBg, IconNetwork));
+            AddPendingCard("battery", rightColumn, AddCard(rightColumn, "电池", AccentGreen, ChipGreenBg, IconBattery));
+            AddPendingCard("thermal", rightColumn, AddCard(rightColumn, "硬件温度", AccentCoral, ChipCoralBg, IconThermo));
+            AddPendingCard("storage", rightColumn, AddCard(rightColumn, "存储", AccentAmber, ChipAmberBg, IconStorage));
+            AddPendingCard("screen", rightColumn, AddCard(rightColumn, "屏幕", AccentRose, ChipRoseBg, IconScreen));
         }
 
         /// <summary>还没拿到数据的卡片：居中的骨架条加一行提示，比单行「读取中…」更像占位。</summary>
-        private void AddPendingCard(string key, StackPanel body)
+        private void AddPendingCard(string key, StackPanel host, StackPanel body)
         {
             _cardBodies[key] = body;
+            RegisterCard(key, host);
 
             StackPanel pending = new StackPanel
             {
@@ -2692,9 +3003,14 @@ namespace AdbTools.Windows
         /// <summary>收到一段输出：先解析，再把依赖已经齐了的分区填出来。</summary>
         private void ApplyLiveChunk(DeviceInfoSnapshot.LiveParser live, string chunk)
         {
+            bool procArrived = false;
             foreach (string section in live.Feed(chunk))
             {
                 _seenSections.Add(section);
+                if (string.Equals(section, "PROC2", StringComparison.Ordinal))
+                {
+                    procArrived = true;
+                }
             }
 
             DeviceInfoSnapshot info = live.Value;
@@ -2725,6 +3041,11 @@ namespace AdbTools.Windows
                     && (info.Temperatures.Count > 0 || _seenSections.Contains("THS")),
                 body => FillThermalCard(body, info));
 
+            // 进程数据用的是命令末尾的第二轮快照，到得比 CPU 卡片其它行晚，到了就推给常驻列表
+            if (procArrived)
+            {
+                FillProcessPanel(info);
+            }
         }
 
         /// <summary>条件满足且没填过时才构建行；重复调用直接忽略。</summary>
@@ -3090,6 +3411,281 @@ namespace AdbTools.Windows
             }
 
             return string.IsNullOrEmpty(freq.Max) ? freq.Current : freq.Current + " / " + freq.Max;
+        }
+
+        /// <summary>卡片槽位：记录每张卡片在阅读顺序里的位置，两列分配时按它排列。</summary>
+        private sealed class CardSlot
+        {
+            public string Key;
+            public FrameworkElement Element;
+        }
+
+        private readonly List<CardSlot> _cards = new List<CardSlot>();
+
+        /// <summary>上一次分列的分界下标，前几张在左列；刷新时沿用，避免卡片来回跳列。</summary>
+        private int _cardSplit = -1;
+
+        /// <summary>两列是否已经按最近一次分界摆好，没摆好时即使分界不变也要重排。</summary>
+        private bool _cardsArranged;
+
+        private bool _columnBalanceQueued;
+
+        /// <summary>进程占用列表固定显示的行数：卡片高度不随进程数量变化。</summary>
+        private const int ProcessRowCount = 10;
+
+        /// <summary>进程占用单行高度，10 行加起来就是列表固定占用的空间。</summary>
+        private const double ProcessRowHeight = 24;
+
+        /// <summary>两列之间的间距，和 XAML 里 cardsGrid 的中间列宽度保持一致。</summary>
+        private const double ColumnGap = 12;
+
+        private StackPanel _processList;
+        private TextBlock _processSummary;
+        private TextBlock _processStatus;
+
+        /// <summary>登记卡片的根元素：两列重新分配时按测量高度给它们排队。</summary>
+        private void RegisterCard(string key, StackPanel host)
+        {
+            _cards.Add(new CardSlot
+            {
+                Key = key,
+                Element = (FrameworkElement)host.Children[host.Children.Count - 1]
+            });
+        }
+
+        /// <summary>延迟到布局完成后重新分列：这时候卡片才有真实宽度和高度。</summary>
+        private void ScheduleColumnBalance()
+        {
+            if (_columnBalanceQueued)
+            {
+                return;
+            }
+
+            _columnBalanceQueued = true;
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                _columnBalanceQueued = false;
+                BalanceColumns();
+            }), DispatcherPriority.Loaded);
+        }
+
+        /// <summary>
+        /// 按测量高度重新分配两列：卡片阅读顺序不变，只移动分界，
+        /// 让左右两列的累计高度尽量接近；上次的分界仍然够接近时保持原样。
+        /// </summary>
+        private void BalanceColumns()
+        {
+            if (_cards.Count < 2 || cardsGrid.Visibility != Visibility.Visible)
+            {
+                return;
+            }
+
+            double width = (cardsGrid.ActualWidth - ColumnGap) / 2;
+            if (width <= 0)
+            {
+                return;
+            }
+
+            double[] heights = new double[_cards.Count];
+            double total = 0;
+            for (int i = 0; i < _cards.Count; i++)
+            {
+                FrameworkElement card = _cards[i].Element;
+                card.Measure(new Size(width, double.PositiveInfinity));
+                heights[i] = card.DesiredSize.Height + card.Margin.Top + card.Margin.Bottom;
+                total += heights[i];
+            }
+
+            int best = 1;
+            double bestDiff = double.MaxValue;
+            for (int split = 1; split < _cards.Count; split++)
+            {
+                double diff = Math.Abs(PrefixHeight(heights, split) * 2 - total);
+                if (diff < bestDiff)
+                {
+                    bestDiff = diff;
+                    best = split;
+                }
+            }
+
+            // 上次分界比最优值多不到 48 像素就当够用，定时刷新时不会因为数值变化换列
+            int target = best;
+            if (_cardSplit >= 1 && _cardSplit < _cards.Count
+                && Math.Abs(PrefixHeight(heights, _cardSplit) * 2 - total) <= bestDiff + 48)
+            {
+                target = _cardSplit;
+            }
+
+            bool arranged = target == _cardSplit && _cardsArranged;
+            _cardSplit = target;
+            if (arranged)
+            {
+                return;
+            }
+
+            leftColumn.Children.Clear();
+            rightColumn.Children.Clear();
+            for (int i = 0; i < _cards.Count; i++)
+            {
+                (i < target ? leftColumn : rightColumn).Children.Add(_cards[i].Element);
+            }
+
+            _cardsArranged = true;
+        }
+
+        private static double PrefixHeight(double[] heights, int count)
+        {
+            double sum = 0;
+            for (int i = 0; i < count; i++)
+            {
+                sum += heights[i];
+            }
+
+            return sum;
+        }
+
+        /// <summary>
+        /// 「进程占用」常驻卡片：标题右侧是复制图标，正文固定留出 10 行的空间，
+        /// 进程不足 10 条时用灰色空行补齐，卡片高度始终不变。
+        /// </summary>
+        private void AddProcessCard(StackPanel host)
+        {
+            StackPanel body = AddCard(host, "进程占用", AccentPurple, ChipPurpleBg, IconCpu, CopyProcessList);
+
+            _processSummary = new TextBlock
+            {
+                Text = "正在读取进程数据…",
+                Foreground = LabelBrush,
+                FontSize = 12,
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 0, 0, 8)
+            };
+            body.Children.Add(_processSummary);
+
+            _processList = new StackPanel();
+            body.Children.Add(new ScrollViewer
+            {
+                Height = ProcessRowCount * ProcessRowHeight,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+                Focusable = false,
+                Content = _processList
+            });
+
+            _processStatus = new TextBlock
+            {
+                Text = "正在读取进程数据…",
+                Foreground = StatusBrush,
+                FontSize = 11.5,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                Margin = new Thickness(0, 6, 0, 0)
+            };
+            body.Children.Add(_processStatus);
+
+            RegisterCard("proc", host);
+        }
+
+        /// <summary>填充常驻面板：序号、进程名与占整机 CPU 的百分比，固定 10 行，不足的补空行。</summary>
+        private void FillProcessPanel(DeviceInfoSnapshot info)
+        {
+            if (_processList == null)
+            {
+                return;
+            }
+
+            List<DeviceInfoSnapshot.ProcessCpuReading> processes = info == null ? null : info.Processes;
+            int count = processes == null ? 0 : Math.Min(processes.Count, ProcessRowCount);
+
+            _processList.Children.Clear();
+            for (int i = 0; i < ProcessRowCount; i++)
+            {
+                _processList.Children.Add(CreateProcessRow(i + 1, i < count ? processes[i] : null));
+            }
+
+            if (count == 0)
+            {
+                // 提示都收在一行里，避免说明文字换行把卡片撑高
+                _processSummary.Text = info == null ? "正在读取进程数据…" : "当前没有进程占用 CPU";
+                _processStatus.Text = info == null ? string.Empty : "设备可能空闲，或该机型限制了 shell 读取进程信息";
+                return;
+            }
+
+            _processSummary.Text = "按占整机 CPU 的百分比排序，采样窗口约 1 秒";
+            _processStatus.Text = "更新于 " + DateTime.Now.ToString("HH:mm:ss", CultureInfo.InvariantCulture);
+        }
+
+        private static Grid CreateProcessRow(int index, DeviceInfoSnapshot.ProcessCpuReading proc)
+        {
+            Grid line = new Grid { Height = ProcessRowHeight };
+            line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(20) });
+            line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            TextBlock number = new TextBlock
+            {
+                Text = index.ToString(CultureInfo.InvariantCulture),
+                Foreground = HintBrush,
+                FontSize = 11.5,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            Grid.SetColumn(number, 0);
+            line.Children.Add(number);
+
+            TextBlock name = new TextBlock
+            {
+                Text = proc == null ? "—" : proc.Name,
+                Foreground = proc == null ? HintBrush : LabelBrush,
+                FontSize = 12,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                ToolTip = proc == null ? null : proc.Name,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            Grid.SetColumn(name, 1);
+            line.Children.Add(name);
+
+            TextBlock value = new TextBlock
+            {
+                Text = proc == null ? "—" : proc.Value,
+                // 超过两成的进程标红，一眼能看出谁在拖后腿
+                Foreground = proc == null ? HintBrush : (proc.Percent >= 20 ? ErrorBrush : ValueBrush),
+                FontSize = 12.5,
+                FontWeight = FontWeights.Medium,
+                Margin = new Thickness(8, 0, 0, 0),
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            Grid.SetColumn(value, 2);
+            line.Children.Add(value);
+
+            return line;
+        }
+
+        /// <summary>进程卡片上的复制：把当前榜单写进剪贴板，结果用统一提示浮出。</summary>
+        private void CopyProcessList()
+        {
+            List<DeviceInfoSnapshot.ProcessCpuReading> processes = _lastInfo == null ? null : _lastInfo.Processes;
+            if (processes == null || processes.Count == 0)
+            {
+                ShowToast("暂无可复制的进程占用数据");
+                return;
+            }
+
+            StringBuilder text = new StringBuilder();
+            text.AppendLine("进程占用");
+            for (int i = 0; i < processes.Count; i++)
+            {
+                text.Append(i + 1).Append(". ").Append(processes[i].Name)
+                    .Append(' ').Append(processes[i].Value).AppendLine();
+            }
+
+            try
+            {
+                Clipboard.SetText(text.ToString());
+                ShowToast("已复制 " + processes.Count + " 条进程占用");
+            }
+            catch (Exception)
+            {
+                ShowToast("复制失败，请稍后重试", true);
+            }
         }
 
         private void FillMemoryCard(StackPanel body, DeviceInfoSnapshot info)
@@ -3513,16 +4109,89 @@ namespace AdbTools.Windows
             });
         }
 
+        /// <summary>每张卡片标题右侧的复制图标：点击把这一张卡片的内容写进剪贴板。</summary>
+        private Button CreateCardCopyButton(string title)
+        {
+            Button button = new Button
+            {
+                Style = (Style)FindResource("CardCopyButtonStyle"),
+                Width = 22,
+                Height = 22,
+                ToolTip = "复制「" + title + "」的内容"
+            };
+
+            button.Content = new System.Windows.Shapes.Path
+            {
+                Data = Geometry.Parse(IconCopy),
+                Stroke = StatusBrush,
+                StrokeThickness = 1.6,
+                StrokeStartLineCap = PenLineCap.Round,
+                StrokeEndLineCap = PenLineCap.Round,
+                StrokeLineJoin = PenLineJoin.Round,
+                Width = 13,
+                Height = 13,
+                Stretch = Stretch.Uniform,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+
+            return button;
+        }
+
+        /// <summary>复制某一张卡片的内容：整份文本按「【标题】」分段，取这一段就够了。</summary>
+        private void CopyCardText(string title)
+        {
+            string text = ExtractCardText(title);
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                ShowToast("暂时没有可复制的「" + title + "」信息");
+                return;
+            }
+
+            try
+            {
+                Clipboard.SetText(text);
+                ShowToast("已复制「" + title + "」");
+            }
+            catch (Exception)
+            {
+                ShowToast("复制失败，请稍后重试", true);
+            }
+        }
+
+        /// <summary>从整份复制文本里取出某张卡片那一段，遇到下一个「【」为止。</summary>
+        private string ExtractCardText(string title)
+        {
+            string marker = "【" + title + "】";
+            string all = _plainText.ToString();
+            int start = all.IndexOf(marker, StringComparison.Ordinal);
+            if (start < 0)
+            {
+                return null;
+            }
+
+            int end = all.IndexOf("【", start + marker.Length, StringComparison.Ordinal);
+            string body = end < 0 ? all.Substring(start) : all.Substring(start, end - start);
+            return body.Trim();
+        }
+
         /// <summary>
-        /// 添加一张分区卡片：标题左侧是主题色圆角图标（线描），下方细分隔线，返回用于追加行的容器。
+        /// 添加一张分区卡片：标题左侧是主题色圆角图标（线描），右侧是复制图标，
+        /// 下方细分隔线，返回用于追加行的容器。
         /// 卡片放进指定列，视觉顺序与复制文本顺序都由调用顺序决定。
         /// </summary>
-        private StackPanel AddCard(StackPanel host, string title, Brush accent, Brush accentSoft, string iconData)
+        /// <param name="copyAction">单独的复制动作；不给时按标题从整份文本里取这一段。</param>
+        private StackPanel AddCard(StackPanel host, string title, Brush accent, Brush accentSoft, string iconData,
+            Action copyAction = null)
         {
             StackPanel body = new StackPanel();
 
-            StackPanel head = new StackPanel { Orientation = Orientation.Horizontal };
-            head.Children.Add(new Border
+            StackPanel headLeft = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            headLeft.Children.Add(new Border
             {
                 Width = 24,
                 Height = 24,
@@ -3544,7 +4213,7 @@ namespace AdbTools.Windows
                     VerticalAlignment = VerticalAlignment.Center
                 }
             });
-            head.Children.Add(new TextBlock
+            headLeft.Children.Add(new TextBlock
             {
                 Text = title,
                 FontSize = 13,
@@ -3553,6 +4222,32 @@ namespace AdbTools.Windows
                 Margin = new Thickness(8, 0, 0, 0),
                 VerticalAlignment = VerticalAlignment.Center
             });
+
+            // 标题行：左侧图标与文字，右侧固定放一个复制图标
+            Grid head = new Grid();
+            head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            Grid.SetColumn(headLeft, 0);
+            head.Children.Add(headLeft);
+
+            Button copy = CreateCardCopyButton(title);
+            copy.Click += (sender, args) =>
+            {
+                if (copyAction != null)
+                {
+                    copyAction();
+                }
+                else
+                {
+                    CopyCardText(title);
+                }
+            };
+
+            head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            copy.VerticalAlignment = VerticalAlignment.Center;
+            copy.Margin = new Thickness(8, 0, 0, 0);
+            Grid.SetColumn(copy, 2);
+            head.Children.Add(copy);
 
             StackPanel root = new StackPanel();
             root.Children.Add(head);
@@ -3764,7 +4459,9 @@ namespace AdbTools.Windows
         private Grid AddRowShell(StackPanel body, string label, FrameworkElement valueContent)
         {
             Grid row = new Grid { Margin = new Thickness(0, 0, 0, 7) };
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(72) });
+            // 标签列按内容取宽度，但保留约六个汉字的底宽，短标签时数值不会贴着左边；
+            // 遇到更长的名称再自然拉宽，右列占满剩余宽度，两列之间靠标签右边距留出间隔
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto, MinWidth = 78 });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
             TextBlock labelBlock = new TextBlock
@@ -3773,7 +4470,7 @@ namespace AdbTools.Windows
                 Foreground = LabelBrush,
                 FontSize = 12,
                 VerticalAlignment = VerticalAlignment.Top,
-                Margin = new Thickness(0, 1, 0, 0)
+                Margin = new Thickness(0, 1, 12, 0)
             };
             Grid.SetColumn(labelBlock, 0);
             row.Children.Add(labelBlock);
@@ -3995,6 +4692,29 @@ namespace AdbTools.Windows
             // 显式设回常态灰：报错时这里被改成过红色，清掉本地值会退回默认黑
             statusText.Foreground = StatusBrush;
             statusText.Text = "已更新 " + DateTime.Now.ToString("HH:mm:ss", CultureInfo.InvariantCulture);
+        }
+
+        /// <summary>
+        /// 窗口内轻提示：和其他窗口一样用主题蓝底白字，底部居中浮一层，几秒后自动收起。
+        /// 只用于一次性的操作反馈，持续状态仍留在底部状态位。
+        /// </summary>
+        /// <param name="error">失败提示翻成白底深红字，蓝底上的浅色红字对比太低。</param>
+        private void ShowToast(string text, bool error = false)
+        {
+            if (toastTip == null || string.IsNullOrWhiteSpace(text))
+            {
+                return;
+            }
+
+            toastTipText.Text = text;
+            toastTip.Background = error
+                ? Brushes.White
+                : (Brush)FindResource("TipToastBackground");
+            toastTipText.Foreground = error ? ToastErrorBrush : Brushes.White;
+            toastTip.Visibility = Visibility.Visible;
+
+            _toastTimer.Stop();
+            _toastTimer.Start();
         }
 
         /// <summary>当前选中档位对应的间隔（秒），0 表示不刷新。</summary>
@@ -4240,6 +4960,12 @@ namespace AdbTools.Windows
                 target.CpuFreqs = live.CpuFreqs;
             }
 
+            // 进程榜整表替换：两次采样之间集合可能变化，不做逐条合并
+            if (sections.Contains("PROC2") && live.Processes.Count > 0)
+            {
+                target.Processes = live.Processes;
+            }
+
             if ((sections.Contains("THERM") || sections.Contains("THS")) && live.Temperatures.Count > 0)
             {
                 target.Temperatures = live.Temperatures;
@@ -4286,6 +5012,7 @@ namespace AdbTools.Windows
             UpdateCell("storage.used", info.StorageUsed);
             UpdateCell("storage.free", info.StorageFree);
             UpdateCell("cpu.usage", info.CpuUsage);
+            FillProcessPanel(info);
             UpdateCell(ThermalStatusKey, info.ThermalStatus, ThermalStatusBrush(info.ThermalStatus));
 
             // 各核心频率与使用率随定时刷新一起更新
@@ -4388,11 +5115,11 @@ namespace AdbTools.Windows
             try
             {
                 Clipboard.SetText(_plainText.ToString());
-                statusText.Text = "已复制";
+                ShowToast("已复制整页设备信息");
             }
             catch (Exception)
             {
-                statusText.Text = "复制失败";
+                ShowToast("复制失败，请稍后重试", true);
             }
         }
 
