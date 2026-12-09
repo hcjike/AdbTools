@@ -277,6 +277,24 @@
     <!-- 发现（雷达）：同心圆 + 扫描线 -->
     <PathGeometry x:Key="IconRadar" Figures="M1.6,8 A6.4,6.4 0 1 1 14.4,8 A6.4,6.4 0 1 1 1.6,8 M4.4,8 A3.6,3.6 0 1 1 11.6,8 A3.6,3.6 0 1 1 4.4,8 M8,8 L12,4"/>
 
+    <!--
+        主操作按钮里的小图标：描边色跟随所在按钮的前景色，换底色不用改图标。
+        首页的连接 / 发现 / 配对 / 刷新与配对页的发现共用这一份。
+    -->
+    <Style x:Key="ActionButtonIcon" TargetType="Path">
+        <Setter Property="Width" Value="15"/>
+        <Setter Property="Height" Value="15"/>
+        <Setter Property="Stretch" Value="Uniform"/>
+        <Setter Property="Fill" Value="Transparent"/>
+        <Setter Property="Stroke" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+        <Setter Property="StrokeThickness" Value="1.5"/>
+        <Setter Property="StrokeStartLineCap" Value="Round"/>
+        <Setter Property="StrokeEndLineCap" Value="Round"/>
+        <Setter Property="StrokeLineJoin" Value="Round"/>
+        <Setter Property="VerticalAlignment" Value="Center"/>
+        <Setter Property="Margin" Value="0,0,6,0"/>
+    </Style>
+
     <!-- 图标列可见性：没设图标的项整列收起 -->
     <common:MenuIconVisibilityConverter x:Key="MenuIconVisibility"/>
     <!-- 对号列可见性：未勾选时保留占位，保证同组图标对齐 -->

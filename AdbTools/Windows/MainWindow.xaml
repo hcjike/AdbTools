@@ -11,20 +11,6 @@
         Loaded="Window_Loaded" Unloaded="Window_Unloaded" Closing="Window_Closing" ResizeMode="CanMinimize" >
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BooleanToVisibilityConverter"/>
-        <!-- 连接区四个按钮的小图标：描边色跟随按钮前景色，换底色不用改图标 -->
-        <Style x:Key="ActionButtonIcon" TargetType="Path">
-            <Setter Property="Width" Value="15"/>
-            <Setter Property="Height" Value="15"/>
-            <Setter Property="Stretch" Value="Uniform"/>
-            <Setter Property="Fill" Value="Transparent"/>
-            <Setter Property="Stroke" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
-            <Setter Property="StrokeThickness" Value="1.5"/>
-            <Setter Property="StrokeStartLineCap" Value="Round"/>
-            <Setter Property="StrokeEndLineCap" Value="Round"/>
-            <Setter Property="StrokeLineJoin" Value="Round"/>
-            <Setter Property="VerticalAlignment" Value="Center"/>
-            <Setter Property="Margin" Value="0,0,6,0"/>
-        </Style>
         <!--
             标题栏置顶按钮：与最小化/关闭同尺寸。关闭时透明底灰图标，
             置顶时整块蓝底白图标，状态一眼可辨；悬停只叠一层淡黑蒙版，

@@ -114,11 +114,16 @@
                                     <TextBox x:Name="deviceAddress" Grid.Column="0" Style="{StaticResource UserTextBox}" ToolTip="示例：192.168.0.1:5555，使用英文【:】连接IP和端口" Height="36" TabIndex="0" HorizontalContentAlignment="Center"/>
                                     <!-- 配对地址也能由 mDNS 自动发现：手机停在「使用配对码配对设备」页面时就会广播配对服务 -->
                                     <!-- 与首页「发现」同色：紫色 = 扫描/发现这类辅助动作 -->
-                                    <Button x:Name="discoverPairAddress" Grid.Column="1" Content="发现" Width="56" Height="36"
+                                    <Button x:Name="discoverPairAddress" Grid.Column="1" Width="78" Height="36"
                                             Margin="8,0,0,0" Foreground="White" FontWeight="SemiBold"
                                             Background="#FF7C3AED" Cursor="Hand" TabIndex="2"
                                             ToolTip="扫描局域网内停留在「使用配对码配对设备」页面的手机，选中后自动填入配对地址（快捷键 F6）"
-                                            Click="discoverPairAddress_Click"/>
+                                            Click="discoverPairAddress_Click">
+                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                            <Path Style="{StaticResource ActionButtonIcon}" Data="{StaticResource IconRadar}"/>
+                                            <TextBlock Text="发现" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </Button>
                                 </Grid>
                                 <TextBlock x:Name="discoverHint" FontSize="11.5" Foreground="#FF8B95A3" Margin="2,5,0,0"
                                            TextWrapping="Wrap" Visibility="Collapsed"/>
