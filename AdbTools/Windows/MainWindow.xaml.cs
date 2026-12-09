@@ -1058,22 +1058,49 @@ namespace AdbTools.Windows
                 && string.Equals(itemHost, host, StringComparison.OrdinalIgnoreCase);
         }
 
-        /// <summary>探测 ip:port 能否建立 TCP 连接；超时或异常都按「不通」处理。</summary>
+        /// <summary>
+        /// 探测 ip:port 能否建立 TCP 连接；超时或异常都按「不通」处理。
+        /// 超时后连接任务可能还要过一会儿才以异常收尾，这里必须把这个尾巴观察掉，
+        /// 否则终结器线程会在 GC 时重新抛出未观察异常，弹一次与用户无关的错误框。
+        /// </summary>
         private static bool TryTcpConnect(string host, int port, int timeoutMs)
         {
+            TcpClient client = new TcpClient();
+            Task connect = null;
+
             try
             {
-                using (TcpClient client = new TcpClient())
+                connect = client.ConnectAsync(host, port);
+                if (connect.Wait(timeoutMs) && client.Connected)
                 {
-                    Task connect = client.ConnectAsync(host, port);
-                    if (!connect.Wait(timeoutMs)) return false;
-                    return client.Connected;
+                    try { client.Close(); } catch { }
+                    return true;
                 }
             }
             catch (Exception)
             {
-                return false;
+                // 连接被拒、网络不可达或等待超时都按「不通」处理
             }
+
+            ObserveLateFailure(connect);
+            try { client.Close(); } catch { }
+            return false;
+        }
+
+        /// <summary>把连接任务的迟到异常标记为已观察，避免 TaskScheduler 在 GC 时重抛。</summary>
+        private static void ObserveLateFailure(Task task)
+        {
+            if (task == null)
+            {
+                return;
+            }
+
+            task.ContinueWith(t =>
+            {
+                // 读一次 Exception 即算观察，随后异常对象交给 GC
+                Exception ignored = t.Exception;
+                GC.KeepAlive(ignored);
+            }, TaskContinuationOptions.OnlyOnFaulted);
         }
 
         private void pairDevice_Click(object sender, RoutedEventArgs e)
