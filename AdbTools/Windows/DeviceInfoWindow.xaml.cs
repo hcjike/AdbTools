@@ -3622,6 +3622,19 @@ namespace AdbTools.Windows
         private TextBlock _trendMemoryText;
         private TextBlock _trendBatteryText;
 
+        // 图例项与色块：整项可点击，用来切换对应曲线的显示 / 隐藏
+        private Border _trendCpuLegend;
+        private Border _trendMemoryLegend;
+        private Border _trendBatteryLegend;
+        private Border _trendCpuSwatch;
+        private Border _trendMemorySwatch;
+        private Border _trendBatterySwatch;
+
+        // 三条曲线各自的显示开关：关掉只是不画，采样数据照常累积，随时能再打开
+        private bool _trendCpuVisible = true;
+        private bool _trendMemoryVisible = true;
+        private bool _trendBatteryVisible = true;
+
         // 悬停层：竖线 + 三个高亮点 + 数值卡片，全部不吃鼠标事件
         private Canvas _trendHoverLayer;
         private Line _trendHoverLine;
@@ -3633,6 +3646,26 @@ namespace AdbTools.Windows
         private TextBlock _trendHoverCpuValue;
         private TextBlock _trendHoverMemoryValue;
         private TextBlock _trendHoverBatteryValue;
+
+        // 悬停卡片里的三行数值：曲线隐藏时整行一起收起，卡片只留看得见的维度
+        private StackPanel _trendHoverCpuRow;
+        private StackPanel _trendHoverMemoryRow;
+        private StackPanel _trendHoverBatteryRow;
+
+        /// <summary>趋势图的三条曲线，图例点击时用来指定要切换哪一条。</summary>
+        private enum TrendSeries
+        {
+            Cpu,
+            Memory,
+            Battery
+        }
+
+        /// <summary>图例色块做成小胶囊：比细线更醒目，点起来也更容易对准。</summary>
+        private const double TrendLegendSwatchWidth = 20;
+        private const double TrendLegendSwatchHeight = 9;
+
+        private static readonly Brush TrendLegendHoverBrush = CreateBrush(0xF1, 0xF5, 0xF9);
+        private static readonly Brush TrendLegendOffBrush = CreateBrush(0xC7, 0xD4, 0xE8);
 
         private double _trendStep = 1;
         private double _trendPlotHeight = 1;
@@ -3700,33 +3733,32 @@ namespace AdbTools.Windows
                 HorizontalAlignment = HorizontalAlignment.Center,
                 Margin = new Thickness(0, 4, 0, 0)
             };
-            legend.Children.Add(CreateTrendLegendItem(AccentPurple, out _trendCpuText));
-            legend.Children.Add(CreateTrendLegendItem(AccentTeal, out _trendMemoryText));
-            legend.Children.Add(CreateTrendLegendItem(AccentGreen, out _trendBatteryText));
+            legend.Children.Add(CreateTrendLegendItem(TrendSeries.Cpu, AccentPurple, "CPU", out _trendCpuText));
+            legend.Children.Add(CreateTrendLegendItem(TrendSeries.Memory, AccentTeal, "内存", out _trendMemoryText));
+            legend.Children.Add(CreateTrendLegendItem(TrendSeries.Battery, AccentGreen, "电量", out _trendBatteryText));
             body.Children.Add(legend);
+
+            ApplyTrendSeriesVisuals();
 
             RegisterCard("trend", host);
             RedrawTrend();
         }
 
-        private static StackPanel CreateTrendLegendItem(Brush brush, out TextBlock text)
+        /// <summary>
+        /// 图例项：大号色块 + 名称 + 当前值。整项可点击，用来切换该曲线显示 / 隐藏，
+        /// 隐藏只影响绘制，采样数据仍在后台按原有节奏累积。
+        /// </summary>
+        private Border CreateTrendLegendItem(TrendSeries series, Brush brush, string name, out TextBlock text)
         {
-            StackPanel item = new StackPanel
+            Border swatch = new Border
             {
-                Orientation = Orientation.Horizontal,
-                Margin = new Thickness(0, 2, 14, 2),
-                VerticalAlignment = VerticalAlignment.Center
-            };
-
-            item.Children.Add(new Border
-            {
-                Width = 13,
-                Height = 3,
-                CornerRadius = new CornerRadius(1.5),
+                Width = TrendLegendSwatchWidth,
+                Height = TrendLegendSwatchHeight,
+                CornerRadius = new CornerRadius(TrendLegendSwatchHeight / 2),
                 Background = brush,
                 VerticalAlignment = VerticalAlignment.Center,
-                Margin = new Thickness(0, 0, 5, 0)
-            });
+                Margin = new Thickness(0, 0, 6, 0)
+            };
 
             text = new TextBlock
             {
@@ -3734,9 +3766,90 @@ namespace AdbTools.Windows
                 Foreground = HintBrush,
                 VerticalAlignment = VerticalAlignment.Center
             };
-            item.Children.Add(text);
+
+            StackPanel content = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            content.Children.Add(swatch);
+            content.Children.Add(text);
+
+            Border item = new Border
+            {
+                Background = Brushes.Transparent,
+                CornerRadius = new CornerRadius(4),
+                Padding = new Thickness(5, 2, 7, 2),
+                Margin = new Thickness(0, 1, 6, 1),
+                Cursor = Cursors.Hand,
+                VerticalAlignment = VerticalAlignment.Center,
+                Child = content,
+                ToolTip = name + "：点击显示 / 隐藏"
+            };
+            item.MouseEnter += (s, e) => item.Background = TrendLegendHoverBrush;
+            item.MouseLeave += (s, e) => item.Background = Brushes.Transparent;
+            item.MouseLeftButtonUp += (s, e) => ToggleTrendSeries(series);
+
+            switch (series)
+            {
+                case TrendSeries.Cpu:
+                    _trendCpuLegend = item;
+                    _trendCpuSwatch = swatch;
+                    break;
+                case TrendSeries.Memory:
+                    _trendMemoryLegend = item;
+                    _trendMemorySwatch = swatch;
+                    break;
+                default:
+                    _trendBatteryLegend = item;
+                    _trendBatterySwatch = swatch;
+                    break;
+            }
 
             return item;
+        }
+
+        /// <summary>点击图例：切换一条曲线是否显示，不动已经采到的数据。</summary>
+        private void ToggleTrendSeries(TrendSeries series)
+        {
+            switch (series)
+            {
+                case TrendSeries.Cpu:
+                    _trendCpuVisible = !_trendCpuVisible;
+                    break;
+                case TrendSeries.Memory:
+                    _trendMemoryVisible = !_trendMemoryVisible;
+                    break;
+                default:
+                    _trendBatteryVisible = !_trendBatteryVisible;
+                    break;
+            }
+
+            ApplyTrendSeriesVisuals();
+            RedrawTrend();
+        }
+
+        /// <summary>
+        /// 按显示开关同步曲线、折点、图例与悬停行：隐藏的曲线连折点一起收起，
+        /// 图例变淡、色块转灰，再点一次即可恢复。
+        /// </summary>
+        private void ApplyTrendSeriesVisuals()
+        {
+            ApplyTrendSeriesVisual(_trendCpuVisible, _trendCpuLine, _trendCpuLegend, _trendCpuSwatch,
+                AccentPurple, _trendHoverCpuRow);
+            ApplyTrendSeriesVisual(_trendMemoryVisible, _trendMemoryLine, _trendMemoryLegend, _trendMemorySwatch,
+                AccentTeal, _trendHoverMemoryRow);
+            ApplyTrendSeriesVisual(_trendBatteryVisible, _trendBatteryLine, _trendBatteryLegend, _trendBatterySwatch,
+                AccentGreen, _trendHoverBatteryRow);
+        }
+
+        private static void ApplyTrendSeriesVisual(bool visible, Polyline line, Border legend,
+            Border swatch, Brush brush, StackPanel hoverRow)
+        {
+            if (line != null) line.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+            if (legend != null) legend.Opacity = visible ? 1 : 0.45;
+            if (swatch != null) swatch.Background = visible ? brush : TrendLegendOffBrush;
+            if (hoverRow != null) hoverRow.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
         }
 
         private static Polyline CreateTrendLine(Brush brush)
@@ -3781,9 +3894,13 @@ namespace AdbTools.Windows
                 Margin = new Thickness(0, 0, 0, 3)
             };
             rows.Children.Add(_trendHoverTime);
-            rows.Children.Add(CreateTrendHoverRow(AccentPurple, "CPU", out _trendHoverCpuValue));
-            rows.Children.Add(CreateTrendHoverRow(AccentTeal, "内存", out _trendHoverMemoryValue));
-            rows.Children.Add(CreateTrendHoverRow(AccentGreen, "电量", out _trendHoverBatteryValue));
+
+            _trendHoverCpuRow = CreateTrendHoverRow(AccentPurple, "CPU", out _trendHoverCpuValue);
+            _trendHoverMemoryRow = CreateTrendHoverRow(AccentTeal, "内存", out _trendHoverMemoryValue);
+            _trendHoverBatteryRow = CreateTrendHoverRow(AccentGreen, "电量", out _trendHoverBatteryValue);
+            rows.Children.Add(_trendHoverCpuRow);
+            rows.Children.Add(_trendHoverMemoryRow);
+            rows.Children.Add(_trendHoverBatteryRow);
 
             _trendHoverCard = new Border
             {
@@ -3894,9 +4011,10 @@ namespace AdbTools.Windows
             _trendHoverLine.Y1 = TrendPadTop;
             _trendHoverLine.Y2 = TrendPadTop + _trendPlotHeight;
 
-            PlaceTrendHoverDot(_trendHoverCpuDot, x, _trendCpu[index]);
-            PlaceTrendHoverDot(_trendHoverMemoryDot, x, _trendMemory[index]);
-            PlaceTrendHoverDot(_trendHoverBatteryDot, x, _trendBattery[index]);
+            // 隐藏的曲线连悬停点一起收起：传 -1 让 PlaceTrendHoverDot 把点折叠掉
+            PlaceTrendHoverDot(_trendHoverCpuDot, x, _trendCpuVisible ? _trendCpu[index] : -1);
+            PlaceTrendHoverDot(_trendHoverMemoryDot, x, _trendMemoryVisible ? _trendMemory[index] : -1);
+            PlaceTrendHoverDot(_trendHoverBatteryDot, x, _trendBatteryVisible ? _trendBattery[index] : -1);
 
             _trendHoverTime.Text = _trendTimes[index].ToString("HH:mm:ss", CultureInfo.InvariantCulture);
             _trendHoverCpuValue.Text = DescribeHoverValue(_trendCpu[index], null);
@@ -4030,9 +4148,10 @@ namespace AdbTools.Windows
                 _trendPlotHeight = plotHeight;
 
                 DrawTrendAxis(plotWidth, plotHeight);
-                DrawTrendSeries(_trendCpuLine, _trendCpu, step, plotHeight);
-                DrawTrendSeries(_trendMemoryLine, _trendMemory, step, plotHeight);
-                DrawTrendSeries(_trendBatteryLine, _trendBattery, step, plotHeight);
+                // 隐藏的曲线传 null：清空点集即可，采样数据本身保留在列表里
+                DrawTrendSeries(_trendCpuLine, _trendCpuVisible ? _trendCpu : null, step, plotHeight);
+                DrawTrendSeries(_trendMemoryLine, _trendMemoryVisible ? _trendMemory : null, step, plotHeight);
+                DrawTrendSeries(_trendBatteryLine, _trendBatteryVisible ? _trendBattery : null, step, plotHeight);
                 DrawTrendDots(step, plotHeight);
 
                 _trendCpuText.Text = "CPU " + DescribeTrendValue(_trendCpu);
@@ -4174,9 +4293,9 @@ namespace AdbTools.Windows
             if (_trendDotLayer == null) return;
 
             _trendDotLayer.Children.Clear();
-            AddTrendDots(_trendCpu, AccentPurple, step, plotHeight);
-            AddTrendDots(_trendMemory, AccentTeal, step, plotHeight);
-            AddTrendDots(_trendBattery, AccentGreen, step, plotHeight);
+            if (_trendCpuVisible) AddTrendDots(_trendCpu, AccentPurple, step, plotHeight);
+            if (_trendMemoryVisible) AddTrendDots(_trendMemory, AccentTeal, step, plotHeight);
+            if (_trendBatteryVisible) AddTrendDots(_trendBattery, AccentGreen, step, plotHeight);
         }
 
         private void AddTrendDots(List<int> values, Brush brush, double step, double plotHeight)

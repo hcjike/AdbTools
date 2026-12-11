@@ -317,6 +317,10 @@ namespace AdbTools.Common
             private static string _FILE_SORT_ASC;
             private static string _LOG_WRAP_LINES;
             private static string _WINDOW_TOPMOST;
+            private static string _COMMAND_TIMEOUT_SECONDS;
+
+            /// <summary>配置读取失败只记一次日志，避免每次取值都刷同一条。</summary>
+            private static bool _readErrorLogged;
 
             /// <summary>
             /// 最近连接的设备地址
@@ -394,6 +398,27 @@ namespace AdbTools.Common
                 }
                 set => SetValue("DEVICE_INFO_REFRESH_INTERVAL", value.ToString(),
                     v => _DEVICE_INFO_REFRESH_INTERVAL = v);
+            }
+
+            /// <summary>
+            /// 命令台窗口的命令超时时间（秒），默认 60；所有窗口共用一份，下次打开沿用。
+            /// 配置被手工改坏时回到默认值。
+            /// </summary>
+            public static int COMMAND_TIMEOUT_SECONDS
+            {
+                get
+                {
+                    string value = GetString(ref _COMMAND_TIMEOUT_SECONDS, "COMMAND_TIMEOUT_SECONDS", "60");
+                    int seconds;
+                    if (!int.TryParse(value, out seconds)) return 60;
+
+                    // 只认下拉框里有的档位
+                    bool valid = seconds == 10 || seconds == 30 || seconds == 60
+                        || seconds == 120 || seconds == 300;
+                    return valid ? seconds : 60;
+                }
+                set => SetValue("COMMAND_TIMEOUT_SECONDS", value.ToString(),
+                    v => _COMMAND_TIMEOUT_SECONDS = v);
             }
 
             /// <summary>
@@ -510,16 +535,24 @@ namespace AdbTools.Common
                     KeyValueConfigurationElement element = GetConfig().AppSettings.Settings[key];
                     return element?.Value;
                 }
-                catch (Exception)
+                catch (Exception ex)
                 {
+                    // 全局日志里留一条，便于排查配置文件损坏或被占用；只记一次避免刷屏
+                    if (!_readErrorLogged)
+                    {
+                        _readErrorLogged = true;
+                        AppLog.Write("读取全局配置失败：{0}", ex.Message);
+                    }
                     return null;
                 }
             }
 
             /// <summary>
-            /// 在用户目录的配置文件中appSettings配置节增加或修改一对键、值对
+            /// 在用户目录的配置文件中appSettings配置节增加或修改一对键、值对。
+            /// 写失败时写入全局日志并返回 false，调用方可以据此提示用户。
             /// </summary>
-            public static void UpdateAppConfig(string key, string value)
+            /// <returns>true 表示已写入磁盘；false 表示失败（配置未生效）</returns>
+            public static bool UpdateAppConfig(string key, string value)
             {
                 try
                 {
@@ -540,9 +573,12 @@ namespace AdbTools.Common
                         element.Value = value;
                     }
                     config.Save(ConfigurationSaveMode.Modified);
+                    return true;
                 }
-                catch (Exception)
+                catch (Exception ex)
                 {
+                    AppLog.Write("写入全局配置失败[{0}]：{1}", key, ex.Message);
+                    return false;
                 }
             }
 
