@@ -38,7 +38,12 @@ namespace AdbTools.Windows
         private static readonly Brush ErrorBrush = CreateBrush(0xDC, 0x26, 0x26);
         private static readonly Brush NormalBrush = CreateBrush(0x1F, 0x29, 0x37);
 
+        /// <summary>拼接 adb 命令用，保留调用方传入的外层引号。</summary>
         private readonly string _adbPath;
+
+        /// <summary>展示与路径比较用，去掉外层引号。</summary>
+        private readonly string _adbPathDisplay;
+
         private readonly ObservableCollection<AdbStatusRow> _rows = new ObservableCollection<AdbStatusRow>();
         private bool _busy;
 
@@ -60,6 +65,7 @@ namespace AdbTools.Windows
             InitializeComponent();
 
             _adbPath = string.IsNullOrWhiteSpace(adbPath) ? "adb.exe" : adbPath;
+            _adbPathDisplay = TrimOuterQuotes(_adbPath);
             statusList.ItemsSource = _rows;
         }
 
@@ -278,8 +284,8 @@ namespace AdbTools.Windows
                     }
                     else
                     {
-                        _systemAdbText = first;
-                        _systemAdbNote = SamePath(first, _adbPath)
+                        _systemAdbText = TrimOuterQuotes(first);
+                        _systemAdbNote = SamePath(first, _adbPathDisplay)
                             ? "与内置 adb 相同"
                             : "与内置 adb 不同：外部命令行可能用到另一份 adb，出现版本差异时优先重启本程序的服务";
                     }
@@ -301,7 +307,7 @@ namespace AdbTools.Windows
             restartButton.IsEnabled = true;
 
             _rows.Clear();
-            _rows.Add(Row("内置 adb", _adbPath, _versionNote, NormalBrush));
+            _rows.Add(Row("内置 adb", _adbPathDisplay, _versionNote, NormalBrush));
             _rows.Add(Row("版本", _versionText, null, NormalBrush));
             _rows.Add(Row("服务进程", _processText, _processNote,
                 _processText.StartsWith("0", StringComparison.Ordinal) ? WarnBrush : OkBrush));
@@ -446,8 +452,22 @@ namespace AdbTools.Windows
             return line.Length > 200 ? line.Substring(0, 200) : line;
         }
 
+        /// <summary>去掉路径最外层的一对双引号：命令拼接需要引号，展示与比较时不需要。</summary>
+        private static string TrimOuterQuotes(string path)
+        {
+            string value = (path ?? string.Empty).Trim();
+            if (value.Length >= 2 && value[0] == '"' && value[value.Length - 1] == '"')
+            {
+                value = value.Substring(1, value.Length - 2);
+            }
+            return value;
+        }
+
         private static bool SamePath(string left, string right)
         {
+            left = TrimOuterQuotes(left);
+            right = TrimOuterQuotes(right);
+
             try
             {
                 return string.Equals(Path.GetFullPath(left), Path.GetFullPath(right),
