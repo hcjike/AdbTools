@@ -353,6 +353,8 @@ namespace AdbTools.Windows
             AppDetailWindow.CloseOpen();
             DeviceInfoWindow.CloseOpen();
             PortForwardWindow.CloseOpen();
+            CommandWindow.CloseOpen();
+            AdbStatusWindow.CloseOpen();
 
             // 关闭所有远程控制窗口（按序列号登记），释放 adb 取流与解码资源
             RemoteControlWindow.CloseAll();
@@ -2063,6 +2065,12 @@ namespace AdbTools.Windows
             RestartAdbServerWithConfirm();
         }
 
+        /// <summary>托盘菜单：打开 adb 服务状态窗口，与「关于 → adb 服务状态」是同一个窗口。</summary>
+        internal void TrayShowAdbStatus()
+        {
+            AdbStatusWindow.ShowSingle(new AdbStatusWindow(adbPath));
+        }
+
         /// <summary>托盘菜单使用的设备快照：复制一份，避免菜单操作影响列表本身。</summary>
         internal List<Device> GetTrayDevices()
         {
@@ -2146,6 +2154,7 @@ namespace AdbTools.Windows
                 case "deviceInfoItem": deviceInfoItem_Click(this, args); break;
                 case "portForwardItem": portForwardItem_Click(this, args); break;
                 case "openShell": openShell_Click(this, args); break;
+                case "commandPanelItem": commandPanelItem_Click(this, args); break;
 
                 case "logcatItem": logcatItem_Click(this, args); break;
                 case "logcatDebugItem": logcatDebugItem_Click(this, args); break;
@@ -2155,6 +2164,7 @@ namespace AdbTools.Windows
                 case "openLogDirItem": openLogDirItem_Click(this, args); break;
 
                 case "screenShotItem": screenShotItem_Click(this, args); break;
+                case "screenShotClipboardItem": screenShotClipboardItem_Click(this, args); break;
                 case "setScreenItem": setScreenItem_Click(this, args); break;
                 case "screenPowerItem": screenPowerItem_Click(this, args); break;
                 case "resetPXItem": resetPXItem_Click(this, args); break;
@@ -2300,10 +2310,25 @@ namespace AdbTools.Windows
         /// </summary>
         private void screenShotItem_Click(object sender, RoutedEventArgs e)
         {
+            CaptureScreenshot(false);
+        }
+
+        /// <summary>截屏成功后把 PNG 放进剪贴板，文件仍按原有规则保存一份。</summary>
+        private void screenShotClipboardItem_Click(object sender, RoutedEventArgs e)
+        {
+            CaptureScreenshot(true);
+        }
+
+        /// <summary>
+        /// 截屏公共流程：设备端 screencap → 本地 PNG。copyToClipboard 为 true 时
+        /// 在 UI 线程把文件解码后放进剪贴板，解码失败只影响复制，不影响已保存的文件。
+        /// </summary>
+        private void CaptureScreenshot(bool copyToClipboard)
+        {
             Device device = GetSelectedDevice();
             if (device == null) return;
 
-            const string actionName = "一键截屏";
+            string actionName = copyToClipboard ? "截屏并复制" : "一键截屏";
             string lockKey = ScreenCaptureLockPrefix + device.DeviceMark;
             OperationScope operation = OperationHub.Begin(actionName,
                 "正在截取 " + device.ShowDeviceName + " 的屏幕",
@@ -2343,8 +2368,27 @@ namespace AdbTools.Windows
                             return;
                         }
 
-                        operation.Succeed("截屏已保存");
-                        ShowCollectedResult("截屏已保存：", result.Path);
+                        if (!copyToClipboard)
+                        {
+                            operation.Succeed("截屏已保存");
+                            ShowCollectedResult("截屏已保存：", result.Path);
+                            return;
+                        }
+
+                        string copyError;
+                        if (ImageClipboard.TryCopyFile(result.Path, out copyError))
+                        {
+                            operation.Succeed("截图已复制到剪贴板");
+                            Dialogs.Show("已复制截图到剪贴板：\r\n" + result.Path,
+                                "完成", MessageBoxImage.Information, this);
+                        }
+                        else
+                        {
+                            operation.Fail(actionName + "失败", device.ShowDeviceName,
+                                "图片已保存，但复制到剪贴板失败：" + copyError);
+                            Dialogs.Show("截图已保存，但复制到剪贴板失败：\r\n" + copyError
+                                + "\r\n\r\n文件：" + result.Path, "提示", MessageBoxImage.Warning, this);
+                        }
                     }));
                 }
                 catch
@@ -3319,6 +3363,28 @@ namespace AdbTools.Windows
                     // 打开失败不影响文件本身
                 }
             }
+        }
+
+        /// <summary>快捷指令：独立窗口，输入一条 adb 命令后在窗口里直接看输出。</summary>
+        private void commandPanelItem_Click(object sender, RoutedEventArgs e)
+        {
+            Device device = GetSelectedDevice();
+            if (device == null) return;
+
+            CommandWindow.ShowSingle(new CommandWindow(adbPath, device.DeviceMark, device.ShowDeviceName,
+                deviceAddressList.ToList()));
+        }
+
+        /// <summary>adb 服务状态：全局窗口，不依赖选中的设备，入口在「关于」菜单。</summary>
+        private void adbStatusItem_Click(object sender, RoutedEventArgs e)
+        {
+            // 从关于弹窗点出来时先收起弹窗，避免状态窗口盖住还挂着的菜单
+            if (about_popup != null)
+            {
+                about_popup.IsOpen = false;
+            }
+
+            AdbStatusWindow.ShowSingle(new AdbStatusWindow(adbPath));
         }
 
         private void openShell_Click(object sender, RoutedEventArgs e)

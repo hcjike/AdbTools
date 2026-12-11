@@ -207,6 +207,14 @@
       <Generator>MSBuild:Compile</Generator>
       <SubType>Designer</SubType>
     </Page>
+    <Page Include="Windows\CommandWindow.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="Windows\AdbStatusWindow.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
     <Page Include="Windows\UpdateWindow.xaml">
       <SubType>Designer</SubType>
       <Generator>MSBuild:Compile</Generator>
@@ -270,6 +278,7 @@
       <SubType>Code</SubType>
     </Compile>
     <Compile Include="Common\Globals.cs" />
+    <Compile Include="Common\ImageClipboard.cs" />
     <Compile Include="Common\OperationHub.cs" />
     <Compile Include="Windows\InputWindow.xaml.cs">
       <DependentUpon>InputWindow.xaml</DependentUpon>
@@ -308,6 +317,14 @@
     </Compile>
     <Compile Include="Windows\PortForwardWindow.xaml.cs">
       <DependentUpon>PortForwardWindow.xaml</DependentUpon>
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="Windows\CommandWindow.xaml.cs">
+      <DependentUpon>CommandWindow.xaml</DependentUpon>
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="Windows\AdbStatusWindow.xaml.cs">
+      <DependentUpon>AdbStatusWindow.xaml</DependentUpon>
       <SubType>Code</SubType>
     </Compile>
     <Compile Include="RemoteControl\AccessUnitSplitter.cs" />

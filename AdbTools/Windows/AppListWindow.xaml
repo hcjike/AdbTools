@@ -163,6 +163,8 @@
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
 
                     <Grid Grid.Column="0">
@@ -186,7 +188,24 @@
                         <ComboBoxItem Content="Debug 应用" Tag="6" />
                     </ComboBox>
 
-                    <Button x:Name="refreshButton" Grid.Column="2" Height="32" Margin="10,0,0,0"
+                    <ComboBox x:Name="sortBox" Grid.Column="2" Width="132" Height="32" Margin="10,0,0,0"
+                              Style="{StaticResource UserComboBox}" SelectedIndex="0"
+                              ToolTip="按名称、包名或占用大小排序，右侧按钮切换正序 / 倒序"
+                              SelectionChanged="SortBox_SelectionChanged">
+                        <ComboBoxItem Content="默认顺序" Tag="0" />
+                        <ComboBoxItem Content="按名称" Tag="1" />
+                        <ComboBoxItem Content="按包名" Tag="2" />
+                        <ComboBoxItem Content="按占用大小" Tag="3" />
+                    </ComboBox>
+
+                    <Button x:Name="sortDirectionButton" Grid.Column="3" Width="38" Height="32"
+                            Margin="6,0,0,0" Padding="0" Style="{StaticResource UserSecondaryButtonStyle}"
+                            IsEnabled="False" Click="SortDirection_Click">
+                        <TextBlock x:Name="sortDirectionText" Text="↑" FontSize="15" FontWeight="SemiBold"
+                                   Foreground="#FF2A9FFF" VerticalAlignment="Center"/>
+                    </Button>
+
+                    <Button x:Name="refreshButton" Grid.Column="4" Height="32" Margin="10,0,0,0"
                             Style="{StaticResource RowButtonStyle}" Click="Refresh_Click"
                             ToolTip="重新读取设备上的应用列表">
                         <StackPanel Orientation="Horizontal">
@@ -396,6 +415,17 @@
                                                     </Border.ToolTip>
                                                     <TextBlock Text="{Binding VersionText, Mode=OneWay}" FontSize="11"
                                                        Foreground="#FF7C3AED" MaxWidth="160"
+                                                       TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                                                </Border>
+                                                <Border Margin="6,0,0,0" CornerRadius="8" Padding="7,1"
+                                            Background="#FFF1F5F9" VerticalAlignment="Center"
+                                            ToolTipService.ShowDuration="8000"
+                                            Visibility="{Binding HasSize, Converter={StaticResource BoolToVis}}">
+                                                    <Border.ToolTip>
+                                                        <TextBlock MaxWidth="320" TextWrapping="Wrap" FontSize="12"><Bold><Run Text="占用空间"/></Bold><LineBreak/><Run Text="安装目录（含 split 包与 lib）加上 /sdcard/Android/data 下的外部数据。"/><LineBreak/><Run Text="adb 以 root 运行时还会加上 /data/data 的内部数据与缓存；普通设备读不到这部分，数值会偏小。"/><LineBreak/><Run Text="来源：设备端 du -sk，读取完成后异步回填。"/></TextBlock>
+                                                    </Border.ToolTip>
+                                                    <TextBlock Text="{Binding SizeText, Mode=OneWay}" FontSize="11"
+                                                       Foreground="#FF475569" MaxWidth="120"
                                                        TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
                                                 </Border>
                                                 <Border Margin="6,0,0,0" CornerRadius="8" Padding="7,1"

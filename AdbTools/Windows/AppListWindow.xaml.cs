@@ -43,7 +43,18 @@ namespace AdbTools.Windows
         private bool _resolveStoppedByUser;
         private int _filterIndex;
         private int _debugLoadGeneration;
+        private int _sizeLoadGeneration;
         private bool _batchBusy;
+        private bool _closed;
+
+        /// <summary>安装目录 → 该目录下的应用，split 包与 lib 都算在同一个目录里。</summary>
+        private Dictionary<string, List<AppInfo>> _apkDirMap;
+
+        /// <summary>包名 → 应用，用于把外部数据与内部数据的 du 结果映射回列表行。</summary>
+        private Dictionary<string, AppInfo> _appsByPackage;
+
+        /// <summary>排序是否倒序；字段与方向分开选择，任何字段都能正序或倒序。</summary>
+        private bool _sortDescending;
         private bool _batchCancelled;
 
         /// <summary>本次批量导出 APK 的目标目录，一次选择后整批复用。</summary>
@@ -118,6 +129,7 @@ namespace AdbTools.Windows
             };
 
             searchHint.Visibility = Visibility.Visible;
+            UpdateSortDirectionUi();
         }
 
         private void Window_Loaded(object sender, RoutedEventArgs e)
@@ -138,6 +150,9 @@ namespace AdbTools.Windows
             _statusTimer.Stop();
             _actionTipTimer.Stop();
             _batchCancelled = true;
+            _closed = true;
+            // 让还在排队的体积批次读到新代号后直接停止，不在设备上继续跑
+            _sizeLoadGeneration++;
             if (_resolver != null)
             {
                 _resolver.Stop();
@@ -380,6 +395,246 @@ namespace AdbTools.Windows
             return result;
         }
 
+        /// <summary>
+        /// 异步回填占用：安装目录 → 外部数据 → 有 root 时的内部数据，分三层累加。
+        /// 安装目录用 du 一次算完整目录，split 包与 lib 都包含在内；
+        /// 非 root 设备读不到 /data/data，能算到的只有安装目录与外部数据。
+        /// </summary>
+        private void StartSizeLoad()
+        {
+            int generation = ++_sizeLoadGeneration;
+
+            _apkDirMap = new Dictionary<string, List<AppInfo>>(StringComparer.OrdinalIgnoreCase);
+            _appsByPackage = new Dictionary<string, AppInfo>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (AppInfo app in _apps)
+            {
+                if (!string.IsNullOrWhiteSpace(app.PackageName)
+                    && !_appsByPackage.ContainsKey(app.PackageName))
+                {
+                    _appsByPackage[app.PackageName] = app;
+                }
+
+                if (string.IsNullOrWhiteSpace(app.ApkPath)) continue;
+
+                string dir = DeviceDirectory(app.ApkPath);
+                if (dir.Length == 0) continue;
+
+                List<AppInfo> owners;
+                if (!_apkDirMap.TryGetValue(dir, out owners))
+                {
+                    owners = new List<AppInfo>();
+                    _apkDirMap[dir] = owners;
+                }
+                owners.Add(app);
+            }
+
+            if (_apkDirMap.Count == 0)
+            {
+                LoadExternalSizes(generation);
+                return;
+            }
+
+            LoadApkSizeBatch(_apkDirMap.Keys.ToArray(), 0, generation);
+        }
+
+        private void LoadApkSizeBatch(string[] dirs, int start, int generation)
+        {
+            if (_closed || generation != _sizeLoadGeneration) return;
+
+            if (start >= dirs.Length)
+            {
+                // 安装目录读完后继续算外部数据
+                LoadExternalSizes(generation);
+                return;
+            }
+
+            List<string> batch = new List<string>();
+            int length = 0;
+            int index = start;
+            while (index < dirs.Length)
+            {
+                string quoted = "\"" + dirs[index] + "\"";
+                if (batch.Count > 0 && length + quoted.Length + 1 > 6000) break;
+                batch.Add(quoted);
+                length += quoted.Length + 1;
+                index++;
+            }
+
+            // 2>nul 只吞掉本机 adb 的 stderr：个别路径读不到时 du 仍会把其余大小打到 stdout，
+            // 不能因为一条 "No such file" 把整批结果丢掉
+            CmdExecutor.ExecuteCommandAndReturnAsync(
+                new[] { Command("shell du -sk " + string.Join(" ", batch)) + " 2>nul" },
+                result =>
+                {
+                    ApplyApkSizes(result, generation);
+                    LoadApkSizeBatch(dirs, index, generation);
+                },
+                err =>
+                {
+                    // 该批读不到就跳过，继续下一批；整体最多多花几次短命令
+                    LoadApkSizeBatch(dirs, index, generation);
+                    return true;
+                },
+                60);
+        }
+
+        /// <summary>解析 du -sk 输出：每行「KB 路径」，安装目录的结果按目录映射回应用。</summary>
+        private void ApplyApkSizes(string output, int generation)
+        {
+            if (_closed || generation != _sizeLoadGeneration || string.IsNullOrWhiteSpace(output)) return;
+            if (_apkDirMap == null) return;
+
+            foreach (KeyValuePair<string, long> pair in ParseDuOutput(output))
+            {
+                List<AppInfo> owners;
+                if (!_apkDirMap.TryGetValue(pair.Key, out owners)) continue;
+
+                foreach (AppInfo app in owners)
+                {
+                    app.AddSize(pair.Value);
+                }
+            }
+        }
+
+        /// <summary>
+        /// 外部数据：/sdcard/Android/data/包名。一次 du 通配所有目录，
+        /// 不用逐个应用执行，shell 用户通常有读取权限，个别机型受限时自然读不到。
+        /// </summary>
+        private void LoadExternalSizes(int generation)
+        {
+            if (_closed || generation != _sizeLoadGeneration) return;
+
+            CmdExecutor.ExecuteCommandAndReturnAsync(
+                new[] { Command("shell \"du -sk /sdcard/Android/data/* 2>/dev/null\"") },
+                result =>
+                {
+                    ApplyPackageSizes(result, generation);
+                    LoadInternalSizes(generation);
+                },
+                err =>
+                {
+                    LoadInternalSizes(generation);
+                    return true;
+                },
+                90);
+        }
+
+        /// <summary>
+        /// 内部数据：/data/data/包名。只有 adb 以 root 运行时才读得到，
+        /// 先用 id 确认 uid=0，避免在普通设备上白跑一条注定失败的 du。
+        /// </summary>
+        private void LoadInternalSizes(int generation)
+        {
+            if (_closed || generation != _sizeLoadGeneration) return;
+
+            CmdExecutor.ExecuteCommandAndReturnAsync(
+                new[] { Command("shell id") },
+                result =>
+                {
+                    if (!string.IsNullOrEmpty(result)
+                        && result.IndexOf("uid=0(", StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        LoadRootDataSizes(generation);
+                    }
+                    else
+                    {
+                        FinishSizeLoad(generation);
+                    }
+                },
+                err =>
+                {
+                    FinishSizeLoad(generation);
+                    return true;
+                },
+                20);
+        }
+
+        private void LoadRootDataSizes(int generation)
+        {
+            CmdExecutor.ExecuteCommandAndReturnAsync(
+                new[] { Command("shell \"du -sk /data/data/* 2>/dev/null\"") },
+                result =>
+                {
+                    ApplyPackageSizes(result, generation);
+                    FinishSizeLoad(generation);
+                },
+                err =>
+                {
+                    FinishSizeLoad(generation);
+                    return true;
+                },
+                120);
+        }
+
+        /// <summary>把「/路径/包名」形式的结果按最后一级目录名映射回应用。</summary>
+        private void ApplyPackageSizes(string output, int generation)
+        {
+            if (_closed || generation != _sizeLoadGeneration || string.IsNullOrWhiteSpace(output)) return;
+            if (_appsByPackage == null) return;
+
+            foreach (KeyValuePair<string, long> pair in ParseDuOutput(output))
+            {
+                string path = pair.Key.TrimEnd('/');
+                int slash = path.LastIndexOf('/');
+                string package = slash < 0 ? path : path.Substring(slash + 1);
+                if (package.Length == 0) continue;
+
+                AppInfo app;
+                if (_appsByPackage.TryGetValue(package, out app))
+                {
+                    app.AddSize(pair.Value);
+                }
+            }
+        }
+
+        private void FinishSizeLoad(int generation)
+        {
+            if (_closed || generation != _sizeLoadGeneration) return;
+
+            _apkDirMap = null;
+            _appsByPackage = null;
+
+            // 占用排序下新值会改变顺序，全部读完后重排一次
+            if (sortBox != null && sortBox.SelectedIndex == 3)
+            {
+                _view.Refresh();
+            }
+        }
+
+        /// <summary>解析 du -sk 的输出为「路径 → 字节数」。</summary>
+        private static Dictionary<string, long> ParseDuOutput(string output)
+        {
+            Dictionary<string, long> sizes = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+            if (string.IsNullOrWhiteSpace(output)) return sizes;
+
+            foreach (string raw in output.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                string line = raw.Trim();
+                int split = line.IndexOf('\t');
+                if (split <= 0) split = line.IndexOf(' ');
+                if (split <= 0) continue;
+
+                long kb;
+                if (!long.TryParse(line.Substring(0, split).Trim(), out kb) || kb < 0) continue;
+
+                string path = line.Substring(split + 1).Trim().Trim('"');
+                if (path.Length > 0) sizes[path] = kb * 1024;
+            }
+
+            return sizes;
+        }
+
+        /// <summary>取设备路径的父目录；Windows 的 Path 不认 /，这里自己按分隔符切。</summary>
+        private static string DeviceDirectory(string path)
+        {
+            if (string.IsNullOrWhiteSpace(path)) return string.Empty;
+
+            string trimmed = path.TrimEnd('/');
+            int slash = trimmed.LastIndexOf('/');
+            return slash <= 0 ? string.Empty : trimmed.Substring(0, slash);
+        }
+
         /// <summary>把查询结果组装成列表：包名、APK 路径、系统应用、停用状态、是否已卸载、Debug 标记。</summary>
         private void BuildApps(string allOutput, string systemOutput, string disabledOutput,
             string installedOutput, HashSet<string> debugPackages)
@@ -500,6 +755,8 @@ namespace AdbTools.Windows
             }
 
             StartResolving();
+            ApplySort();
+            StartSizeLoad();
 
             if (!string.IsNullOrEmpty(warning))
             {
@@ -798,11 +1055,14 @@ namespace AdbTools.Windows
             ContextMenu menu = new ContextMenu();
 
             menu.Items.Add(CreateMenuItem("应用详情与权限", itemStyle, () => OpenAppDetail(app), "IconInfo"));
+            menu.Items.Add(CreateMenuItem("打开应用", itemStyle, () => OpenApp(app), "IconPlay"));
+            menu.Items.Add(CreateMenuItem("打开系统设置页", itemStyle, () => OpenSystemSettings(app), "IconGear"));
             menu.Items.Add(CreateMenuItem("清除数据", itemStyle, () => ClearData(app), "IconEraser"));
             menu.Items.Add(CreateMenuItem("强制停止", itemStyle, () => ForceStop(app), "IconStop"));
             menu.Items.Add(new Separator());
             menu.Items.Add(CreateMenuItem("复制包名", itemStyle, () => CopyText(app.PackageName, "包名"), "IconCopy"));
             menu.Items.Add(CreateMenuItem("复制 APK 路径", itemStyle, () => CopyText(app.ApkPath, "APK 路径"), "IconCopy"));
+            menu.Items.Add(CreateMenuItem("复制应用信息", itemStyle, () => CopyAppInfo(app), "IconCopy"));
             menu.Items.Add(new Separator());
             menu.Items.Add(CreateMenuItem("导出 APK", itemStyle, () => ExportApk(app), "IconDownload"));
             menu.Items.Add(CreateMenuItem("启动并测速", itemStyle, () => LaunchTimed(app), "IconPulse"));
@@ -824,6 +1084,194 @@ namespace AdbTools.Windows
             string deviceKey = string.IsNullOrEmpty(_deviceKey) ? DeviceInfo.DeviceMark : _deviceKey;
             AppDetailWindow.ShowSingle(new AppDetailWindow(
                 AdbPath, DeviceInfo.SerialArg, DeviceInfo.ShowDeviceName, deviceKey, app));
+        }
+
+        /// <summary>
+        /// 打开应用：只解析 LAUNCHER 组件后正常启动，不 force-stop、不测速。
+        /// 「启动并测速」会先结束进程做冷启动，日常打开应用反而用不上这个窗口。
+        /// </summary>
+        private void OpenApp(AppInfo app)
+        {
+            if (app == null) return;
+
+            if (app.IsUninstalled)
+            {
+                SetStatus("应用已卸载，请先恢复再打开", ErrorBrush);
+                ShowActionTip("该应用已卸载，先用「恢复」装回来", false);
+                return;
+            }
+
+            SetStatus("正在解析启动组件…", NormalBrush, false);
+            CmdExecutor.ExecuteCommandAndReturnAsync(
+                Command("shell cmd package resolve-activity --brief -c android.intent.category.LAUNCHER "
+                    + app.PackageName),
+                result =>
+                {
+                    string component = FindLauncherComponent(result);
+                    if (component == null)
+                    {
+                        SetStatus("没有找到可启动的界面", ErrorBrush);
+                        ShowActionTip("该应用没有可启动的界面，可能是服务或已卸载", false);
+                        return;
+                    }
+
+                    LaunchComponent(app, component);
+                },
+                err =>
+                {
+                    string reason = FirstMeaningfulLine(err);
+                    SetStatus("解析启动组件失败：" + reason, ErrorBrush);
+                    ShowActionTip("解析启动组件失败：" + reason, false);
+                    return true;
+                });
+        }
+
+        private void LaunchComponent(AppInfo app, string component)
+        {
+            SetStatus("正在打开 " + app.Title + "…", NormalBrush, false);
+            CmdExecutor.ExecuteCommandAndReturnAsync(
+                Command("shell am start -n " + component),
+                result =>
+                {
+                    if (LooksLikeFailure(result))
+                    {
+                        string reason = FirstMeaningfulLine(result);
+                        SetStatus("打开失败：" + reason, ErrorBrush);
+                        ShowActionTip("打开失败：" + reason, false);
+                        return;
+                    }
+
+                    SetStatus("已打开 " + app.Title, OkBrush);
+                    ShowActionTip("已打开 " + app.Title, true);
+                },
+                err =>
+                {
+                    // 应用已经在前台时部分 ROM 把 am 的 Warning 写到 stderr，界面确实已经切过去
+                    if (IsDeliveredWarningOnly(err))
+                    {
+                        SetStatus("已打开 " + app.Title, OkBrush);
+                        ShowActionTip("已打开 " + app.Title, true);
+                        return true;
+                    }
+
+                    string reason = FirstMeaningfulLine(err);
+                    SetStatus("打开失败：" + reason, ErrorBrush);
+                    ShowActionTip("打开失败：" + reason, false);
+                    return true;
+                });
+        }
+
+        /// <summary>
+        /// 打开系统设置页：跳到该应用在系统设置里的详情页，特殊权限、存储、通知等入口都在那里。
+        /// 个别定制 ROM 没有这个 Activity，失败时把设备返回的原因直接显示出来。
+        /// </summary>
+        private void OpenSystemSettings(AppInfo app)
+        {
+            if (app == null || string.IsNullOrWhiteSpace(app.PackageName)) return;
+
+            SetStatus("正在打开系统设置页…", NormalBrush, false);
+            CmdExecutor.ExecuteCommandAndReturnAsync(
+                Command("shell am start -a android.settings.APPLICATION_DETAILS_SETTINGS -d package:"
+                    + app.PackageName),
+                result =>
+                {
+                    if (LooksLikeFailure(result))
+                    {
+                        string reason = FirstMeaningfulLine(result);
+                        SetStatus("系统设置页打开失败：" + reason, ErrorBrush);
+                        ShowActionTip("系统设置页打开失败：" + reason, false);
+                        return;
+                    }
+
+                    SetStatus("已跳转到系统设置", OkBrush);
+                    ShowActionTip("已在设备上打开该应用的系统设置页", true);
+                },
+                err =>
+                {
+                    if (IsDeliveredWarningOnly(err))
+                    {
+                        SetStatus("已跳转到系统设置", OkBrush);
+                        ShowActionTip("已在设备上打开该应用的系统设置页", true);
+                        return true;
+                    }
+
+                    string reason = FirstMeaningfulLine(err);
+                    SetStatus("系统设置页打开失败：" + reason, ErrorBrush);
+                    ShowActionTip("系统设置页打开失败：" + reason, false);
+                    return true;
+                });
+        }
+
+        /// <summary>复制一份可读的应用信息：名称、包名、版本、归属、状态与 APK 路径。</summary>
+        private void CopyAppInfo(AppInfo app)
+        {
+            if (app == null) return;
+
+            StringBuilder text = new StringBuilder();
+            text.AppendLine("应用：" + app.Title);
+            text.AppendLine("包名：" + app.PackageName);
+            text.AppendLine("版本：" + (app.HasVersion ? app.VersionName : "未读取"));
+            text.AppendLine("类型：" + app.TypeText);
+            text.AppendLine("状态：" + app.StatusText);
+            text.AppendLine("Debug：" + (app.IsDebug ? "是" : "否"));
+            text.AppendLine("APK 路径：" + (string.IsNullOrWhiteSpace(app.ApkPath) ? "未读取" : app.ApkPath));
+            text.AppendLine("APK 体积：" + (app.HasSize ? app.SizeText : "未读取"));
+
+            CopyText(text.ToString().TrimEnd(), "应用信息");
+        }
+
+        /// <summary>am / pm 的失败信息写在 stdout 里，只挑首行用于状态与提示。</summary>
+        private static bool LooksLikeFailure(string output)
+        {
+            if (string.IsNullOrWhiteSpace(output)) return false;
+
+            foreach (string raw in output.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                string line = raw.Trim();
+                if (line.Length == 0 || IsDeliveredWarning(line)) continue;
+
+                if (line.IndexOf("Error", StringComparison.OrdinalIgnoreCase) >= 0
+                    || line.IndexOf("Exception", StringComparison.OrdinalIgnoreCase) >= 0
+                    || line.IndexOf("not found", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// 应用已经在前台、或同一个 task 被带到最前时，am 只回一行 Warning 说明没有新建实例，
+        /// 屏幕上确实已经切到该应用，不能当成打开失败。
+        /// </summary>
+        private static bool IsDeliveredWarning(string line)
+        {
+            if (line == null || line.IndexOf("Activity not started", StringComparison.OrdinalIgnoreCase) < 0)
+            {
+                return false;
+            }
+
+            return line.IndexOf("delivered to currently running top-most instance",
+                       StringComparison.OrdinalIgnoreCase) >= 0
+                || line.IndexOf("task has been brought to the front", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        /// <summary>整段输出只有上面那类 Warning，用于 stderr 通道的判定。</summary>
+        private static bool IsDeliveredWarningOnly(string text)
+        {
+            if (string.IsNullOrWhiteSpace(text)) return false;
+
+            bool found = false;
+            foreach (string raw in text.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                string line = raw.Trim();
+                if (line.Length == 0) continue;
+                if (!IsDeliveredWarning(line)) return false;
+                found = true;
+            }
+
+            return found;
         }
 
         private void ForceStop(AppInfo app)
@@ -1837,6 +2285,74 @@ namespace AdbTools.Windows
             int value;
             _filterIndex = item != null && item.Tag != null && int.TryParse(item.Tag.ToString(), out value) ? value : 0;
             RefreshView();
+        }
+
+        private void SortBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (sortBox == null) return;
+
+            // 换字段时给一个合适的方向：名称与包名默认正序，占用大小默认倒序
+            if (sortBox.SelectedIndex == 3) _sortDescending = true;
+            else if (sortBox.SelectedIndex > 0) _sortDescending = false;
+
+            UpdateSortDirectionUi();
+            ApplySort();
+        }
+
+        private void SortDirection_Click(object sender, RoutedEventArgs e)
+        {
+            if (sortBox == null || sortBox.SelectedIndex == 0) return;
+
+            _sortDescending = !_sortDescending;
+            UpdateSortDirectionUi();
+            ApplySort();
+        }
+
+        /// <summary>方向按钮只在选了具体字段时可用，箭头与提示跟随当前方向。</summary>
+        private void UpdateSortDirectionUi()
+        {
+            if (sortDirectionButton == null || sortDirectionText == null || sortBox == null) return;
+
+            bool enabled = sortBox.SelectedIndex > 0;
+            sortDirectionButton.IsEnabled = enabled;
+            sortDirectionText.Text = _sortDescending ? "↓" : "↑";
+            sortDirectionButton.ToolTip = enabled
+                ? (_sortDescending ? "当前倒序，点击切换为正序" : "当前正序，点击切换为倒序")
+                : "选择具体排序字段后可切换正序 / 倒序";
+        }
+
+        /// <summary>
+        /// 排序只改视图，不动 _apps 的原始顺序：默认项清空排序规则后回到
+        /// 「第三方在前、系统应用其次、已卸载最后」的读取顺序。
+        /// 体积排序时未读到体积的行值为 -1，升序会排在最前、降序会沉到最后。
+        /// </summary>
+        private void ApplySort()
+        {
+            if (_view == null || sortBox == null) return;
+
+            int index = sortBox.SelectedIndex;
+            ListSortDirection direction = _sortDescending
+                ? ListSortDirection.Descending
+                : ListSortDirection.Ascending;
+
+            using (_view.DeferRefresh())
+            {
+                _view.SortDescriptions.Clear();
+                switch (index)
+                {
+                    case 1:
+                        _view.SortDescriptions.Add(new SortDescription("Title", direction));
+                        break;
+                    case 2:
+                        _view.SortDescriptions.Add(new SortDescription("PackageName", direction));
+                        break;
+                    case 3:
+                        _view.SortDescriptions.Add(new SortDescription("SizeBytes", direction));
+                        break;
+                }
+            }
+
+            UpdateEmptyHint();
         }
 
         private void RefreshView()

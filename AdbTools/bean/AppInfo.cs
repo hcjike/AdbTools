@@ -28,6 +28,7 @@ namespace AdbTools.bean
         private bool _isDebug;
         private bool _isSelected;
         private ImageSource _icon;
+        private long _sizeBytes = -1;
 
         public string PackageName { get; set; }
 
@@ -152,6 +153,58 @@ namespace AdbTools.bean
         public bool HasVersion
         {
             get { return !string.IsNullOrWhiteSpace(_versionName); }
+        }
+
+        /// <summary>
+        /// 安装包大小，单位字节；-1 表示尚未读取或设备读取失败。
+        /// 只统计列表里记录的 APK 路径（通常为 base.apk），不含数据、缓存与 split 包。
+        /// </summary>
+        public long SizeBytes
+        {
+            get { return _sizeBytes; }
+            set
+            {
+                if (_sizeBytes == value) return;
+                _sizeBytes = value;
+                Raise("SizeBytes");
+                Raise("SizeText");
+                Raise("HasSize");
+            }
+        }
+
+        /// <summary>是否读到了体积，控制体积徽标显隐。</summary>
+        public bool HasSize
+        {
+            get { return _sizeBytes >= 0; }
+        }
+
+        /// <summary>
+        /// 累加一项占用：安装目录、外部数据与内部数据分几次读到，这里只保留总和。
+        /// 第一项到达前保持 -1，确保没读到任何数据的应用不显示 0 B。
+        /// </summary>
+        public void AddSize(long bytes)
+        {
+            if (bytes <= 0) return;
+            SizeBytes = (_sizeBytes < 0 ? 0 : _sizeBytes) + bytes;
+        }
+
+        /// <summary>体积展示文本：按 B / KB / MB / GB 自动换算，保留一位小数。</summary>
+        public string SizeText
+        {
+            get { return _sizeBytes < 0 ? null : FormatSize(_sizeBytes); }
+        }
+
+        private static string FormatSize(long bytes)
+        {
+            if (bytes < 1024) return bytes + " B";
+
+            double kb = bytes / 1024.0;
+            if (kb < 1024) return kb.ToString("0.#") + " KB";
+
+            double mb = kb / 1024.0;
+            if (mb < 1024) return mb.ToString("0.#") + " MB";
+
+            return (mb / 1024.0).ToString("0.##") + " GB";
         }
 
         /// <summary>列表主标题：优先应用名，没有则显示包名。</summary>

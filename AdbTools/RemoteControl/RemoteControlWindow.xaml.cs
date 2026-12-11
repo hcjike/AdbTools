@@ -322,6 +322,9 @@ namespace AdbTools.RemoteControl
         /// <summary>正在截屏：避免连续点击在设备上并发执行多次 screencap。</summary>
         private int _capturing;
 
+        /// <summary>本次截图完成后是否把 PNG 复制到剪贴板，由顶栏的复制按钮设置。</summary>
+        private volatile bool _copyScreenshotToClipboard;
+
         /// <summary>录制按钮的常态与录制态底色（模板用 TemplateBinding 取背景）。</summary>
         private static readonly System.Windows.Media.SolidColorBrush RecordIdleBrush =
             CreateFrozenBrush(0x2A, 0x2A, 0x33);
@@ -3343,9 +3346,27 @@ namespace AdbTools.RemoteControl
         /// </summary>
         private void Screenshot_Click(object sender, RoutedEventArgs e)
         {
-            if (Interlocked.CompareExchange(ref _capturing, 1, 0) != 0) return;
+            _copyScreenshotToClipboard = false;
+            StartScreenshot();
+        }
+
+        /// <summary>截屏到剪贴板：与普通截屏同一条流程，复制失败时仍保留已保存的文件。</summary>
+        private void ScreenshotToClipboard_Click(object sender, RoutedEventArgs e)
+        {
+            _copyScreenshotToClipboard = true;
+            StartScreenshot();
+        }
+
+        private void StartScreenshot()
+        {
+            if (Interlocked.CompareExchange(ref _capturing, 1, 0) != 0)
+            {
+                _copyScreenshotToClipboard = false;
+                return;
+            }
 
             _shotButton.IsEnabled = false;
+            if (_shotClipboardButton != null) _shotClipboardButton.IsEnabled = false;
             ShowToast("正在截取设备画面…");
 
             string adbPath = _adbPath;
@@ -3420,6 +3441,10 @@ namespace AdbTools.RemoteControl
         {
             Interlocked.Exchange(ref _capturing, 0);
             if (_shotButton != null) _shotButton.IsEnabled = true;
+            if (_shotClipboardButton != null) _shotClipboardButton.IsEnabled = true;
+
+            bool copyToClipboard = _copyScreenshotToClipboard;
+            _copyScreenshotToClipboard = false;
 
             if (string.IsNullOrEmpty(path))
             {
@@ -3431,6 +3456,22 @@ namespace AdbTools.RemoteControl
             // 日志保留来源（设备原始分辨率 / 当前显示帧 / 服务端异常信息），提示里只说结果与路径
             LogToFile("截屏：" + path + "（" + width + "x" + height
                 + (string.IsNullOrEmpty(source) ? string.Empty : "，" + source) + "）");
+
+            if (copyToClipboard)
+            {
+                string error;
+                if (ImageClipboard.TryCopyFile(path, out error))
+                {
+                    ShowToast(string.Format("已复制截图到剪贴板 {0}x{1}\n{2}", width, height, path), path);
+                }
+                else
+                {
+                    LogToFile("复制截图失败：" + error);
+                    ShowToast(string.Format("截图已保存，但复制到剪贴板失败\n{0}\n{1}", error, path), path);
+                }
+                return;
+            }
+
             // 带路径：提示层可点击，直接在资源管理器里定位这张截图
             ShowToast(string.Format("已保存截图 {0}x{1}\n{2}", width, height, path), path);
         }

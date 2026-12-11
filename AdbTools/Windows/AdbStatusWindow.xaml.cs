@@ -1,0 +1,490 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.IO;
+using System.Text;
+using System.Windows;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Threading;
+
+using AdbTools.Common;
+
+namespace AdbTools.Windows
+{
+    /// <summary>状态面板里的一行：标题、值、补充说明与值的颜色。</summary>
+    public sealed class AdbStatusRow
+    {
+        public string Label { get; set; }
+        public string Value { get; set; }
+        public string Note { get; set; }
+        public Brush ValueBrush { get; set; }
+
+        public bool HasNote
+        {
+            get { return !string.IsNullOrWhiteSpace(Note); }
+        }
+    }
+
+    /// <summary>
+    /// adb 服务状态：把「内置 adb 版本、后台服务是否在跑、5037 端口占用、已连接设备、
+    /// 系统 PATH 里的 adb 是否冲突」集中在一页，出连接问题时先看这里，
+    /// 不用自己去敲 adb version、tasklist 与 netstat。
+    /// </summary>
+    public partial class AdbStatusWindow : Window
+    {
+        private static readonly Brush OkBrush = CreateBrush(0x04, 0x78, 0x57);
+        private static readonly Brush WarnBrush = CreateBrush(0xB4, 0x53, 0x09);
+        private static readonly Brush ErrorBrush = CreateBrush(0xDC, 0x26, 0x26);
+        private static readonly Brush NormalBrush = CreateBrush(0x1F, 0x29, 0x37);
+
+        private readonly string _adbPath;
+        private readonly ObservableCollection<AdbStatusRow> _rows = new ObservableCollection<AdbStatusRow>();
+        private bool _busy;
+
+        private string _versionText = string.Empty;
+        private string _versionNote = string.Empty;
+        private string _processText = string.Empty;
+        private string _processNote = string.Empty;
+        private string _portText = string.Empty;
+        private string _portNote = string.Empty;
+        private string _devicesText = string.Empty;
+        private string _devicesNote = string.Empty;
+        private string _systemAdbText = string.Empty;
+        private string _systemAdbNote = string.Empty;
+
+        private static AdbStatusWindow _openWindow;
+
+        public AdbStatusWindow(string adbPath)
+        {
+            InitializeComponent();
+
+            _adbPath = string.IsNullOrWhiteSpace(adbPath) ? "adb.exe" : adbPath;
+            statusList.ItemsSource = _rows;
+        }
+
+        /// <summary>全局只保留一个状态窗口，重复打开带到前台并刷新。</summary>
+        public static void ShowSingle(AdbStatusWindow window)
+        {
+            if (window == null) return;
+
+            if (_openWindow != null && _openWindow.IsVisible)
+            {
+                if (_openWindow.WindowState == WindowState.Minimized)
+                {
+                    _openWindow.WindowState = WindowState.Normal;
+                }
+                _openWindow.Activate();
+                _openWindow.Topmost = true;
+                _openWindow.Topmost = false;
+                _openWindow.Focus();
+                _openWindow.LoadAsync();
+                return;
+            }
+
+            _openWindow = window;
+            window.Closed += (s, e) =>
+            {
+                if (ReferenceEquals(_openWindow, window)) _openWindow = null;
+            };
+            window.Show();
+        }
+
+        public static void CloseOpen()
+        {
+            if (_openWindow == null) return;
+
+            try { _openWindow.Close(); } catch { }
+            _openWindow = null;
+        }
+
+        private void Window_Loaded(object sender, RoutedEventArgs e)
+        {
+            LoadAsync();
+        }
+
+        /// <summary>顺序读取四项状态：版本 → 设备 → 进程 → 端口 → 系统 adb。</summary>
+        private void LoadAsync()
+        {
+            if (_busy) return;
+
+            _busy = true;
+            refreshButton.IsEnabled = false;
+            restartButton.IsEnabled = false;
+            updatedText.Text = string.Empty;
+            SetStatus("正在读取 adb 状态…", NormalBrush);
+            ShowPlaceholder();
+
+            Run(_adbPath + " version",
+                result =>
+                {
+                    string[] lines = SplitLines(result);
+                    string first = lines.Length > 0 ? lines[0].Trim() : "adb version 无输出";
+                    string version = string.Empty;
+                    foreach (string line in lines)
+                    {
+                        if (line.TrimStart().StartsWith("Version ", StringComparison.OrdinalIgnoreCase))
+                        {
+                            version = line.Trim();
+                            break;
+                        }
+                    }
+
+                    _versionText = string.IsNullOrEmpty(version) ? first : first + Environment.NewLine + version;
+                    _versionNote = "内置 adb 版本";
+                    LoadDevices();
+                },
+                err =>
+                {
+                    _versionText = "无法读取版本";
+                    _versionNote = FirstLine(err);
+                    LoadDevices();
+                });
+        }
+
+        private void LoadDevices()
+        {
+            Run(_adbPath + " devices -l",
+                result =>
+                {
+                    List<string> lines = new List<string>();
+                    foreach (string raw in SplitLines(result))
+                    {
+                        string line = raw.Trim();
+                        if (line.Length == 0) continue;
+                        if (line.StartsWith("List of devices", StringComparison.OrdinalIgnoreCase)) continue;
+                        if (line.StartsWith("*", StringComparison.Ordinal)) continue;
+                        lines.Add(line);
+                    }
+
+                    if (lines.Count == 0)
+                    {
+                        _devicesText = "未发现已连接设备";
+                        _devicesNote = "USB 与无线设备都没有出现在 adb devices 里";
+                    }
+                    else
+                    {
+                        _devicesText = lines.Count + " 台已连接";
+                        StringBuilder note = new StringBuilder();
+                        int limit = Math.Min(lines.Count, 5);
+                        for (int i = 0; i < limit; i++)
+                        {
+                            string[] parts = lines[i].Split(new[] { ' ', '\t' },
+                                StringSplitOptions.RemoveEmptyEntries);
+                            string serial = parts.Length > 0 ? parts[0] : lines[i];
+                            string state = parts.Length > 1 ? parts[1] : "?";
+                            if (note.Length > 0) note.Append("；");
+                            note.Append(serial).Append("（").Append(state).Append("）");
+                        }
+                        if (lines.Count > limit) note.Append(" 等");
+                        _devicesNote = note.ToString();
+                    }
+
+                    LoadProcesses();
+                },
+                err =>
+                {
+                    _devicesText = "读取设备列表失败";
+                    _devicesNote = FirstLine(err);
+                    LoadProcesses();
+                });
+        }
+
+        private void LoadProcesses()
+        {
+            // 任务计划里没有 adb 进程时 tasklist 会以非零码退出并输出提示，这里按 0 处理
+            Run("tasklist /FI \"IMAGENAME eq adb.exe\" /FO CSV /NH",
+                result =>
+                {
+                    int count = 0;
+                    foreach (string raw in SplitLines(result))
+                    {
+                        string line = raw.Trim();
+                        if (line.StartsWith("\"adb.exe\"", StringComparison.OrdinalIgnoreCase)) count++;
+                    }
+
+                    _processText = count == 0 ? "0 个进程" : count + " 个进程";
+                    _processNote = count == 0
+                        ? "adb 服务未启动；执行任意 adb 命令会自动拉起"
+                        : "adb 服务正在后台运行";
+                    LoadPort(count);
+                },
+                err =>
+                {
+                    _processText = "0 个进程";
+                    _processNote = "未检测到 adb.exe，adb 服务可能未启动";
+                    LoadPort(0);
+                });
+        }
+
+        private void LoadPort(int processCount)
+        {
+            Run("netstat -ano | findstr \":5037\"",
+                result =>
+                {
+                    string pid = null;
+                    foreach (string raw in SplitLines(result))
+                    {
+                        string line = raw.Trim();
+                        if (line.IndexOf("LISTENING", StringComparison.OrdinalIgnoreCase) < 0) continue;
+
+                        string[] parts = line.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
+                        if (parts.Length > 0) pid = parts[parts.Length - 1];
+                        break;
+                    }
+
+                    if (string.IsNullOrEmpty(pid))
+                    {
+                        _portText = "未监听";
+                        _portNote = processCount > 0
+                            ? "adb 进程存在但没有占用 5037，可能使用了其它端口或被防火墙拦截"
+                            : "adb 服务未启动时不会监听 5037";
+                    }
+                    else
+                    {
+                        _portText = "正在监听 5037（PID " + pid + "）";
+                        _portNote = "电脑上的 adb 客户端通过这个端口与设备通信";
+                    }
+
+                    LoadSystemAdb();
+                },
+                err =>
+                {
+                    // findstr 找不到匹配时以非零码退出，属于正常的「没有监听记录」
+                    _portText = "未监听";
+                    _portNote = "netstat 没有找到 5037 的监听记录，adb 服务可能未启动";
+                    LoadSystemAdb();
+                });
+        }
+
+        private void LoadSystemAdb()
+        {
+            Run("where adb",
+                result =>
+                {
+                    string first = null;
+                    foreach (string raw in SplitLines(result))
+                    {
+                        string line = raw.Trim();
+                        if (line.Length == 0) continue;
+                        first = line;
+                        break;
+                    }
+
+                    if (string.IsNullOrEmpty(first))
+                    {
+                        _systemAdbText = "未在 PATH 中找到";
+                        _systemAdbNote = "只能通过本程序内置的 adb 使用，不存在版本冲突";
+                    }
+                    else
+                    {
+                        _systemAdbText = first;
+                        _systemAdbNote = SamePath(first, _adbPath)
+                            ? "与内置 adb 相同"
+                            : "与内置 adb 不同：外部命令行可能用到另一份 adb，出现版本差异时优先重启本程序的服务";
+                    }
+
+                    FinishLoad();
+                },
+                err =>
+                {
+                    _systemAdbText = "未在 PATH 中找到";
+                    _systemAdbNote = "只能通过本程序内置的 adb 使用，不存在版本冲突";
+                    FinishLoad();
+                });
+        }
+
+        private void FinishLoad()
+        {
+            _busy = false;
+            refreshButton.IsEnabled = true;
+            restartButton.IsEnabled = true;
+
+            _rows.Clear();
+            _rows.Add(Row("内置 adb", _adbPath, _versionNote, NormalBrush));
+            _rows.Add(Row("版本", _versionText, null, NormalBrush));
+            _rows.Add(Row("服务进程", _processText, _processNote,
+                _processText.StartsWith("0", StringComparison.Ordinal) ? WarnBrush : OkBrush));
+            _rows.Add(Row("监听端口", _portText, _portNote,
+                _portText.StartsWith("正在监听", StringComparison.Ordinal) ? OkBrush : WarnBrush));
+            _rows.Add(Row("已连接设备", _devicesText, _devicesNote,
+                _devicesText.StartsWith("未发现", StringComparison.Ordinal) ? WarnBrush : OkBrush));
+            _rows.Add(Row("系统 adb", _systemAdbText, _systemAdbNote, NormalBrush));
+
+            updatedText.Text = "已更新 " + DateTime.Now.ToString("HH:mm:ss");
+            SetStatus("状态已读取；连接异常时可以先尝试重启 adb 服务", NormalBrush);
+        }
+
+        private static AdbStatusRow Row(string label, string value, string note, Brush brush)
+        {
+            return new AdbStatusRow
+            {
+                Label = label,
+                Value = string.IsNullOrWhiteSpace(value) ? "—" : value.Trim(),
+                Note = note,
+                ValueBrush = brush ?? NormalBrush
+            };
+        }
+
+        /// <summary>读取中的占位行：结构与结果一致，刷新时不会跳布局。</summary>
+        private void ShowPlaceholder()
+        {
+            _rows.Clear();
+            string[] labels = { "内置 adb", "版本", "服务进程", "监听端口", "已连接设备", "系统 adb" };
+            foreach (string label in labels)
+            {
+                _rows.Add(Row(label, "读取中…", null, NormalBrush));
+            }
+        }
+
+        private void Run(string command, Action<string> ok, Action<string> fail)
+        {
+            CmdExecutor.ExecuteCommandAndReturnAsync(
+                new[] { command },
+                result => ok(result ?? string.Empty),
+                err =>
+                {
+                    fail(err ?? string.Empty);
+                    return true;
+                });
+        }
+
+        private void Refresh_Click(object sender, RoutedEventArgs e)
+        {
+            LoadAsync();
+        }
+
+        private void Restart_Click(object sender, RoutedEventArgs e)
+        {
+            if (_busy) return;
+
+            if (!Dialogs.Confirm(
+                "重启 adb 服务会中断所有设备的连接，USB 设备会自动恢复，无线设备可能需要重新连接。\r\n确定继续吗？",
+                "重启 adb 服务", this, "重启", icon: MessageBoxImage.Warning))
+            {
+                return;
+            }
+
+            _busy = true;
+            refreshButton.IsEnabled = false;
+            restartButton.IsEnabled = false;
+            SetStatus("正在重启 adb 服务…", NormalBrush);
+
+            CmdExecutor.ExecuteCommandAndReturnAsync(
+                new[] { _adbPath + " kill-server", _adbPath + " start-server" },
+                result =>
+                {
+                    SetStatus("adb 服务已重启，正在重新读取状态…", OkBrush);
+                    // 留一点时间让新服务把 5037 端口和进程起好，立刻读会拿到旧状态
+                    DispatcherTimer timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(900) };
+                    timer.Tick += (s, tickArgs) =>
+                    {
+                        timer.Stop();
+                        _busy = false;
+                        LoadAsync();
+                    };
+                    timer.Start();
+                },
+                err =>
+                {
+                    _busy = false;
+                    refreshButton.IsEnabled = true;
+                    restartButton.IsEnabled = true;
+                    SetStatus("重启失败：" + FirstLine(err), ErrorBrush);
+                    return true;
+                });
+        }
+
+        private void Copy_Click(object sender, RoutedEventArgs e)
+        {
+            if (_rows.Count == 0)
+            {
+                SetStatus("当前没有可复制的内容", ErrorBrush);
+                return;
+            }
+
+            StringBuilder text = new StringBuilder();
+            text.AppendLine("adb 服务状态");
+            text.AppendLine("读取时间：" + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"));
+            text.AppendLine(new string('-', 40));
+            foreach (AdbStatusRow row in _rows)
+            {
+                text.Append(row.Label).Append("：").AppendLine(row.Value ?? "—");
+                if (row.HasNote) text.Append("说明：").AppendLine(row.Note);
+            }
+
+            try
+            {
+                Clipboard.SetText(text.ToString());
+                SetStatus("已复制状态信息", OkBrush);
+            }
+            catch (Exception ex)
+            {
+                SetStatus("复制失败：" + ex.Message, ErrorBrush);
+            }
+        }
+
+        private void SetStatus(string text, Brush brush)
+        {
+            statusText.Text = text ?? string.Empty;
+            statusText.Foreground = brush ?? NormalBrush;
+        }
+
+        private static string[] SplitLines(string text)
+        {
+            return string.IsNullOrEmpty(text)
+                ? new string[0]
+                : text.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+        }
+
+        private static string FirstLine(string text)
+        {
+            string[] lines = SplitLines(text);
+            if (lines.Length == 0) return "未知错误";
+
+            string line = lines[0].Trim();
+            return line.Length > 200 ? line.Substring(0, 200) : line;
+        }
+
+        private static bool SamePath(string left, string right)
+        {
+            try
+            {
+                return string.Equals(Path.GetFullPath(left), Path.GetFullPath(right),
+                    StringComparison.OrdinalIgnoreCase);
+            }
+            catch
+            {
+                return string.Equals(left, right, StringComparison.OrdinalIgnoreCase);
+            }
+        }
+
+        private void TitleBar_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            if (e.ButtonState != MouseButtonState.Pressed) return;
+
+            try { DragMove(); }
+            catch { }
+        }
+
+        private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.Key != Key.Escape) return;
+
+            e.Handled = true;
+            Close();
+        }
+
+        private void closeButton_Click(object sender, RoutedEventArgs e)
+        {
+            Close();
+        }
+
+        private static Brush CreateBrush(byte r, byte g, byte b)
+        {
+            SolidColorBrush brush = new SolidColorBrush(Color.FromRgb(r, g, b));
+            brush.Freeze();
+            return brush;
+        }
+    }
+}

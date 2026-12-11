@@ -73,8 +73,9 @@ namespace AdbTools.Tray
             _staticItems.Add(_refreshIntervalMenuItem);
             _staticItems.Add(_notifyMenuItem);
             _staticItems.Add(_autoStartMenuItem);
-            // 「重启 adb 服务」是全局维护动作，与上面的日常操作分开一段
+            // adb 服务相关的全局动作，与上面的日常操作分开一段
             _staticItems.Add(new Separator());
+            _staticItems.Add(CreateItem("adb 服务状态", (s, e) => App.MainWindowInstance?.TrayShowAdbStatus(), "IconMonitor"));
             _staticItems.Add(CreateItem("重启 adb 服务", (s, e) => App.MainWindowInstance?.TrayRestartAdbServer(), "IconReset"));
             // 「断开所有设备」已包含在每台设备的右键菜单里，这里不再重复一项
             _staticItems.Add(new Separator());

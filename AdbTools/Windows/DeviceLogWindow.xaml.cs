@@ -6,6 +6,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
@@ -14,6 +15,8 @@ using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
+
+using Microsoft.Win32;
 
 using AdbTools;
 using AdbTools.Common;
@@ -119,6 +122,16 @@ namespace AdbTools.Windows
         private string _buffer = "main";
         private volatile int _minLevel;
         private volatile string _keyword = string.Empty;
+
+        /// <summary>过滤框当前是否按正则解释；读取线程会用到，所以是 volatile。</summary>
+        private volatile bool _useRegex;
+
+        /// <summary>关键字拆出来的词；非正则模式下全部命中才显示一行。</summary>
+        private volatile string[] _filterTerms = new string[0];
+
+        /// <summary>正则模式下的编译结果；表达式无效时为 null，等同于不过滤。</summary>
+        private volatile Regex _filterRegex;
+
         private volatile bool _tailDisabled;
 
         /// <summary>设备 logcat 不认 --uid 时置位，之后改用 pid 过滤。</summary>
@@ -203,6 +216,9 @@ namespace AdbTools.Windows
                 _keyword = initialKeyword.Trim();
             }
 
+            // 初始关键字也要先编译一次，否则第一行日志进来时匹配器还是空条件
+            UpdateFilterMatcher(false);
+
             _flushTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(120) };
             _flushTimer.Tick += (s, e) => FlushPending();
 
@@ -211,6 +227,7 @@ namespace AdbTools.Windows
             {
                 _filterTimer.Stop();
                 _keyword = filterBox.Text.Trim();
+                UpdateFilterMatcher(true);
                 RebuildView();
             };
 
@@ -1049,6 +1066,48 @@ namespace AdbTools.Windows
             _filterTimer.Start();
         }
 
+        private void Regex_Changed(object sender, RoutedEventArgs e)
+        {
+            _useRegex = regexBox.IsChecked == true;
+            UpdateFilterMatcher(true);
+            RebuildView();
+        }
+
+        /// <summary>
+        /// 把过滤条件编译成匹配器：关键字模式拆成词做全部命中，正则模式编译一次复用。
+        /// 正则写错时只提示并放行全部日志，不把列表清空，避免看起来像日志丢了。
+        /// </summary>
+        private void UpdateFilterMatcher(bool notify)
+        {
+            string raw = _keyword ?? string.Empty;
+
+            if (!_useRegex)
+            {
+                _filterRegex = null;
+                _filterTerms = raw.Split(new[] { ' ', '\t', '\u3000' },
+                    StringSplitOptions.RemoveEmptyEntries);
+                return;
+            }
+
+            _filterTerms = new string[0];
+            if (raw.Length == 0)
+            {
+                _filterRegex = null;
+                return;
+            }
+
+            try
+            {
+                _filterRegex = new Regex(raw,
+                    RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+            }
+            catch (ArgumentException)
+            {
+                _filterRegex = null;
+                if (notify) Flash("正则表达式无效，已忽略过滤条件");
+            }
+        }
+
         private void Pause_Click(object sender, RoutedEventArgs e)
         {
             _paused = !_paused;
@@ -1177,6 +1236,45 @@ namespace AdbTools.Windows
             catch (Exception ex)
             {
                 Dialogs.Show("保存失败：" + ex.Message, "错误", MessageBoxImage.Error, this);
+            }
+        }
+
+        /// <summary>
+        /// 导出当前显示的行到用户指定位置，只写日志正文，不带头部信息；
+        /// 需要归档时用「保存」，导出用于快速贴给同事或放进缺陷单。
+        /// </summary>
+        private void Export_Click(object sender, RoutedEventArgs e)
+        {
+            if (_visible.Count == 0)
+            {
+                Flash("当前没有可导出的日志行");
+                return;
+            }
+
+            SaveFileDialog dialog = new SaveFileDialog
+            {
+                Title = "导出当前日志",
+                Filter = "日志文件 (*.log)|*.log|文本文件 (*.txt)|*.txt|所有文件 (*.*)|*.*",
+                DefaultExt = ".log",
+                FileName = "logcat-" + _buffer + "-" + DateTime.Now.ToString("yyyyMMdd-HHmmss")
+            };
+
+            if (dialog.ShowDialog(this) != true) return;
+
+            try
+            {
+                StringBuilder builder = new StringBuilder();
+                foreach (LogLine line in _visible)
+                {
+                    builder.AppendLine(line.Text);
+                }
+
+                File.WriteAllText(dialog.FileName, builder.ToString(), new UTF8Encoding(true));
+                Flash("已导出 " + _visible.Count + " 行到 " + Path.GetFileName(dialog.FileName));
+            }
+            catch (Exception ex)
+            {
+                Dialogs.Show("导出失败：" + ex.Message, "错误", MessageBoxImage.Error, this);
             }
         }
 
@@ -1450,11 +1548,25 @@ namespace AdbTools.Windows
             }
         }
 
+        /// <summary>
+        /// 日志匹配：非正则模式下空格分隔的关键字必须全部命中，正则模式下整行匹配一次。
+        /// 读取线程每行都会调用，所以只读 volatile 字段，不在这里重新编译正则。
+        /// </summary>
         private bool Matches(string line, int level)
         {
             if (level < _minLevel) return false;
-            if (_keyword.Length > 0
-                && line.IndexOf(_keyword, StringComparison.OrdinalIgnoreCase) < 0) return false;
+
+            if (_useRegex)
+            {
+                Regex regex = _filterRegex;
+                return regex == null || regex.IsMatch(line);
+            }
+
+            string[] terms = _filterTerms;
+            for (int i = 0; i < terms.Length; i++)
+            {
+                if (line.IndexOf(terms[i], StringComparison.OrdinalIgnoreCase) < 0) return false;
+            }
             return true;
         }
 

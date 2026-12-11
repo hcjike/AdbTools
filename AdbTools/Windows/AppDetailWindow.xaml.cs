@@ -45,7 +45,7 @@ namespace AdbTools.Windows
         /// <summary>安装时由系统授予的常驻权限，命令行不可变更。</summary>
         InstallTime = 1,
 
-        /// <summary>由 AppOps 控制的特殊权限，要到系统设置里手动开关，pm grant 无效。</summary>
+        /// <summary>由 AppOps 控制的特殊权限，pm grant 无效，用 appops set 开关。</summary>
         AppOps = 2,
 
         /// <summary>应用声明了但当前没有拿到，多为签名级权限。</summary>
@@ -94,8 +94,17 @@ namespace AdbTools.Windows
         public bool Granted { get; set; }
         public PermissionKind Kind { get; set; }
 
-        /// <summary>运行时权限才能在窗口里授予或撤销，其余只做展示。</summary>
-        public bool CanToggle { get { return Kind == PermissionKind.Runtime; } }
+        /// <summary>
+        /// 运行时权限用 pm grant / pm revoke，特殊权限用 appops set，
+        /// 两者都能在窗口里直接切换；常驻权限与未获得权限只做展示。
+        /// </summary>
+        public bool CanToggle
+        {
+            get { return Kind == PermissionKind.Runtime || Kind == PermissionKind.AppOps; }
+        }
+
+        /// <summary>特殊权限在这里就是 AppOps 的开关名，去掉 android.permission. 前缀即可。</summary>
+        public string OpName { get { return ShortName; } }
 
         public Visibility ActionVisibility
         {
@@ -158,7 +167,7 @@ namespace AdbTools.Windows
                             + "既不弹窗也不会随使用变化，只做展示";
                     case PermissionKind.AppOps:
                         return ShortName + " 是特殊权限：由系统的 AppOps 开关单独控制，"
-                            + "安装时不会下发，也不走运行时弹窗，需要在系统设置里手动打开";
+                            + "安装时不会下发，也不走运行时弹窗，可以在这里直接开启或关闭";
                     default:
                         return ShortName + " 未获得：应用在清单里声明了它，但系统没有授予。"
                             + "这类权限通常只给签名匹配的系统应用";
@@ -176,7 +185,14 @@ namespace AdbTools.Windows
             }
         }
 
-        public string ActionText { get { return Granted ? "撤销" : "授予"; } }
+        public string ActionText
+        {
+            get
+            {
+                if (Kind == PermissionKind.AppOps) return Granted ? "关闭" : "开启";
+                return Granted ? "撤销" : "授予";
+            }
+        }
 
         /// <summary>状态徽标只说“已授予 / 未授予”，提示里补上这个状态下能不能动、动了会怎样。</summary>
         public string StateToolTip
@@ -192,9 +208,9 @@ namespace AdbTools.Windows
                                 + "点右侧授予按钮可以直接放行，不会弹系统确认框";
                     case PermissionKind.AppOps:
                         return Granted
-                            ? ShortName + " 已开启：系统里的特殊权限开关是打开的，应用当前可以使用对应能力"
-                            : ShortName + " 未开启：它由系统设置里的特殊权限开关控制，"
-                                + "不会弹权限申请框，需要用户自己去打开";
+                            ? ShortName + " 已开启：AppOps 里的开关是 allow，应用当前可以使用对应能力"
+                            : ShortName + " 未开启：它由 AppOps 开关控制，点右侧开启可以直接放行，"
+                                + "点关闭会把开关写回系统默认";
                     case PermissionKind.InstallTime:
                         return Granted
                             ? ShortName + " 已授予：安装时由系统下发，之后不会随使用变化"
@@ -237,6 +253,13 @@ namespace AdbTools.Windows
         {
             get
             {
+                if (Kind == PermissionKind.AppOps)
+                {
+                    return Granted
+                        ? "关闭 " + ShortName + "：把 AppOps 开关写回 default，通常等同未开启"
+                        : "开启 " + ShortName + "：把 AppOps 开关设为 allow，应用无需再去系统设置手动打开";
+                }
+
                 return Granted
                     ? "撤销 " + ShortName + "：收回后，应用下次用到时会重新弹窗申请"
                     : "授予 " + ShortName + "：直接放行，不会弹系统确认框";
@@ -315,14 +338,15 @@ namespace AdbTools.Windows
         /// 而且 granted 往往是 false，光看段名会误读成签名级权限。
         /// 判据：安装时没下发，同时 appops 里有同名开关。
         /// 已下发的条目算常驻：普通权限在安装阶段就授予了，显示常驻与事实一致；
-        /// 少数特殊权限被用户在设置里打开后 granted 也会变 true，这类仍按常驻展示，提示里不再写死“无法变更”。
+        /// 少数特殊权限被用户在设置里打开后 granted 也会变 true，这类仍按常驻展示。
         /// </summary>
-        private static PermissionKind ClassifyInstallPermission(string name, bool granted, HashSet<string> appOps)
+        private static PermissionKind ClassifyInstallPermission(string name, bool granted,
+            Dictionary<string, string> appOps)
         {
             if (granted || appOps == null) return PermissionKind.InstallTime;
 
             string op = StripPermissionPrefix(name);
-            return op.Length > 0 && appOps.Contains(op)
+            return op.Length > 0 && appOps.ContainsKey(op)
                 ? PermissionKind.AppOps
                 : PermissionKind.InstallTime;
         }
@@ -347,6 +371,13 @@ namespace AdbTools.Windows
         private List<AppStatRow> _stats = new List<AppStatRow>();
         private List<AppInfoRow> _details = new List<AppInfoRow>();
         private List<PermissionRow> _permissions = new List<PermissionRow>();
+
+        /// <summary>
+        /// 已经确认过的 AppOps 特殊权限：部分 ROM 在开关打开后会让 dumpsys 的 granted 变成 true，
+        /// 再重新分类就会从「特殊」跳到「常驻」。这里记住首次识别结果，保证开关前后位置不变。
+        /// </summary>
+        private readonly HashSet<string> _appOpKinds = new HashSet<string>(StringComparer.Ordinal);
+
         private int _filterKind = -1;
         private int _requestedCount;
         private bool _busy;
@@ -493,12 +524,12 @@ namespace AdbTools.Windows
                 },
                 err =>
                 {
-                    FinishReload(dump, new HashSet<string>(StringComparer.Ordinal), false);
+                    FinishReload(dump, new Dictionary<string, string>(StringComparer.Ordinal), false);
                     return true;
                 });
         }
 
-        private void FinishReload(string dump, HashSet<string> appOps, bool appOpsLoaded)
+        private void FinishReload(string dump, Dictionary<string, string> appOps, bool appOpsLoaded)
         {
             _busy = false;
             ParsePackage(dump, appOps);
@@ -509,14 +540,15 @@ namespace AdbTools.Windows
         }
 
         /// <summary>
-        /// 从 cmd appops get 的输出里取开关名。正文行长这样：
+        /// 从 cmd appops get 的输出里取开关名与当前模式。正文行长这样：
         ///   MANAGE_EXTERNAL_STORAGE: mode=default; time=+1d2h
         ///   SCHEDULE_EXACT_ALARM: allow
         /// 首行是 Package com.xxx:，带空格，靠这一点和正文行区分。
+        /// 值保留原始模式，allow / foreground 视为当前已开启，其余都算未开启。
         /// </summary>
-        private static HashSet<string> ParseAppOps(string output)
+        private static Dictionary<string, string> ParseAppOps(string output)
         {
-            HashSet<string> ops = new HashSet<string>(StringComparer.Ordinal);
+            Dictionary<string, string> ops = new Dictionary<string, string>(StringComparer.Ordinal);
 
             string[] lines = (output ?? string.Empty).Split(new[] { '\r', '\n' },
                 StringSplitOptions.RemoveEmptyEntries);
@@ -531,14 +563,32 @@ namespace AdbTools.Windows
                 // 包名行和缩进说明行都带空格或点，op 名是纯大写下划线
                 if (name.IndexOf(' ') >= 0 || name.IndexOf('.') >= 0) continue;
 
-                ops.Add(name);
+                string mode = raw.Substring(colon + 1).Trim();
+                int semicolon = mode.IndexOf(';');
+                if (semicolon >= 0) mode = mode.Substring(0, semicolon).Trim();
+                if (mode.StartsWith("mode=", StringComparison.OrdinalIgnoreCase))
+                {
+                    mode = mode.Substring(5).Trim();
+                }
+
+                ops[name] = mode.Length == 0 ? "default" : mode.ToLowerInvariant();
             }
 
             return ops;
         }
 
+        /// <summary>allow 与 foreground 都表示应用当前可以正常使用这项能力。</summary>
+        private static bool IsAppOpsAllowed(Dictionary<string, string> appOps, string name)
+        {
+            string mode;
+            if (appOps == null || !appOps.TryGetValue(name, out mode)) return false;
+
+            return string.Equals(mode, "allow", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(mode, "foreground", StringComparison.OrdinalIgnoreCase);
+        }
+
         /// <summary>把 dumpsys package 的关键行抓出来，取不到的项直接留空而不是显示错误。</summary>
-        private void ParsePackage(string output, HashSet<string> appOps)
+        private void ParsePackage(string output, Dictionary<string, string> appOps)
         {
             List<AppStatRow> stats = new List<AppStatRow>();
             List<AppInfoRow> details = new List<AppInfoRow>();
@@ -750,12 +800,16 @@ namespace AdbTools.Windows
             {
                 if (runtimePermissions.ContainsKey(pair.Key)) continue;
 
+                // install 段里混着 AppOps 权限，系统没下发的要按 appops 里有没有同名开关再判一次；
+                // 这类权限的「已开启」只看 appops 的当前模式，不能只看 granted
+                PermissionKind kind = ClassifyInstallPermission(pair.Key, pair.Value, appOps);
+                string op = StripPermissionPrefix(pair.Key);
+
                 permissions.Add(new PermissionRow
                 {
                     Name = pair.Key,
-                    Granted = pair.Value,
-                    // install 段里混着 AppOps 权限，系统没下发的要按 appops 里有没有同名开关再判一次
-                    Kind = ClassifyInstallPermission(pair.Key, pair.Value, appOps)
+                    Granted = pair.Value || (kind == PermissionKind.AppOps && IsAppOpsAllowed(appOps, op)),
+                    Kind = kind
                 });
             }
 
@@ -763,14 +817,40 @@ namespace AdbTools.Windows
             {
                 if (runtimePermissions.ContainsKey(name) || installPermissions.ContainsKey(name)) continue;
 
+                string op = StripPermissionPrefix(name);
+                bool isAppOps = appOps != null && appOps.ContainsKey(op);
+
                 permissions.Add(new PermissionRow
                 {
                     Name = name,
-                    Granted = false,
-                    Kind = appOps != null && appOps.Contains(StripPermissionPrefix(name))
-                        ? PermissionKind.AppOps
-                        : PermissionKind.RequestedOnly
+                    Granted = isAppOps && IsAppOpsAllowed(appOps, op),
+                    Kind = isAppOps ? PermissionKind.AppOps : PermissionKind.RequestedOnly
                 });
+            }
+
+            // 记住确认过的特殊权限，重新解析时不再因为 granted 变化被归到常驻
+            foreach (PermissionRow row in permissions)
+            {
+                if (_appOpKinds.Contains(row.Name))
+                {
+                    row.Kind = PermissionKind.AppOps;
+                }
+                else if (row.Kind == PermissionKind.AppOps)
+                {
+                    _appOpKinds.Add(row.Name);
+                }
+                else
+                {
+                    continue;
+                }
+
+                // 特殊权限的状态以 appops 模式为准：部分 ROM 在开关打开后 granted 会一直报 true，
+                // 只看 granted 的话关掉开关也不会变回未开启。appops 没读到就沿用 dumpsys 的结果
+                string op = StripPermissionPrefix(row.Name);
+                if (appOps != null && appOps.ContainsKey(op))
+                {
+                    row.Granted = IsAppOpsAllowed(appOps, op);
+                }
             }
 
             ApplyStatColors(stats);
@@ -778,9 +858,11 @@ namespace AdbTools.Windows
             _stats = stats;
             _details = details;
             _requestedCount = requested.Count;
+
+            // 只按分类排序，分类内固定按权限名：授予或撤销不会改变位置，
+            // 不会出现改完权限后条目突然跳到列表另一处
             _permissions = permissions
                 .OrderBy(p => (int)p.Kind)
-                .ThenByDescending(p => p.Granted)
                 .ThenBy(p => p.Name, StringComparer.Ordinal)
                 .ToList();
         }
@@ -897,18 +979,81 @@ namespace AdbTools.Windows
             PermissionRow row = button == null ? null : button.DataContext as PermissionRow;
             if (row == null) return;
 
-            // 非运行时权限不在 pm grant 的能力范围内，按钮本身也不显示，这里再兜一层
+            if (row.Kind == PermissionKind.AppOps)
+            {
+                AppOpsChange(row, !row.Granted);
+                return;
+            }
+
+            // 常驻权限与未获得权限不在命令行可改范围，按钮本身也不显示，这里再兜一层
             if (row.Kind != PermissionKind.Runtime)
             {
-                statusText.Text = row.Kind == PermissionKind.AppOps
-                    ? "特殊权限需要在系统设置里手动开关，这里改不了"
-                    : row.Kind == PermissionKind.InstallTime
-                        ? "常驻权限由系统在安装时下发，这里改不了"
-                        : "应用声明了但系统没有授予这个权限，这里改不了";
+                statusText.Text = row.Kind == PermissionKind.InstallTime
+                    ? "常驻权限由系统在安装时下发，这里改不了"
+                    : "应用声明了但系统没有授予这个权限，这里改不了";
                 return;
             }
 
             PermissionChange(row, !row.Granted, 1);
+        }
+
+        /// <summary>
+        /// 切换特殊权限：appops set &lt;包名&gt; &lt;开关名&gt; allow 打开；
+        /// 关闭时写回 default，让系统按默认策略处理。appops 只接受开关名，不接受完整权限名。
+        /// </summary>
+        private void AppOpsChange(PermissionRow row, bool allow)
+        {
+            if (string.IsNullOrWhiteSpace(row.OpName)) return;
+
+            string command = "appops set " + _package + " " + row.OpName
+                + (allow ? " allow" : " default");
+
+            _busy = true;
+            permissionList.IsEnabled = false;
+            statusText.Text = "正在" + (allow ? "开启 " : "关闭 ") + row.ShortName + "…";
+
+            CmdExecutor.ExecuteCommandAndReturnAsync(
+                _adbPath + " -s " + _serialArg + " shell \"" + command + "\"",
+                result =>
+                {
+                    string text = (result ?? string.Empty).Trim();
+
+                    if (IsAppOpsFailure(text))
+                    {
+                        _busy = false;
+                        permissionList.IsEnabled = true;
+                        statusText.Text = "操作未生效";
+                        Dialogs.Show("设备没有接受这次修改：\r\n" + text
+                            + "\r\n\r\n部分系统版本对个别开关的写入方式不同，"
+                            + "可以在设备上的系统设置里手动调整。", "应用详情",
+                            MessageBoxImage.Warning, this);
+                        return;
+                    }
+
+                    _busy = false;
+                    permissionList.IsEnabled = true;
+                    statusText.Text = (allow ? "已开启 " : "已关闭 ") + row.ShortName;
+                    Reload();
+                },
+                err =>
+                {
+                    _busy = false;
+                    permissionList.IsEnabled = true;
+                    statusText.Text = "操作未生效";
+                    Dialogs.Show("设备没有接受这次修改：\r\n" + (err ?? string.Empty).Trim(),
+                        "应用详情", MessageBoxImage.Warning, this);
+                    return true;
+                });
+        }
+
+        /// <summary>appops 的失败信息落在 stdout，按关键字识别，其余一律当作成功。</summary>
+        private static bool IsAppOpsFailure(string text)
+        {
+            if (string.IsNullOrWhiteSpace(text)) return false;
+
+            return text.IndexOf("Error", StringComparison.OrdinalIgnoreCase) >= 0
+                || text.IndexOf("Exception", StringComparison.OrdinalIgnoreCase) >= 0
+                || text.IndexOf("Unknown", StringComparison.OrdinalIgnoreCase) >= 0;
         }
 
         /// <summary>
