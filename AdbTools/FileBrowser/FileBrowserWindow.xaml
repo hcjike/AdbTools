@@ -99,8 +99,8 @@
         </Grid.RowDefinitions>
 
         <!-- 自绘标题栏：拖动窗口，双击切换最大化 -->
-        <Border x:Name="titleBar" Grid.Row="0" Background="#FFE9F2FC" CornerRadius="9,9,0,0"
-                BorderBrush="#FFD2E0F0" BorderThickness="0,0,0,1" Padding="12,0">
+        <Border x:Name="titleBar" Grid.Row="0" Background="{StaticResource TitleBarBackground}" CornerRadius="9,9,0,0"
+                BorderBrush="{StaticResource TitleBarDivider}" BorderThickness="0,0,0,1" Padding="12,0">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*"/>
@@ -204,9 +204,20 @@
                         </Canvas>
                     </Viewbox>
                 </Button>
-                <Button Style="{StaticResource IconButtonStyle}" Margin="0" Click="refresh_Click" ToolTip="刷新当前目录列表">
+                <Button Style="{StaticResource IconButtonStyle}" Click="refresh_Click" ToolTip="刷新当前目录列表">
                     <Path Data="M17.65 6.35C16.2 4.9 14.21 4 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08c-.82 2.33-3.04 4-5.65 4-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"
                           Fill="White" Stretch="Uniform" Width="19" Height="19"/>
+                </Button>
+                <Button x:Name="searchButton" Style="{StaticResource IconButtonStyle}" Margin="0" Click="search_Click"
+                        ToolTip="在当前目录下递归查找文件，或按占用大小找出最占空间的内容">
+                    <Viewbox Width="22" Height="22">
+                        <Canvas Width="24" Height="24">
+                            <Path Data="M10.5,3.5 A7,7 0 1 1 10.5,17.5 A7,7 0 1 1 10.5,3.5"
+                                  Stroke="White" StrokeThickness="2.6" Fill="Transparent"/>
+                            <Path Data="M15.6,15.6 L21,21" Stroke="White" StrokeThickness="2.8"
+                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                        </Canvas>
+                    </Viewbox>
                 </Button>
             </StackPanel>
 
@@ -322,6 +333,13 @@
                                            MaxWidth="240" TextTrimming="CharacterEllipsis"/>
                             </MenuItem.Header>
                         </MenuItem>
+                        <MenuItem x:Name="ctxCopyNameMenuItem" Header="复制名称"
+                                  Click="copyName_Click"
+                                  common:MenuIcon.Data="{StaticResource IconText}"/>
+                        <MenuItem x:Name="ctxCopyPathMenuItem" Header="复制完整路径"
+                                  ToolTip="选中项的完整访问路径，包含它自己的名称"
+                                  Click="copyPath_Click"
+                                  common:MenuIcon.Data="{StaticResource IconPath}"/>
                         <MenuItem x:Name="ctxRenameMenuItem" Header="重命名" Click="rename_Click"
                                   common:MenuIcon.Data="{StaticResource IconPencil}"/>
                         <MenuItem x:Name="ctxDeleteMenuItem" Header="删除" Click="delete_Click"

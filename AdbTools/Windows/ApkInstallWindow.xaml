@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:av="http://schemas.microsoft.com/expression/blend/2008" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" mc:Ignorable="av" x:Class="AdbTools.Windows.ApkInstallWindow"
         xmlns:customcontrol="clr-namespace:AdbTools.CustomControl"
-        Title="安装应用" Width="682" SizeToContent="Height"
+        Title="安装应用" Width="820" SizeToContent="Height"
         WindowStartupLocation="CenterScreen" WindowStyle="None" AllowsTransparency="True"
         Background="Transparent" FontSize="13"
         ShowInTaskbar="False" UseLayoutRounding="True" SnapsToDevicePixels="True"
@@ -78,7 +78,7 @@
                                 <Setter TargetName="check" Property="Visibility" Value="Visible" />
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
-                                <Setter Property="Opacity" Value="0.55" />
+                                <Setter Property="Opacity" Value="0.72" />
                                 <Setter TargetName="bg" Property="Background" Value="Transparent" />
                             </Trigger>
                         </ControlTemplate.Triggers>
@@ -249,8 +249,8 @@
                     自绘标题栏：窗口名、设备名、SDK 徽标与关闭按钮同处一行，整条栏可拖动。
                     窗口宽度固定，设备名居中显示，过长时省略，悬停看全称。
                 -->
-                <Border x:Name="titleBar" Grid.Row="0" Background="#FFE9F2FC" CornerRadius="10,10,0,0"
-                        BorderBrush="#FFD2E0F0" BorderThickness="0,0,0,1" Padding="12,0">
+                <Border x:Name="titleBar" Grid.Row="0" Background="{StaticResource TitleBarBackground}" CornerRadius="10,10,0,0"
+                        BorderBrush="{StaticResource TitleBarDivider}" BorderThickness="0,0,0,1" Padding="12,0">
                     <Grid VerticalAlignment="Center">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
@@ -398,6 +398,12 @@
                                                 <Run Text="版本 " />
                                                 <Run Text="{Binding VersionText, Mode=OneWay}" />
                                             </TextBlock>
+                                        </Border>
+                                        <!-- 版本类型：正式版 / Debug / 测试包，取自 manifest 的 debuggable 与 testOnly -->
+                                        <Border Background="{Binding BuildTypeBackground}" CornerRadius="4" Padding="7,2"
+                                                Margin="8,0,0,0" ToolTip="{Binding BuildTypeToolTip}">
+                                            <TextBlock FontSize="12" Foreground="{Binding BuildTypeForeground}"
+                                                       Text="{Binding BuildTypeText}" />
                                         </Border>
                                         <Border Background="#FFFEF3C7" CornerRadius="4" Padding="7,2"
                                                 Margin="8,0,0,0">
@@ -567,48 +573,70 @@
                     <Border Grid.Row="0" Grid.ColumnSpan="3" Margin="0,0,0,8" Padding="10,6"
                             Background="#FFF8FAFC" BorderBrush="#FFE5E7EB" BorderThickness="1"
                             CornerRadius="6">
-                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <!-- 全选/反选放在功能行最左侧，便于批量选择后立即设置安装选项 -->
-                            <CheckBox x:Name="selectAllCheck" Content="全选"
-                                      Style="{StaticResource SelectAllCheckBoxStyle}"
-                                      Click="SelectAll_Click"
-                                      ToolTip="全选 / 取消全选（Ctrl+A）；部分选中时显示短横" />
-                            <Button x:Name="invertButton" Style="{StaticResource InvertOptionButtonStyle}"
-                                    Click="Invert_Click" ToolTip="反转当前勾选状态">
-                                <StackPanel Orientation="Horizontal">
-                                    <Path Data="M2,5 L12,5 M9,2 L12,5 L9,8 M14,11 L4,11 M7,8 L4,11 L7,14"
-                                          Stroke="#FF2A9FFF" StrokeThickness="1.5"
-                                          StrokeStartLineCap="Round" StrokeEndLineCap="Round"
-                                          StrokeLineJoin="Round" Width="14" Height="14"
-                                          Margin="0,0,6,0" VerticalAlignment="Center" />
-                                    <TextBlock Text="反选" VerticalAlignment="Center" />
-                                </StackPanel>
-                            </Button>
-                            <Rectangle Width="1" Height="16" Fill="#FFE5E7EB" Margin="10,0"
-                                       VerticalAlignment="Center" />
-                            <CheckBox x:Name="overwriteCheck" Content="覆盖安装" FontSize="12.5"
-                                      Foreground="#FF374151" VerticalAlignment="Center" Cursor="Hand"
-                                      ToolTip="adb install -r：设备上已存在同包名应用时保留数据覆盖安装"/>
-                            <Rectangle Width="1" Height="16" Fill="#FFE5E7EB" Margin="12,0"
-                                       VerticalAlignment="Center" />
-                            <CheckBox x:Name="grantCheck" Content="授予全部权限" FontSize="12.5"
-                                      Foreground="#FF374151" VerticalAlignment="Center" Cursor="Hand"
-                                      ToolTip="adb install -g：安装时授予该应用声明的全部运行时权限（Android 6.0 及以上）"/>
-                            <Rectangle Width="1" Height="16" Fill="#FFE5E7EB" Margin="12,0"
-                                       VerticalAlignment="Center" />
-                            <Button x:Name="distributionButton" Style="{StaticResource UserSecondaryButtonStyle}"
+                        <Grid VerticalAlignment="Center">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+
+                            <!-- 选项多时自动换行，不再把右侧的分发按钮挤到显示不全 -->
+                            <WrapPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center"
+                                       HorizontalAlignment="Left">
+                                <!-- 全选/反选放在功能行最左侧，便于批量选择后立即设置安装选项 -->
+                                <CheckBox x:Name="selectAllCheck" Content="全选"
+                                          Style="{StaticResource SelectAllCheckBoxStyle}"
+                                          Click="SelectAll_Click"
+                                          ToolTip="全选 / 取消全选（Ctrl+A）；部分选中时显示短横" />
+                                <Button x:Name="invertButton" Style="{StaticResource InvertOptionButtonStyle}"
+                                        Click="Invert_Click" ToolTip="反转当前勾选状态">
+                                    <StackPanel Orientation="Horizontal">
+                                        <Path Data="M2,5 L12,5 M9,2 L12,5 L9,8 M14,11 L4,11 M7,8 L4,11 L7,14"
+                                              Stroke="#FF2A9FFF" StrokeThickness="1.5"
+                                              StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                              StrokeLineJoin="Round" Width="14" Height="14"
+                                              Margin="0,0,6,0" VerticalAlignment="Center" />
+                                        <TextBlock Text="反选" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Button>
+                                <Rectangle Width="1" Height="16" Fill="#FFE5E7EB" Margin="12,0"
+                                           VerticalAlignment="Center" />
+                                <!-- 四个安装选项合成一组，组内不再插分隔线，只靠间距区分 -->
+                                <CheckBox x:Name="overwriteCheck" Content="覆盖安装" FontSize="12.5"
+                                          Foreground="#FF374151" VerticalAlignment="Center" Cursor="Hand"
+                                          ToolTip="adb install -r：设备上已存在同包名应用时保留数据覆盖安装"/>
+                                <CheckBox x:Name="grantCheck" Content="授予全部权限" FontSize="12.5"
+                                          Foreground="#FF374151" VerticalAlignment="Center" Cursor="Hand"
+                                          Margin="18,0,0,0"
+                                          ToolTip="adb install -g：安装时授予该应用声明的全部运行时权限（Android 6.0 及以上）"/>
+                                <CheckBox x:Name="downgradeCheck" Content="允许降级" FontSize="12.5"
+                                          Foreground="#FF374151" VerticalAlignment="Center" Cursor="Hand"
+                                          Margin="18,0,0,0"
+                                          ToolTip="adb install -d：允许安装版本号低于设备已有版本的同包名应用，数据保留"/>
+                                <CheckBox x:Name="testOnlyCheck" Content="允许测试包" FontSize="12.5"
+                                          Foreground="#FF374151" VerticalAlignment="Center" Cursor="Hand"
+                                          Margin="18,0,0,0"
+                                          ToolTip="adb install -t：允许安装 manifest 声明了 testOnly 的调试测试包"/>
+                            </WrapPanel>
+
+                            <!-- 选项组与分发按钮之间的分组线，固定在按钮左侧，不随选项换行移位 -->
+                            <Rectangle Grid.Column="1" Width="1" Height="16" Fill="#FFE5E7EB"
+                                       Margin="14,0" VerticalAlignment="Center" />
+
+                            <Button x:Name="distributionButton" Grid.Column="2" MinWidth="150"
+                                    Style="{StaticResource UserSecondaryButtonStyle}"
                                     Height="28" Padding="10,2" FontSize="12.5" VerticalAlignment="Center"
                                     Click="DistributionButton_Click"
                                     ToolTip="主设备安装成功后，把同一批安装成功的应用按相同参数再装到所选设备">
                                 <StackPanel Orientation="Horizontal">
                                     <TextBlock x:Name="distributionButtonText" Text="分发到其他设备（0）"
-                                               VerticalAlignment="Center" />
+                                               VerticalAlignment="Center" TextTrimming="None" />
                                     <Path Data="M0,3 L4,7 L8,3" Stroke="#FF6B7280" StrokeThickness="1.4"
                                           StrokeStartLineCap="Round" StrokeEndLineCap="Round"
                                           Margin="6,1,0,0" VerticalAlignment="Center" />
                                 </StackPanel>
                             </Button>
-                        </StackPanel>
+                        </Grid>
                     </Border>
 
                     <!-- 分发目标多选面板：Placement=Top，避免固定宽度窗口底部空间不足 -->
@@ -632,7 +660,7 @@
                                             <TextBlock Text="选择分发设备" FontSize="13" FontWeight="SemiBold"
                                                        Foreground="#FF1F2937" />
                                             <TextBlock Text="同一设备按硬件去重，优先 USB · 默认不分发"
-                                                       FontSize="11.5" Foreground="#FF9CA3AF" Margin="0,2,0,0" />
+                                                       FontSize="11.5" Foreground="#FF5F6B7C" Margin="0,2,0,0" />
                                         </StackPanel>
                                         <Border Grid.Column="2" Background="#FFEFF6FF" CornerRadius="9"
                                                 Padding="8,2" VerticalAlignment="Center">
@@ -641,14 +669,14 @@
                                                        Foreground="#FF2A9FFF" />
                                         </Border>
                                     </Grid>
-                                    <Rectangle Height="1" Fill="#FFEEF0F3" Margin="8,0" />
+                                    <Rectangle Height="1" Fill="#FFE3E7ED" Margin="8,0" />
                                     <!-- 用 ItemsControl 而不是 ListBox：点复选框不会带出蓝色整行选中 -->
                                     <ScrollViewer MaxHeight="220" Margin="6"
                                                   HorizontalScrollBarVisibility="Disabled"
                                                   VerticalScrollBarVisibility="Auto">
                                         <ItemsControl x:Name="distributionList" />
                                     </ScrollViewer>
-                                    <Rectangle Height="1" Fill="#FFEEF0F3" Margin="8,0" />
+                                    <Rectangle Height="1" Fill="#FFE3E7ED" Margin="8,0" />
                                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right"
                                                 Margin="10,8,10,10">
                                         <Button Content="全选其他" Style="{StaticResource DistributionMiniButtonStyle}"

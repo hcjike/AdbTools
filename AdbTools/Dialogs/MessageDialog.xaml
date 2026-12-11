@@ -24,9 +24,9 @@
                     <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
 
-                <!-- 标题区：浅灰底 + 底部分隔线；可选图标放在标题前 -->
-                <Border Grid.Row="0" Background="#FFF1F3F6" CornerRadius="9,9,0,0"
-                        BorderBrush="#FFE5E7EB" BorderThickness="0,0,0,1"
+                <!-- 标题区：底色与其它窗口一致，底部分隔线；可选图标放在标题前 -->
+                <Border Grid.Row="0" Background="{StaticResource TitleBarBackground}" CornerRadius="9,9,0,0"
+                        BorderBrush="{StaticResource TitleBarDivider}" BorderThickness="0,0,0,1"
                         SnapsToDevicePixels="True">
                     <Grid Margin="14,10,14,10" Background="Transparent"
                           MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">

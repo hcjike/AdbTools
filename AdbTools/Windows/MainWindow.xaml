@@ -132,6 +132,7 @@
                 <MenuItem x:Name="resetDisplayItem" Header="恢复默认显示" ToolTip="同时恢复默认分辨率与 DPI" Cursor="Hand" Click="resetDisplayItem_Click"
                           common:MenuIcon.Data="{StaticResource IconRestoreAll}"/>
             </MenuItem>
+
             <MenuItem Header="电源与重启" Cursor="Hand" common:MenuIcon.Data="{StaticResource IconPower}">
                 <MenuItem x:Name="rebootItem" Header="重启设备" ToolTip="重启后连接会短暂断开，稍后自动重新出现" Cursor="Hand" Click="rebootItem_Click"
                           common:MenuIcon.Data="{StaticResource IconRefresh}"/>
@@ -348,7 +349,7 @@
         </Grid.RowDefinitions>
 
         <!-- 顶部菜单栏（浅蓝灰通栏，兼作无边框窗口的标题栏，与白色内容区区分开） -->
-        <Border Grid.Row="0" Background="#FFE9F2FC" CornerRadius="9,9,0,0" SnapsToDevicePixels="True">
+        <Border Grid.Row="0" Background="{StaticResource TitleBarBackground}" CornerRadius="9,9,0,0" SnapsToDevicePixels="True">
         <Grid x:Name="menuHeader" Background="Transparent">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*"/>

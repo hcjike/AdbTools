@@ -36,10 +36,31 @@ namespace AdbTools
         public static void Read(string apkPath, out string label, out string packageName,
             out int minSdkVersion, out string versionName)
         {
+            bool debuggable;
+            bool testOnly;
+            Read(apkPath, out label, out packageName, out minSdkVersion, out versionName,
+                out debuggable, out testOnly);
+        }
+
+        /// <summary>同上，另外读出 manifest 是否声明了 debuggable。</summary>
+        public static void Read(string apkPath, out string label, out string packageName,
+            out int minSdkVersion, out string versionName, out bool debuggable)
+        {
+            bool testOnly;
+            Read(apkPath, out label, out packageName, out minSdkVersion, out versionName,
+                out debuggable, out testOnly);
+        }
+
+        /// <summary>同上，另外读出版本类型相关的 debuggable 与 testOnly。</summary>
+        public static void Read(string apkPath, out string label, out string packageName,
+            out int minSdkVersion, out string versionName, out bool debuggable, out bool testOnly)
+        {
             label = null;
             packageName = null;
             minSdkVersion = 0;
             versionName = null;
+            debuggable = false;
+            testOnly = false;
 
             try
             {
@@ -57,6 +78,8 @@ namespace AdbTools
                     minSdkVersion = ApkLabelReader.ReadMinSdkVersion(manifest);
                     versionName = ApkLabelReader.ReadVersionName(manifest, arsc);
                     label = ApkLabelReader.ReadLabel(manifest, arsc);
+                    debuggable = ApkLabelReader.ReadDebuggable(manifest);
+                    testOnly = ApkLabelReader.ReadTestOnly(manifest);
                 }
             }
             catch (Exception)

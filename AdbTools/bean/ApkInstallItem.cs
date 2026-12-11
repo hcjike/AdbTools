@@ -50,6 +50,14 @@ namespace AdbTools.bean
             CreateBrush(0x0E, 0xA5, 0xE9)
         };
 
+        // 版本类型徽标：正式版绿、Debug 紫、测试包橙
+        private static readonly Brush ReleaseBadgeBackground = CreateBrush(0xDC, 0xFC, 0xE7);
+        private static readonly Brush ReleaseBadgeForeground = CreateBrush(0x16, 0x65, 0x34);
+        private static readonly Brush DebugBadgeBackground = CreateBrush(0xED, 0xE9, 0xFE);
+        private static readonly Brush DebugBadgeForeground = CreateBrush(0x6D, 0x28, 0xD9);
+        private static readonly Brush TestBadgeBackground = CreateBrush(0xFF, 0xED, 0xD5);
+        private static readonly Brush TestBadgeForeground = CreateBrush(0xC2, 0x41, 0x0C);
+
         private string _label;
         private string _packageName;
         private string _versionName;
@@ -58,6 +66,8 @@ namespace AdbTools.bean
         private bool _isSelected = true;
         private bool _selectionEnabled = true;
         private string _parseState = "等待解析";
+        private bool _isDebug;
+        private bool _isTestOnly;
         private ApkInstallState _installState = ApkInstallState.Pending;
         private string _errorText;
         private string _resultDetails;
@@ -217,6 +227,69 @@ namespace AdbTools.bean
             set { Set(ref _parseState, value, nameof(ParseState)); }
         }
 
+        /// <summary>manifest 声明了 debuggable，安装后可以用 run-as 访问私有目录。</summary>
+        public bool IsDebug
+        {
+            get { return _isDebug; }
+            set { Set(ref _isDebug, value, nameof(IsDebug)); }
+        }
+
+        /// <summary>manifest 声明了 testOnly，安装时通常需要加 -t。</summary>
+        public bool IsTestOnly
+        {
+            get { return _isTestOnly; }
+            set { Set(ref _isTestOnly, value, nameof(IsTestOnly)); }
+        }
+
+        /// <summary>版本类型徽标文案：测试包优先于 Debug，都没有就是正式版。</summary>
+        public string BuildTypeText
+        {
+            get
+            {
+                if (_isTestOnly) return "测试包";
+                return _isDebug ? "Debug" : "正式版";
+            }
+        }
+
+        public Brush BuildTypeBackground
+        {
+            get
+            {
+                if (_isTestOnly) return TestBadgeBackground;
+                return _isDebug ? DebugBadgeBackground : ReleaseBadgeBackground;
+            }
+        }
+
+        public Brush BuildTypeForeground
+        {
+            get
+            {
+                if (_isTestOnly) return TestBadgeForeground;
+                return _isDebug ? DebugBadgeForeground : ReleaseBadgeForeground;
+            }
+        }
+
+        public string BuildTypeToolTip
+        {
+            get
+            {
+                if (_isTestOnly)
+                {
+                    return "测试包：manifest 声明了 android:testOnly，"
+                        + "只用于自动化测试，安装时需要勾选「允许测试包」";
+                }
+
+                if (_isDebug)
+                {
+                    return "Debug 包：manifest 声明了 android:debuggable，"
+                        + "安装后可以用 run-as 访问应用私有目录";
+                }
+
+                return "正式版：manifest 没有声明 debuggable，"
+                    + "安装后不能用 run-as 访问应用私有目录";
+            }
+        }
+
         public ApkInstallState InstallState
         {
             get { return _installState; }
@@ -334,6 +407,13 @@ namespace AdbTools.bean
             else if (propertyName == nameof(VersionName))
             {
                 Raise(nameof(VersionText));
+            }
+            else if (propertyName == nameof(IsDebug) || propertyName == nameof(IsTestOnly))
+            {
+                Raise(nameof(BuildTypeText));
+                Raise(nameof(BuildTypeBackground));
+                Raise(nameof(BuildTypeForeground));
+                Raise(nameof(BuildTypeToolTip));
             }
             else if (propertyName == nameof(ErrorText))
             {

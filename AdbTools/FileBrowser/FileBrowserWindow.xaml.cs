@@ -421,6 +421,17 @@ namespace AdbTools.FileBrowser
             Navigate(_currentPath);
         }
 
+        /// <summary>
+        /// 查找：以当前目录为起点递归按名称查找，同时提供按占用排序的大文件清单。
+        /// 结果窗口双击一行即回到该文件所在目录，不改变当前浏览状态直到用户确认。
+        /// </summary>
+        private void search_Click(object sender, RoutedEventArgs e)
+        {
+            string start = _inPackageList ? "/sdcard" : _currentPath;
+            FileSearchWindow.ShowSingle(new FileSearchWindow(
+                _adbPath, _serial, _deviceName, start, path => Navigate(path)));
+        }
+
         private void root_Click(object sender, RoutedEventArgs e)
         {
             LeaveSpecialModes();
@@ -1536,6 +1547,52 @@ namespace AdbTools.FileBrowser
                     return _service.Rename(entry.FullPath, newName, out error) ? null : error;
                 },
                 () => Navigate(_currentPath, newName));
+        }
+
+        /// <summary>选中项自身的名称，不含所在目录。</summary>
+        private void copyName_Click(object sender, RoutedEventArgs e)
+        {
+            DeviceFileEntry entry = fileList.SelectedItem as DeviceFileEntry;
+            if (entry == null)
+            {
+                ShowActionTip("请先选择一个文件或文件夹", false);
+                return;
+            }
+
+            CopyToClipboard(entry.Name, "名称");
+        }
+
+        /// <summary>选中项的完整访问路径，包含它自己的名称。</summary>
+        private void copyPath_Click(object sender, RoutedEventArgs e)
+        {
+            DeviceFileEntry entry = fileList.SelectedItem as DeviceFileEntry;
+            if (entry == null)
+            {
+                ShowActionTip("请先选择一个文件或文件夹", false);
+                return;
+            }
+
+            CopyToClipboard(entry.FullPath, "完整路径");
+        }
+
+        /// <summary>写剪贴板并弹出统一的结果提示；剪贴板偶发被其它进程占用，失败时也走同一条提示。</summary>
+        private void CopyToClipboard(string text, string label)
+        {
+            if (string.IsNullOrEmpty(text))
+            {
+                ShowActionTip("这一项没有可复制的" + label, false);
+                return;
+            }
+
+            try
+            {
+                Clipboard.SetText(text);
+                ShowActionTip("已复制" + label + "：" + text, true);
+            }
+            catch (Exception)
+            {
+                ShowActionTip("写入剪贴板失败，请稍后再试", false);
+            }
         }
 
         private void delete_Click(object sender, RoutedEventArgs e)
@@ -2788,6 +2845,12 @@ namespace AdbTools.FileBrowser
             ctxDeleteMenuItem.Visibility = uploadVisibility;
             ctxRenameMenuItem.IsEnabled = idle && singleSelection;
             ctxDeleteMenuItem.IsEnabled = idle;
+
+            // 复制：只作用于选中项，提供条目名与含文件名的完整路径，多选时无法确定复制哪一个
+            ctxCopyNameMenuItem.Visibility = selectionGroup ? Visibility.Visible : Visibility.Collapsed;
+            ctxCopyPathMenuItem.Visibility = ctxCopyNameMenuItem.Visibility;
+            ctxCopyNameMenuItem.IsEnabled = idle && singleSelection;
+            ctxCopyPathMenuItem.IsEnabled = idle && singleSelection;
 
             if (selectionGroup)
             {

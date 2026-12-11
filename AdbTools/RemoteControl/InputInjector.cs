@@ -373,6 +373,16 @@ namespace AdbTools.RemoteControl
             if (sb.Length > "input text ".Length) Send(sb.ToString());
         }
 
+        /// <summary>
+        /// 把文本写进设备剪贴板，随后由调用方发粘贴键完成粘贴。
+        /// input text 只支持 ASCII，中文只能走这条路；控制通道不可用时返回 false。
+        /// </summary>
+        public bool SetClipboard(string text)
+        {
+            ScrcpyVideoStream control = Control;
+            return control != null && control.SendSetClipboard(text, false);
+        }
+
         public void Dispose()
         {
             if (_disposed) return;
