@@ -6,17 +6,20 @@ using System.Linq;
 using System.Text;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Shapes;
 
+using AdbTools;
 using AdbTools.bean;
 using AdbTools.Common;
 
 namespace AdbTools.Windows
 {
     /// <summary>
-    /// 快捷指令：把一条随手写的 adb 命令连同输出放在同一个窗口里，
+    /// 命令台：把一条随手写的 adb 命令连同输出放在同一个窗口里，
     /// 省去开外部控制台、再手动拼 -s 与 shell 的步骤。
     /// 三种执行方式覆盖从「只写 shell 命令」到「完整自己写 adb 参数」；
     /// 命令走 <see cref="CmdExecutor"/> 的流式通道，输出边产生边刷新；
@@ -27,15 +30,30 @@ namespace AdbTools.Windows
         private static readonly Brush OkBrush = CreateBrush(0x05, 0x96, 0x69);
         private static readonly Brush ErrorBrush = CreateBrush(0xDC, 0x26, 0x26);
         private static readonly Brush NormalBrush = CreateBrush(0x6B, 0x72, 0x80);
-        private static readonly Brush BadgeShellBackground = CreateBrush(0xE8, 0xF1, 0xFE);
+        private static readonly Brush BadgeShellBackground = CreateBrush(0xDB, 0xEA, 0xFE);
         private static readonly Brush BadgeShellForeground = CreateBrush(0x1D, 0x4E, 0xD8);
-        private static readonly Brush BadgeAdbBackground = CreateBrush(0xF3, 0xE8, 0xFF);
-        private static readonly Brush BadgeAdbForeground = CreateBrush(0x7C, 0x3A, 0xED);
-        private static readonly Brush BadgeRawBackground = CreateBrush(0xF1, 0xF5, 0xF9);
-        private static readonly Brush BadgeRawForeground = CreateBrush(0x47, 0x55, 0x69);
-        private static readonly Brush PresetTextBrush = CreateBrush(0x1F, 0x29, 0x37);
+        private static readonly Brush BadgeAdbBackground = CreateBrush(0xED, 0xE0, 0xFE);
+        private static readonly Brush BadgeAdbForeground = CreateBrush(0x6D, 0x28, 0xD9);
+        private static readonly Brush BadgeRawBackground = CreateBrush(0xE2, 0xE8, 0xF0);
+        private static readonly Brush BadgeRawForeground = CreateBrush(0x33, 0x41, 0x55);
+        private static readonly Brush PresetTextBrush = CreateBrush(0x11, 0x18, 0x27);
+        private static readonly Brush PresetHoverBrush = CreateBrush(0xE9, 0xEF, 0xF6);
+        private static readonly Brush PresetHintBrush = CreateBrush(0x6B, 0x72, 0x80);
 
-        /// <summary>正确输出：与深色底对比足够的浅灰。</summary>
+        // 分组区分用色：内置中性灰蓝、自定义蓝，一级图标块与二级标题彩条共用
+        private static readonly Brush PresetSectionBrush = CreateBrush(0x33, 0x41, 0x55);
+        private static readonly Brush PresetSectionAccent = CreateBrush(0x64, 0x74, 0x8B);
+        private static readonly Brush PresetCustomBrush = CreateBrush(0x1D, 0x4E, 0xD8);
+        private static readonly Brush PresetCustomAccent = CreateBrush(0x1D, 0x6F, 0xE8);
+        private static readonly Brush PresetCustomRowBrush = CreateBrush(0xEA, 0xF1, 0xFF);
+        private static readonly Brush PresetCustomRowHoverBrush = CreateBrush(0xDB, 0xE8, 0xFE);
+        private static readonly Brush PresetSectionTileBrush = CreateBrush(0xE2, 0xE8, 0xF0);
+        private static readonly Brush PresetCustomTileBrush = CreateBrush(0xDB, 0xEA, 0xFE);
+
+        /// <summary>成功输出：偏亮的绿色，深色背景下区分度高，长时间看也不糊。</summary>
+        private static readonly Brush OutputSuccessBrush = CreateBrush(0x4A, 0xDE, 0x80);
+
+        /// <summary>中性提示（截断说明这类元信息）用的浅灰，不参与成功 / 失败着色。</summary>
         private static readonly Brush OutputTextBrush = CreateBrush(0xE5, 0xE7, 0xEB);
 
         /// <summary>错误输出：偏柔和的红色，长时间盯屏不刺眼。</summary>
@@ -57,22 +75,79 @@ namespace AdbTools.Windows
             Raw = 2
         }
 
-        /// <summary>常用命令的负载：命令文本与它需要的执行方式。</summary>
+        /// <summary>常用命令的负载：名称、命令文本与它需要的执行方式。</summary>
         private sealed class PresetData
         {
+            public string Name { get; set; }
             public string Command { get; set; }
             public CommandMode Mode { get; set; }
+            public string BadgeText { get; set; }
+            public string Tip { get; set; }
+            public Brush BadgeBackground { get; set; }
+            public Brush BadgeForeground { get; set; }
+
+            /// <summary>
+            /// 参数说明：命令里用 &lt;占位&gt; 标出必填位置时，这里写明要改成什么。
+            /// 为空表示命令拿来就能跑，菜单里不显示第二行。
+            /// </summary>
+            public string Hint { get; set; }
+
+            /// <summary>true 表示用户自建、存在全局配置里，可以修改与删除。</summary>
+            public bool IsCustom { get; set; }
+        }
+
+        /// <summary>
+        /// 设备下拉的候选项：选中态只显示 Label（超宽省略），
+        /// 展开列表由 ItemTemplate 负责完整换行显示。
+        /// </summary>
+        private sealed class DeviceChoice
+        {
+            public string Label { get; set; }
+            public string Serial { get; set; }
+
+            public override string ToString()
+            {
+                return Label;
+            }
         }
 
         private readonly string _adbPath;
         private readonly string _serial;
-        private readonly string _serialArg;
         private readonly string _deviceName;
         private readonly string _windowKey;
         private readonly List<string> _history = new List<string>();
-        private readonly List<Device> _devices = new List<Device>();
+        private readonly List<DeviceChoice> _deviceChoices = new List<DeviceChoice>();
+
+        /// <summary>系统内置常用命令，固定不变。</summary>
+        private readonly List<PresetData> _presets = new List<PresetData>();
+
+        /// <summary>用户自定义命令，增删改后立即写回全局配置。</summary>
+        private readonly List<PresetData> _customPresets = new List<PresetData>();
+
+        /// <summary>弹层正在编辑的自定义命令；null 表示新建。</summary>
+        private PresetData _editingPreset;
+
+        /// <summary>常用命令的分组：一级菜单点开哪一组，就只滚动那一组的列表。</summary>
+        private enum PresetGroup
+        {
+            Builtin,
+            Custom
+        }
+
+        /// <summary>二级列表当前停留的分组，编辑取消后回到这里。</summary>
+        private PresetGroup _currentGroup = PresetGroup.Builtin;
+
+        /// <summary>编辑器是从二级列表打开的：取消时回列表，而不是回一级菜单。</summary>
+        private bool _editorFromGroup;
+
         private int _historyIndex = -1;
         private bool _busy;
+
+        /// <summary>按下常用命令按钮时弹层是否已展开：StaysOpen=false 会先自动关闭，点击需据此判断是收起还是重新打开。</summary>
+        private bool _presetOpenOnPress;
+
+        /// <summary>窗口初始化期间为 true：此时下拉框赋默认值不应写回配置。</summary>
+        private bool _loadingSettings = true;
 
         /// <summary>纯文本镜像：复制、超长截断与行数统计都以它为准，界面颜色不影响内容。</summary>
         private readonly StringBuilder _plainOutput = new StringBuilder();
@@ -106,22 +181,30 @@ namespace AdbTools.Windows
             InitOutputDocument();
             _adbPath = adbPath;
             _serial = serial ?? string.Empty;
-            _serialArg = Globals.QuoteSerial(_serial);
             _deviceName = string.IsNullOrWhiteSpace(deviceName) ? _serial : deviceName;
             _windowKey = _serial;
 
             subtitleText.Text = _deviceName + " · " + _serial;
-            Title = "快捷指令 - " + _deviceName;
+            Title = "命令台 - " + _deviceName;
+
+            // 弹层是 StaysOpen=false，点按钮本身会先触发关闭，这里先记住按下前的状态
+            presetButton.PreviewMouseLeftButtonDown += (s, e) =>
+                _presetOpenOnPress = presetPopup != null && presetPopup.IsOpen;
 
             modeBox.SelectedIndex = (int)CommandMode.Shell;
             BuildDeviceList(devices);
             BuildPresets();
+            LoadCustomPresets();
+            BuildPresetRoot();
+            LoadTimeoutSelection();
             LoadHistory();
-            UpdatePresetHint();
+
+            // 初始化完成后才允许超时下拉把选择写回配置，避免打开窗口就产生一次写入
+            _loadingSettings = false;
             UpdateStatus("就绪，Ctrl+Enter 执行", NormalBrush);
         }
 
-        /// <summary>同一台设备只保留一个快捷指令窗口，重复打开带到前台。</summary>
+        /// <summary>同一台设备只保留一个命令台窗口，重复打开带到前台。</summary>
         public static void ShowSingle(CommandWindow window)
         {
             if (window == null) return;
@@ -150,7 +233,7 @@ namespace AdbTools.Windows
             window.Show();
         }
 
-        /// <summary>主界面退出时关闭所有已打开的快捷指令窗口。</summary>
+        /// <summary>主界面退出时关闭所有已打开的命令台窗口。</summary>
         public static void CloseOpen()
         {
             if (openWindows.Count == 0) return;
@@ -192,183 +275,691 @@ namespace AdbTools.Windows
             AddPreset("输入法列表", "ime list -s", CommandMode.Shell);
             AddPreset("Activity 栈顶", "dumpsys activity top -a | head -n 40", CommandMode.Shell);
 
-            AddPreset("安装 APK", "install -r \"D:\\app.apk\"", CommandMode.Adb);
-            AddPreset("卸载应用", "uninstall com.example.app", CommandMode.Adb);
-            AddPreset("拉取文件", "pull /sdcard/Download/a.txt D:\\temp\\", CommandMode.Adb);
-            AddPreset("推送文件", "push D:\\temp\\a.txt /sdcard/Download/", CommandMode.Adb);
+            // 需要用户填内容的位置统一用 "<占位说明>"，并在菜单里提示要改成什么，
+            // 免得照着示例直接执行、把文件装错或推错目录
+            AddPreset("安装 APK", "install -r \"<APK 路径>\"", CommandMode.Adb,
+                "把 <APK 路径> 换成 APK 完整路径，如 D:\\app.apk");
+            AddPreset("卸载应用", "uninstall \"<包名>\"", CommandMode.Adb,
+                "把 <包名> 换成要卸载的应用包名，如 com.example.app");
+            AddPreset("拉取文件", "pull \"<设备文件路径>\" \"<电脑目标文件夹>\"", CommandMode.Adb,
+                "把两个 <> 换成设备上的文件路径与电脑里的目标文件夹");
+            AddPreset("推送文件", "push \"<电脑文件路径>\" \"<设备目标目录>\"", CommandMode.Adb,
+                "把两个 <> 换成电脑里的文件路径与设备上的目标目录");
             AddPreset("重启设备", "reboot", CommandMode.Adb);
 
-            // 全局命令不针对某台设备，用干净方式只补 adb 路径，避免多设备时被硬加 -s
+            // 全局命令不针对某台设备，用纯 adb 方式只补 adb 路径，避免多设备时被硬加 -s
             AddPreset("查看已连接设备", "devices -l", CommandMode.Raw);
             AddPreset("adb 版本", "version", CommandMode.Raw);
-            AddPreset("连接无线设备", "connect 192.168.1.20:5555", CommandMode.Raw);
+            AddPreset("连接无线设备", "connect \"<设备地址>\"", CommandMode.Raw,
+                "把 <设备地址> 换成 手机IP:端口，如 192.168.1.20:5555");
             AddPreset("重启 adb 服务", "kill-server" + Environment.NewLine + "start-server", CommandMode.Raw);
         }
 
         /// <summary>
-        /// 每条常用命令右侧用一个小徽标标明执行方式：shell、adb 设备、干净 adb。
+        /// 每条常用命令带一个小徽标标明执行方式：shell、adb 设备、纯 adb。
         /// 后两者都用 adb 命令，区别在于是否自动补 -s 指定设备。
         /// </summary>
-        private void AddPreset(string name, string command, CommandMode mode)
+        private void AddPreset(string name, string command, CommandMode mode, string hint = null)
         {
-            StackPanel content = new StackPanel { Orientation = Orientation.Horizontal };
-            content.Children.Add(new TextBlock
+            PresetData preset = new PresetData
             {
-                Text = name,
-                Foreground = PresetTextBrush,
-                VerticalAlignment = VerticalAlignment.Center
-            });
+                Name = name,
+                Command = command,
+                Mode = mode,
+                Hint = hint
+            };
+            ApplyPresetBadge(preset);
+            _presets.Add(preset);
+        }
 
-            string badgeText;
-            string toolTip;
-            Brush background;
-            Brush foreground;
-
-            switch (mode)
+        /// <summary>按执行方式补齐徽标文案与配色，内置与自定义命令共用。</summary>
+        private static void ApplyPresetBadge(PresetData preset)
+        {
+            switch (preset.Mode)
             {
                 case CommandMode.Adb:
-                    badgeText = "adb 设备";
-                    toolTip = "自动补 -s 与选中的设备，命令与参数由你自己写";
-                    background = BadgeAdbBackground;
-                    foreground = BadgeAdbForeground;
+                    preset.BadgeText = "adb 设备";
+                    preset.Tip = "自动补 -s 与选中的设备，命令与参数由你自己写";
+                    preset.BadgeBackground = BadgeAdbBackground;
+                    preset.BadgeForeground = BadgeAdbForeground;
                     break;
                 case CommandMode.Raw:
-                    badgeText = "干净 adb";
-                    toolTip = "只补 adb 路径，-s 等参数全部由你自己写，适合 devices、version 这类全局命令";
-                    background = BadgeRawBackground;
-                    foreground = BadgeRawForeground;
+                    preset.BadgeText = "纯 adb";
+                    preset.Tip = "只补 adb 路径、不加 -s，命令原样执行，适合 devices、version、kill-server 这类全局命令";
+                    preset.BadgeBackground = BadgeRawBackground;
+                    preset.BadgeForeground = BadgeRawForeground;
                     break;
                 default:
-                    badgeText = "shell";
-                    toolTip = "自动补 -s 与 shell，直接写设备上的命令";
-                    background = BadgeShellBackground;
-                    foreground = BadgeShellForeground;
+                    preset.BadgeText = "shell";
+                    preset.Tip = "自动补 -s 与 shell，直接写设备上的命令";
+                    preset.BadgeBackground = BadgeShellBackground;
+                    preset.BadgeForeground = BadgeShellForeground;
                     break;
             }
+        }
+
+        /// <summary>从全局配置读回自定义命令；单条损坏只跳过那一条。</summary>
+        private void LoadCustomPresets()
+        {
+            _customPresets.Clear();
+
+            foreach (CommandPresetStore.Entry entry in CommandPresetStore.Load())
+            {
+                _customPresets.Add(CreateCustomPreset(entry.Name, entry.Command, ParseMode(entry.Mode)));
+            }
+        }
+
+        private static PresetData CreateCustomPreset(string name, string command, CommandMode mode)
+        {
+            PresetData preset = new PresetData
+            {
+                Name = ResolvePresetName(name, command),
+                Command = command ?? string.Empty,
+                Mode = mode,
+                IsCustom = true
+            };
+            ApplyPresetBadge(preset);
+            return preset;
+        }
+
+        /// <summary>名称留空时用命令首行代替，过长就截断，菜单里不至于被省略号盖住。</summary>
+        private static string ResolvePresetName(string name, string command)
+        {
+            string value = (name ?? string.Empty).Trim();
+            if (value.Length == 0) value = FirstLine(command);
+            return value.Length > 20 ? value.Substring(0, 20) : value;
+        }
+
+        /// <summary>方式在配置里以 shell / adb / raw 字符串保存，读回时转成枚举。</summary>
+        private static CommandMode ParseMode(string value)
+        {
+            if (string.Equals(value, "adb", StringComparison.OrdinalIgnoreCase)) return CommandMode.Adb;
+            if (string.Equals(value, "raw", StringComparison.OrdinalIgnoreCase)) return CommandMode.Raw;
+            return CommandMode.Shell;
+        }
+
+        private static string ModeKey(CommandMode mode)
+        {
+            switch (mode)
+            {
+                case CommandMode.Adb: return "adb";
+                case CommandMode.Raw: return "raw";
+                default: return "shell";
+            }
+        }
+
+        /// <summary>
+        /// 把自定义指令整体写回全局配置。写失败时 <see cref="Globals.AppSettings"/> 已经把原因写进全局日志，
+        /// 这里返回 false，交给界面提示用户。
+        /// </summary>
+        private bool SaveCustomPresets()
+        {
+            List<CommandPresetStore.Entry> entries = new List<CommandPresetStore.Entry>();
+            foreach (PresetData preset in _customPresets)
+            {
+                entries.Add(new CommandPresetStore.Entry
+                {
+                    Name = preset.Name,
+                    Mode = ModeKey(preset.Mode),
+                    Command = preset.Command
+                });
+            }
+
+            return CommandPresetStore.Save(entries);
+        }
+
+        /// <summary>
+        /// 配置写盘失败的统一提示：状态栏标红 + 全局提示框，与程序其它配置错误的反馈方式一致。
+        /// 具体原因已由配置层写入全局日志（logs\AppList-*.log）。
+        /// </summary>
+        private void ShowCommandConfigError(string summary)
+        {
+            UpdateStatus(summary + "，重启程序后会恢复原内容", ErrorBrush);
+            Dialogs.Show(summary + "。\n\n配置写不进去时，改动只在本次运行内有效，重启后会恢复成上次保存的内容。\n"
+                    + "详细原因见 logs 目录下的 AppList 日志。",
+                "配置保存失败", MessageBoxImage.Warning, this);
+        }
+
+        /// <summary>
+        /// 一级菜单：两个分组入口，带各自条数与一句说明。
+        /// 内置有二十多条，平铺会让自定义沉到列表底部，分组后点一次就能直达。
+        /// </summary>
+        private void BuildPresetRoot()
+        {
+            if (presetRootPanel == null) return;
+
+            presetRootPanel.Children.Clear();
+            presetRootPanel.Children.Add(CreatePresetRootRow(
+                "系统内置指令", _presets.Count + " 条 · shell / adb / 纯 adb，开箱即用",
+                false, () => ShowPresetGroup(PresetGroup.Builtin)));
+            presetRootPanel.Children.Add(CreatePresetRootRow(
+                "自定义指令", (_customPresets.Count > 0 ? _customPresets.Count + " 条" : "还没有")
+                    + " · 保存在全局配置，可修改与删除",
+                true, () => ShowPresetGroup(PresetGroup.Custom)));
+        }
+
+        /// <summary>
+        /// 一级菜单的一行：左侧圆角图标块 + 加粗标题/说明，右侧箭头。
+        /// 内置用冷灰图标、自定义用蓝色图标，配色与二级标题的彩条保持一致。
+        /// </summary>
+        private Border CreatePresetRootRow(string title, string subtitle, bool isCustom, Action enter)
+        {
+            Grid layout = new Grid();
+            layout.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            layout.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            layout.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            Border tile = new Border
+            {
+                Width = 30,
+                Height = 30,
+                CornerRadius = new CornerRadius(8),
+                VerticalAlignment = VerticalAlignment.Center,
+                Background = isCustom ? PresetCustomTileBrush : PresetSectionTileBrush
+            };
+            tile.Child = new Path
+            {
+                Data = (Geometry)FindResource(isCustom ? "IconPencil" : "IconCode"),
+                Stroke = isCustom ? PresetCustomBrush : PresetSectionBrush,
+                StrokeThickness = 1.6,
+                Stretch = Stretch.Uniform,
+                Width = 15,
+                Height = 15,
+                StrokeStartLineCap = PenLineCap.Round,
+                StrokeEndLineCap = PenLineCap.Round,
+                StrokeLineJoin = PenLineJoin.Round,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            layout.Children.Add(tile);
+
+            StackPanel texts = new StackPanel
+            {
+                Margin = new Thickness(10, 0, 0, 0),
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            texts.Children.Add(new TextBlock
+            {
+                Text = title,
+                FontSize = 13,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = isCustom ? PresetCustomBrush : PresetSectionBrush
+            });
+            texts.Children.Add(new TextBlock
+            {
+                Text = subtitle,
+                FontSize = 10.5,
+                Foreground = PresetHintBrush,
+                Margin = new Thickness(0, 2, 0, 0),
+                TextTrimming = TextTrimming.CharacterEllipsis
+            });
+            Grid.SetColumn(texts, 1);
+            layout.Children.Add(texts);
+
+            Path arrow = new Path
+            {
+                Data = Geometry.Parse("M2,2 L6,6 L2,10"),
+                Stroke = PresetHintBrush,
+                StrokeThickness = 1.6,
+                StrokeStartLineCap = PenLineCap.Round,
+                StrokeEndLineCap = PenLineCap.Round,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(8, 0, 2, 0)
+            };
+            Grid.SetColumn(arrow, 2);
+            layout.Children.Add(arrow);
+
+            Border row = new Border
+            {
+                Background = Brushes.Transparent,
+                CornerRadius = new CornerRadius(8),
+                Padding = new Thickness(8, 8, 8, 8),
+                Margin = new Thickness(0, 2, 0, 2),
+                Cursor = Cursors.Hand,
+                Child = layout
+            };
+            Brush hover = isCustom ? PresetCustomRowHoverBrush : PresetHoverBrush;
+            row.MouseEnter += (s, e) => row.Background = hover;
+            row.MouseLeave += (s, e) => row.Background = Brushes.Transparent;
+            row.MouseLeftButtonUp += (s, e) => enter();
+            return row;
+        }
+
+        private void ShowPresetRoot()
+        {
+            BuildPresetRoot();
+
+            presetGroupView.Visibility = Visibility.Collapsed;
+            presetEditorView.Visibility = Visibility.Collapsed;
+            presetRootView.Visibility = Visibility.Visible;
+        }
+
+        /// <summary>二级菜单：只列一个分组；自定义分组额外露出新建入口。</summary>
+        private void ShowPresetGroup(PresetGroup group)
+        {
+            _currentGroup = group;
+            bool isCustom = group == PresetGroup.Custom;
+
+            presetGroupTitle.Text = isCustom ? "自定义指令" : "系统内置指令";
+            presetGroupTitle.Foreground = isCustom ? PresetCustomBrush : PresetSectionBrush;
+            if (presetGroupAccent != null)
+            {
+                presetGroupAccent.Background = isCustom ? PresetCustomAccent : PresetSectionAccent;
+            }
+            presetGroupAddButton.Visibility = isCustom ? Visibility.Visible : Visibility.Collapsed;
+
+            presetPanel.Children.Clear();
+            List<PresetData> items = isCustom ? _customPresets : _presets;
+            if (items.Count == 0)
+            {
+                presetPanel.Children.Add(new TextBlock
+                {
+                    Text = "还没有自定义指令，点右上角「新建」添加一条",
+                    FontSize = 11.5,
+                    Foreground = PresetHintBrush,
+                    Margin = new Thickness(12, 10, 10, 10)
+                });
+            }
+            else
+            {
+                foreach (PresetData preset in items)
+                {
+                    presetPanel.Children.Add(CreatePresetRow(preset));
+                }
+            }
+
+            presetRootView.Visibility = Visibility.Collapsed;
+            presetEditorView.Visibility = Visibility.Collapsed;
+            presetGroupView.Visibility = Visibility.Visible;
+        }
+
+        private void PresetBack_Click(object sender, RoutedEventArgs e)
+        {
+            ShowPresetRoot();
+        }
+
+        private Border CreatePresetRow(PresetData preset)
+        {
+            Grid layout = new Grid();
+            layout.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            layout.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            if (preset.IsCustom)
+            {
+                // 给修改 / 删除留一列，鼠标移上去才显示，平时不抢视线
+                layout.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            }
+
+            // 名称一行；命令里带 <占位> 的再补一行说明要改成什么
+            StackPanel texts = new StackPanel
+            {
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            texts.Children.Add(new TextBlock
+            {
+                Text = preset.Name,
+                FontSize = 12.5,
+                Foreground = PresetTextBrush,
+                TextTrimming = TextTrimming.CharacterEllipsis
+            });
+            if (!string.IsNullOrWhiteSpace(preset.Hint))
+            {
+                texts.Children.Add(new TextBlock
+                {
+                    Text = preset.Hint,
+                    FontSize = 10.5,
+                    Foreground = PresetHintBrush,
+                    Margin = new Thickness(0, 2, 0, 0),
+                    TextTrimming = TextTrimming.CharacterEllipsis
+                });
+            }
+            layout.Children.Add(texts);
 
             Border badge = new Border
             {
                 CornerRadius = new CornerRadius(7),
                 Padding = new Thickness(6, 1, 6, 1),
-                Margin = new Thickness(8, 0, 0, 0),
+                Margin = new Thickness(10, 0, 0, 0),
                 VerticalAlignment = VerticalAlignment.Center,
-                Background = background
+                Background = preset.BadgeBackground
             };
             badge.Child = new TextBlock
             {
-                Text = badgeText,
+                Text = preset.BadgeText,
                 FontSize = 10.5,
-                Foreground = foreground
+                Foreground = preset.BadgeForeground
             };
-            content.Children.Add(badge);
+            Grid.SetColumn(badge, 1);
+            layout.Children.Add(badge);
 
-            presetBox.Items.Add(new ComboBoxItem
+            // 自定义行常驻浅蓝底，内置行透明：即使不看分组标题也能分辨
+            Brush rowBrush = preset.IsCustom ? PresetCustomRowBrush : Brushes.Transparent;
+            Brush rowHoverBrush = preset.IsCustom ? PresetCustomRowHoverBrush : PresetHoverBrush;
+
+            Border row = new Border
             {
-                Content = content,
-                Tag = new PresetData { Command = command, Mode = mode },
-                ToolTip = toolTip
-            });
+                Background = rowBrush,
+                CornerRadius = new CornerRadius(6),
+                Padding = new Thickness(9, 6, 9, 6),
+                Margin = new Thickness(8, 1, 8, 1),
+                Cursor = Cursors.Hand,
+                Child = layout,
+                ToolTip = preset.Name + "：" + preset.Command + "\r\n"
+                    + (string.IsNullOrWhiteSpace(preset.Hint) ? preset.Tip : preset.Hint + "\r\n" + preset.Tip)
+            };
+
+            if (preset.IsCustom)
+            {
+                // Hidden 而不是 Collapsed：保留右侧宽度，悬停显形时名称列不会跟着跳动
+                StackPanel actions = new StackPanel
+                {
+                    Orientation = Orientation.Horizontal,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Margin = new Thickness(8, 0, 0, 0),
+                    Visibility = Visibility.Hidden
+                };
+                actions.Children.Add(CreatePresetActionButton("IconPencil", "修改这条自定义指令",
+                    () => ShowPresetEditor(preset)));
+                actions.Children.Add(CreatePresetActionButton("IconTrash", "删除这条自定义指令",
+                    () => DeleteCustomPreset(preset)));
+                Grid.SetColumn(actions, 2);
+                layout.Children.Add(actions);
+
+                // 悬停才显形：菜单整体保持干净，需要时一眼能找到改动入口
+                row.MouseEnter += (s, e) => actions.Visibility = Visibility.Visible;
+                row.MouseLeave += (s, e) => actions.Visibility = Visibility.Hidden;
+            }
+
+            row.MouseEnter += (s, e) => row.Background = rowHoverBrush;
+            row.MouseLeave += (s, e) => row.Background = rowBrush;
+            row.MouseLeftButtonUp += (s, e) =>
+            {
+                if (IsInsideButton(e.OriginalSource)) return;
+                ApplyPreset(preset);
+            };
+            return row;
         }
 
-        private void Preset_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        private Button CreatePresetActionButton(string iconKey, string tip, Action action)
         {
-            ComboBoxItem item = presetBox.SelectedItem as ComboBoxItem;
-            PresetData data = item == null ? null : item.Tag as PresetData;
-            if (data == null) return;
+            Path icon = new Path
+            {
+                Style = (Style)FindResource("MenuIconInlinePath"),
+                Data = (Geometry)FindResource(iconKey),
+                VerticalAlignment = VerticalAlignment.Center
+            };
 
-            // 先切方式：ADB 命令需要显示设备下拉框，默认选中当前设备
-            modeBox.SelectedIndex = (int)data.Mode;
+            Button button = new Button
+            {
+                Style = (Style)FindResource("PresetIconButtonStyle"),
+                Content = icon,
+                ToolTip = tip
+            };
+            button.Click += (s, e) =>
+            {
+                e.Handled = true;
+                action();
+            };
+            return button;
+        }
 
-            inputBox.Text = data.Command;
-            inputBox.CaretIndex = data.Command.Length;
+        /// <summary>行本身可点击，右侧的小图标按钮不能顺带触发「填入命令」。</summary>
+        private static bool IsInsideButton(object source)
+        {
+            DependencyObject current = source as DependencyObject;
+            while (current != null)
+            {
+                if (current is ButtonBase) return true;
+
+                // 只有可视化元素才能往上取父级，Run 这类内容元素直接结束
+                Visual visual = current as Visual;
+                current = visual == null ? null : VisualTreeHelper.GetParent(visual);
+            }
+            return false;
+        }
+
+        private void PresetButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (presetPopup == null) return;
+
+            bool wasOpen = _presetOpenOnPress;
+            _presetOpenOnPress = false;
+
+            if (wasOpen)
+            {
+                presetPopup.IsOpen = false;
+                return;
+            }
+
+            // 每次展开都回到一级菜单，不残留上次的分组与编辑状态
+            _editingPreset = null;
+            ShowPresetRoot();
+            presetPopup.IsOpen = true;
+        }
+
+        /// <summary>选中一条常用命令：先切执行方式，再把命令填进输入框，不自动执行。</summary>
+        private void ApplyPreset(PresetData preset)
+        {
+            if (preset == null) return;
+
+            presetPopup.IsOpen = false;
+
+            // 先切方式：设备 shell 与 adb 命令才会用到设备下拉框
+            modeBox.SelectedIndex = (int)preset.Mode;
+
+            string command = preset.Command;
+            inputBox.Text = command;
             inputBox.Focus();
 
-            // 取消选中，方便再次选同一条命令；空选中时用提示文字补位，避免看起来是空下拉框
-            presetBox.SelectedIndex = -1;
-            UpdatePresetHint();
+            // 只有带参数说明的内置命令才认 <占位>，避免误中自定义命令里的重定向符号
+            int start = string.IsNullOrWhiteSpace(preset.Hint) ? -1 : command.IndexOf('<');
+            int end = start < 0 ? -1 : command.IndexOf('>', start + 1);
+            if (start >= 0 && end > start)
+            {
+                inputBox.Select(start, end - start + 1);
+            }
+            else
+            {
+                inputBox.CaretIndex = command.Length;
+            }
         }
 
-        private void UpdatePresetHint()
+        private void PresetAdd_Click(object sender, RoutedEventArgs e)
         {
-            if (presetHint == null) return;
+            ShowPresetEditor(null);
+        }
 
-            presetHint.Visibility = presetBox.SelectedIndex < 0
-                ? Visibility.Visible
-                : Visibility.Collapsed;
+        private void PresetCancel_Click(object sender, RoutedEventArgs e)
+        {
+            ClosePresetEditor();
+        }
+
+        /// <summary>在弹层里切换成编辑视图：<paramref name="preset"/> 为空表示新建。</summary>
+        private void ShowPresetEditor(PresetData preset)
+        {
+            _editingPreset = preset;
+
+            presetEditorTitle.Text = preset == null ? "新建自定义指令" : "修改自定义指令";
+            presetNameBox.Text = preset == null ? string.Empty : preset.Name;
+            presetCommandBox.Text = preset == null ? string.Empty : preset.Command;
+
+            CommandMode mode = preset == null ? CurrentMode() : preset.Mode;
+            presetModeBox.SelectedIndex = (int)mode;
+
+            // 记住从哪一层进来：取消时回二级列表，还是回一级菜单
+            _editorFromGroup = presetGroupView != null
+                && presetGroupView.Visibility == Visibility.Visible;
+
+            presetRootView.Visibility = Visibility.Collapsed;
+            presetGroupView.Visibility = Visibility.Collapsed;
+            presetEditorView.Visibility = Visibility.Visible;
+            presetNameBox.Focus();
+        }
+
+        /// <summary>关闭编辑器并回到进入前的那一层，不打断原来的浏览位置。</summary>
+        private void ClosePresetEditor()
+        {
+            _editingPreset = null;
+
+            if (_editorFromGroup)
+            {
+                ShowPresetGroup(_currentGroup);
+            }
+            else
+            {
+                ShowPresetRoot();
+            }
+        }
+
+        private void PresetSave_Click(object sender, RoutedEventArgs e)
+        {
+            string command = (presetCommandBox.Text ?? string.Empty).TrimEnd('\r', '\n');
+            if (command.Trim().Length == 0)
+            {
+                UpdateStatus("自定义指令需要填写要执行的命令", ErrorBrush);
+                presetCommandBox.Focus();
+                return;
+            }
+
+            string name = ResolvePresetName(presetNameBox.Text, command);
+
+            ComboBoxItem modeItem = presetModeBox.SelectedItem as ComboBoxItem;
+            CommandMode mode = ParseMode(modeItem == null ? null : modeItem.Tag as string);
+
+            PresetData target = _editingPreset;
+            if (target == null)
+            {
+                _customPresets.Add(CreateCustomPreset(name, command, mode));
+            }
+            else
+            {
+                target.Name = name;
+                target.Command = command;
+                target.Mode = mode;
+                ApplyPresetBadge(target);
+            }
+
+            bool saved = SaveCustomPresets();
+            _editingPreset = null;
+
+            // 保存后停在自定义分组，方便确认新条目的名称与方式
+            ShowPresetGroup(PresetGroup.Custom);
+            if (saved)
+            {
+                UpdateStatus("已保存自定义指令「" + name + "」", OkBrush);
+            }
+            else
+            {
+                ShowCommandConfigError("自定义指令「" + name + "」已加到列表，但写入全局配置失败");
+            }
+        }
+
+        private void DeleteCustomPreset(PresetData preset)
+        {
+            if (preset == null) return;
+
+            if (!Dialogs.Confirm("确定删除自定义指令「" + preset.Name + "」吗？", "删除自定义指令", this,
+                "删除", danger: true, icon: MessageBoxImage.Warning))
+            {
+                return;
+            }
+
+            _customPresets.Remove(preset);
+            bool saved = SaveCustomPresets();
+            ShowPresetGroup(PresetGroup.Custom);
+
+            if (saved)
+            {
+                UpdateStatus("已删除自定义指令「" + preset.Name + "」", NormalBrush);
+            }
+            else
+            {
+                ShowCommandConfigError("自定义指令「" + preset.Name + "」已删除，但写入全局配置失败");
+            }
         }
 
         /// <summary>
-        /// 设备下拉框：只在 ADB 命令方式出现，默认选中打开窗口时的当前设备。
+        /// 设备下拉框：常驻第一行，默认选中打开窗口时的当前设备。
         /// 列表来自主界面的刷新结果，窗口打开期间新接入的设备需要重开窗口才会出现。
         /// </summary>
         private void BuildDeviceList(IList<Device> devices)
         {
-            _devices.Clear();
+            _deviceChoices.Clear();
+
+            List<Device> candidates = new List<Device>();
             if (devices != null)
             {
                 foreach (Device device in devices)
                 {
                     if (device == null || string.IsNullOrWhiteSpace(device.DeviceMark)) continue;
-                    if (_devices.Any(d => string.Equals(d.DeviceMark, device.DeviceMark,
+                    if (candidates.Any(d => string.Equals(d.DeviceMark, device.DeviceMark,
                         StringComparison.OrdinalIgnoreCase))) continue;
-                    _devices.Add(device);
+                    candidates.Add(device);
                 }
             }
 
-            if (_serial.Length > 0 && !_devices.Any(d => string.Equals(d.DeviceMark, _serial,
+            if (_serial.Length > 0 && !candidates.Any(d => string.Equals(d.DeviceMark, _serial,
                 StringComparison.OrdinalIgnoreCase)))
             {
-                _devices.Insert(0, new Device { DeviceMark = _serial, DeviceInfo = _deviceName });
+                candidates.Insert(0, new Device { DeviceMark = _serial, DeviceInfo = _deviceName, ShowDeviceName = _deviceName });
             }
 
-            bool selected = false;
-            foreach (Device device in _devices)
+            foreach (Device device in candidates)
             {
+                // ShowDeviceName 里已经带连接标识时不再重复拼一次，避免设备名被撑长后只能看到省略号
                 string label = string.IsNullOrWhiteSpace(device.ShowDeviceName)
                     ? device.DeviceMark
-                    : device.ShowDeviceName + " · " + device.DeviceMark;
-
-                ComboBoxItem item = new ComboBoxItem
+                    : device.ShowDeviceName;
+                if (label.IndexOf(device.DeviceMark, StringComparison.OrdinalIgnoreCase) < 0)
                 {
-                    Content = label,
-                    Tag = device.DeviceMark,
-                    ToolTip = device.DeviceMark
-                };
-                deviceBox.Items.Add(item);
-
-                if (!selected && string.Equals(device.DeviceMark, _serial,
-                    StringComparison.OrdinalIgnoreCase))
-                {
-                    item.IsSelected = true;
-                    selected = true;
+                    label = label + " · " + device.DeviceMark;
                 }
+
+                _deviceChoices.Add(new DeviceChoice { Label = label, Serial = device.DeviceMark });
             }
 
-            if (!selected && deviceBox.Items.Count > 0)
-            {
-                ((ComboBoxItem)deviceBox.Items[0]).IsSelected = true;
-            }
+            deviceBox.ItemsSource = _deviceChoices;
+            DeviceChoice selected = _deviceChoices.FirstOrDefault(c => string.Equals(c.Serial, _serial,
+                StringComparison.OrdinalIgnoreCase));
+            deviceBox.SelectedItem = selected ?? _deviceChoices.FirstOrDefault();
+            ApplyDeviceAvailability(CurrentMode());
+        }
+
+        /// <summary>
+        /// 设备下拉的可操作状态：设备 shell 与 adb 命令会用它补 -s。
+        /// 纯 adb 指令把标签与下拉一起淡化，并在悬停里说明原因，避免"看着能选其实没用"。
+        /// </summary>
+        private void ApplyDeviceAvailability(CommandMode mode)
+        {
+            if (deviceBox == null) return;
+
+            // 设备 shell 与 adb 命令都会自动补 -s，只有纯 adb 指令按用户原文执行
+            bool enabled = mode != CommandMode.Raw;
+            deviceBox.IsEnabled = enabled;
+            deviceBox.ToolTip = enabled
+                ? "执行时自动加 -s 指定这台设备；默认是打开窗口时的当前设备"
+                : "纯 adb 指令不加 -s，需要自己写 -s 指定设备";
+
+            if (deviceLabel != null) deviceLabel.Opacity = enabled ? 1 : 0.45;
+            deviceBox.Opacity = enabled ? 1 : 0.7;
         }
 
         private void Mode_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
-            if (deviceRow == null) return;
-
             CommandMode mode = CurrentMode();
-            deviceRow.Visibility = mode == CommandMode.Adb ? Visibility.Visible : Visibility.Collapsed;
+            ApplyDeviceAvailability(mode);
 
             if (_busy) return;
 
             switch (mode)
             {
                 case CommandMode.Adb:
-                    UpdateStatus("ADB 命令：自动补 -s 指定设备，命令本身自己写", NormalBrush);
+                    UpdateStatus("adb 命令：自动补 -s 指定设备，命令本身自己写", NormalBrush);
                     break;
                 case CommandMode.Raw:
-                    UpdateStatus("干净的 adb 指令：只补 adb 路径，-s 等参数全部自己写", NormalBrush);
+                    UpdateStatus("纯 adb 指令：只补 adb 路径、不加 -s，命令原样执行", NormalBrush);
                     break;
                 default:
-                    UpdateStatus("设备 shell：自动补 -s 与 shell", NormalBrush);
+                    UpdateStatus("设备 shell：按选中的设备补 -s 与 shell", NormalBrush);
                     break;
             }
         }
@@ -381,6 +972,14 @@ namespace AdbTools.Windows
 
         private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
         {
+            // 常用命令弹层展开时 Esc 只收起弹层，不关窗口
+            if (e.Key == Key.Escape && presetPopup != null && presetPopup.IsOpen)
+            {
+                presetPopup.IsOpen = false;
+                e.Handled = true;
+                return;
+            }
+
             if (e.Key == Key.Enter && (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control)
             {
                 e.Handled = true;
@@ -484,19 +1083,19 @@ namespace AdbTools.Windows
             return CommandMode.Shell;
         }
 
-        /// <summary>ADB 命令方式选中的设备；没有选择时退回打开窗口时的当前设备。</summary>
+        /// <summary>设备 shell 与 adb 命令共用选中的设备；没有选择时退回打开窗口时的当前设备。</summary>
         private string SelectedSerialArg()
         {
-            ComboBoxItem item = deviceBox.SelectedItem as ComboBoxItem;
-            string serial = item == null ? null : item.Tag as string;
+            DeviceChoice choice = deviceBox.SelectedItem as DeviceChoice;
+            string serial = choice == null ? null : choice.Serial;
             return Globals.QuoteSerial(string.IsNullOrWhiteSpace(serial) ? _serial : serial);
         }
 
         /// <summary>
         /// 三种拼装方式：
-        /// 设备 shell 自动加 -s 与 shell，并对管道、重定向整体加引号；
-        /// ADB 命令自动补 -s 与设备，但命令本身、引号和参数全部由用户写；
-        /// 干净的 adb 指令只补 adb 路径，-s 等参数也由用户自己写。
+        /// 设备 shell 自动加 -s（选中设备）与 shell，并对管道、重定向整体加引号；
+        /// adb 命令自动补 -s 与设备，但命令本身、引号和参数全部由用户写；
+        /// 纯 adb 指令只补 adb 路径，-s 等参数也由用户自己写。
         /// 后两种允许直接粘贴带 adb 前缀的完整命令，避免变成 adb adb devices。
         /// </summary>
         private string BuildCommand(string line, CommandMode mode)
@@ -522,7 +1121,7 @@ namespace AdbTools.Windows
             {
                 tail = "\"" + tail + "\"";
             }
-            return _adbPath + " -s " + _serialArg + " shell " + tail;
+            return _adbPath + " -s " + SelectedSerialArg() + " shell " + tail;
         }
 
         /// <summary>
@@ -602,6 +1201,32 @@ namespace AdbTools.Windows
                 : 60;
         }
 
+        /// <summary>超时是全局配置：打开窗口时按配置选中对应档位，配置非法就回到 60 秒。</summary>
+        private void LoadTimeoutSelection()
+        {
+            string target = Globals.AppSettings.COMMAND_TIMEOUT_SECONDS.ToString();
+
+            foreach (object entry in timeoutBox.Items)
+            {
+                ComboBoxItem item = entry as ComboBoxItem;
+                if (item != null && string.Equals(item.Tag as string, target, StringComparison.Ordinal))
+                {
+                    timeoutBox.SelectedItem = item;
+                    return;
+                }
+            }
+
+            timeoutBox.SelectedIndex = 2;
+        }
+
+        /// <summary>下拉改动后立刻写回全局配置，下次打开（包括其它设备的窗口）都沿用。</summary>
+        private void Timeout_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (_loadingSettings || timeoutBox == null) return;
+
+            Globals.AppSettings.COMMAND_TIMEOUT_SECONDS = SelectedTimeoutSeconds();
+        }
+
         /// <summary>
         /// 输出文档：单段落 + 多个 Run，便于按行着色；PageWidth 放宽，
         /// 近似保持原来 TextBox 的不自动换行与横向滚动。
@@ -667,7 +1292,7 @@ namespace AdbTools.Windows
         }
 
         /// <summary>
-        /// 流式输出按行着色：正确结果用浅灰，匹配到错误特征的行用红色。
+        /// 流式输出按行着色：正常输出用绿色，匹配到错误特征的行用红色。
         /// 流式回调不保证整行，未收到换行的内容先留在缓冲里，凑满一行再上屏。
         /// </summary>
         private void AppendOutput(string chunk)
@@ -713,7 +1338,7 @@ namespace AdbTools.Windows
 
             _outputParagraph.Inlines.Add(new Run(text)
             {
-                Foreground = isError ? OutputErrorBrush : OutputTextBrush
+                Foreground = isError ? OutputErrorBrush : OutputSuccessBrush
             });
             _outputParagraph.Inlines.Add(new LineBreak());
 
@@ -779,7 +1404,11 @@ namespace AdbTools.Windows
 
             foreach (string line in tail.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
             {
-                _outputParagraph.Inlines.Add(new Run(line) { Foreground = OutputTextBrush });
+                // 重建时按错误特征重新着色，别把之前标红的行也刷成绿色
+                _outputParagraph.Inlines.Add(new Run(line)
+                {
+                    Foreground = LooksLikeErrorLine(line) ? OutputErrorBrush : OutputSuccessBrush
+                });
                 _outputParagraph.Inlines.Add(new LineBreak());
                 _plainOutput.AppendLine(line);
 

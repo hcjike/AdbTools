@@ -98,16 +98,14 @@
                       common:MenuIcon.Data="{StaticResource IconInfo}"/>
             <MenuItem x:Name="portForwardItem" Header="端口转发" ToolTip="查看、添加与删除 adb forward / reverse 规则" Cursor="Hand" Click="portForwardItem_Click"
                       common:MenuIcon.Data="{StaticResource IconGlobe}"/>
+            <MenuItem x:Name="commandPanelItem" Header="命令台" ToolTip="输入 adb / shell 命令并实时查看输出，带常用指令、历史与超时" Cursor="Hand" Click="commandPanelItem_Click"
+                      common:MenuIcon.Data="{StaticResource IconCode}"/>
             <MenuItem x:Name="openShell" Header="Shell窗口" Cursor="Hand" Click="openShell_Click"
                       common:MenuIcon.Data="{StaticResource IconTerminal}"/>
-            <MenuItem x:Name="commandPanelItem" Header="快捷指令" ToolTip="输入一条 adb 命令，在窗口里直接看输出" Cursor="Hand" Click="commandPanelItem_Click"
-                      common:MenuIcon.Data="{StaticResource IconCode}"/>
             <Separator/>
             <MenuItem Header="查看日志" Cursor="Hand" common:MenuIcon.Data="{StaticResource IconDoc}">
                 <MenuItem x:Name="logcatItem" Header="实时日志" Cursor="Hand" Click="logcatItem_Click"
                           common:MenuIcon.Data="{StaticResource IconPulse}"/>
-                <MenuItem x:Name="logcatDebugItem" Header="Debug日志" Cursor="Hand" Click="logcatDebugItem_Click"
-                          common:MenuIcon.Data="{StaticResource IconBug}"/>
                 <Separator/>
                 <MenuItem x:Name="captureCrashItem" Header="抓取崩溃日志" Cursor="Hand" Click="captureCrashItem_Click"
                           common:MenuIcon.Data="{StaticResource IconWarning}"/>

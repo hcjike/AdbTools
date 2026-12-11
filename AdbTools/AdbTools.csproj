@@ -252,6 +252,7 @@
     <Compile Include="Common\DragHintWatchdog.cs" />
     <Compile Include="AppManagement\ApkLabelReader.cs" />
     <Compile Include="AppManagement\AppLog.cs" />
+    <Compile Include="AppManagement\CommandPresetStore.cs" />
     <Compile Include="AppManagement\DailyLogger.cs" />
     <Compile Include="AppManagement\InstallLog.cs" />
     <Compile Include="AppManagement\AppDeviceKey.cs" />

@@ -180,7 +180,7 @@ namespace AdbTools.Windows
         /// <summary>窗口内轻提示的自动隐藏计时器。</summary>
         private DispatcherTimer _toastTimer;
 
-        public DeviceLogWindow(string adbPath, string serial, string deviceName, string initialKeyword = null)
+        public DeviceLogWindow(string adbPath, string serial, string deviceName)
         {
             InitializeComponent();
 
@@ -209,15 +209,6 @@ namespace AdbTools.Windows
             InitBuffers();
             InitLevels();
             InitProcessBox();
-
-            if (!string.IsNullOrEmpty(initialKeyword))
-            {
-                filterBox.Text = initialKeyword;
-                _keyword = initialKeyword.Trim();
-            }
-
-            // 初始关键字也要先编译一次，否则第一行日志进来时匹配器还是空条件
-            UpdateFilterMatcher(false);
 
             _flushTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(120) };
             _flushTimer.Tick += (s, e) => FlushPending();

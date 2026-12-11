@@ -2157,7 +2157,6 @@ namespace AdbTools.Windows
                 case "commandPanelItem": commandPanelItem_Click(this, args); break;
 
                 case "logcatItem": logcatItem_Click(this, args); break;
-                case "logcatDebugItem": logcatDebugItem_Click(this, args); break;
                 case "captureCrashItem": captureCrashItem_Click(this, args); break;
                 case "captureBundleItem": captureBundleItem_Click(this, args); break;
                 case "captureBugreportItem": captureBugreportItem_Click(this, args); break;
@@ -3209,16 +3208,6 @@ namespace AdbTools.Windows
             new DeviceLogWindow(adbPath, device.DeviceMark, device.DeviceInfo).Show();
         }
 
-        private void logcatDebugItem_Click(object sender, RoutedEventArgs e)
-        {
-            Device device = GetSelectedDevice();
-            if (device == null)
-            {
-                return;
-            }
-            new DeviceLogWindow(adbPath, device.DeviceMark, device.DeviceInfo, "DEBUG").Show();
-        }
-
         private void captureCrashItem_Click(object sender, RoutedEventArgs e)
         {
             Device device = GetSelectedDevice();
@@ -3365,7 +3354,7 @@ namespace AdbTools.Windows
             }
         }
 
-        /// <summary>快捷指令：独立窗口，输入一条 adb 命令后在窗口里直接看输出。</summary>
+        /// <summary>命令台：独立窗口，输入一条 adb 命令后在窗口里直接看输出。</summary>
         private void commandPanelItem_Click(object sender, RoutedEventArgs e)
         {
             Device device = GetSelectedDevice();
