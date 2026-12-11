@@ -6,7 +6,7 @@
         mc:Ignorable="d"
         x:ClassModifier="internal"
         Title="远程控制"
-        Width="532" Height="912" MinWidth="472" MinHeight="512"
+        Width="532" Height="912" MinWidth="300" MinHeight="300"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent" ResizeMode="CanResize"
         WindowStartupLocation="CenterScreen"
         Loaded="Window_Loaded"
@@ -345,6 +345,28 @@
                             <Ellipse Width="3.3" Height="3.3" Stroke="#FFF2F2F2" StrokeThickness="1.5"
                                      Fill="Transparent"
                                      HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Grid>
+                    </Viewbox>
+                </Button>
+
+                <!-- 截屏到剪贴板：同一套 screencap 流程，截图完成后把 PNG 放进剪贴板 -->
+                <Button x:Name="_shotClipboardButton" Width="30" Height="22"
+                        Margin="0,0,6,0" Style="{StaticResource ToolIconButtonStyle}"
+                        UseLayoutRounding="True" SnapsToDevicePixels="True"
+                        Click="ScreenshotToClipboard_Click"
+                        ToolTip="截屏并复制到剪贴板（文件仍会保存一份）">
+                    <Viewbox Width="16" Height="16" Stretch="Uniform"
+                             HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <Grid Width="24" Height="24">
+                            <!-- 剪贴板纸张 -->
+                            <Rectangle Width="11" Height="14" RadiusX="1.4" RadiusY="1.4"
+                                       Stroke="#FFF2F2F2" StrokeThickness="1.5" Fill="Transparent"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            <!-- 顶部夹子 -->
+                            <Rectangle Width="5.6" Height="3.4" RadiusX="1" RadiusY="1"
+                                       Stroke="#FFF2F2F2" StrokeThickness="1.5" Fill="#FF2A2A33"
+                                       HorizontalAlignment="Center" VerticalAlignment="Top"
+                                       Margin="0,2.2,0,0" />
                         </Grid>
                     </Viewbox>
                 </Button>

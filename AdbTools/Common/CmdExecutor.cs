@@ -131,10 +131,16 @@ namespace AdbTools.Common
                     var stdout = new StringBuilder();
                     var stderr = new StringBuilder();
                     var pump = new ChunkPump(chunkResult);
+                    // cmd.exe 的横幅、提示符与命令回显按系统代码页输出，用 UTF-8 解码必然是乱码；
+                    // 这些行不属于命令本身的结果，统一在进入缓冲区前丢掉
+                    var outputFilter = new CmdOutputFilter(commands);
                     process.OutputDataReceived += (s, e) =>
                     {
-                        AppendLine(stdout, e.Data);
-                        pump.Push(e.Data);
+                        string line = outputFilter.Filter(e.Data);
+                        if (line == null) return;
+
+                        AppendLine(stdout, line);
+                        pump.Push(line);
                     };
                     process.ErrorDataReceived += (s, e) => AppendLine(stderr, e.Data);
 
@@ -324,6 +330,85 @@ namespace AdbTools.Common
             catch (Exception)
             {
                 // 应用正在退出，忽略
+            }
+        }
+
+        /// <summary>
+        /// 过滤 cmd.exe 自带的启动噪声：系统横幅、版权行、提示符、命令回显与收尾的 exit。
+        /// 这些行按系统代码页输出，用 UTF-8 解码必然是乱码，而且不属于命令本身的结果。
+        /// 只在匹配到明确特征时丢弃，命令的真实输出原样保留。
+        /// </summary>
+        private sealed class CmdOutputFilter
+        {
+            private readonly HashSet<string> _commands =
+                new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            /// <summary>是否已经出现过一行真实输出；启动阶段的空行一并丢掉。</summary>
+            private bool _started;
+
+            public CmdOutputFilter(string[] commands)
+            {
+                if (commands != null)
+                {
+                    foreach (string command in commands)
+                    {
+                        if (string.IsNullOrWhiteSpace(command)) continue;
+                        _commands.Add(command.Trim());
+                    }
+                }
+
+                // exit 由执行器追加，回显它同样没有价值
+                _commands.Add("exit");
+                _commands.Add("exit /b");
+            }
+
+            /// <summary>返回 null 表示该行是启动噪声，应当丢弃。</summary>
+            public string Filter(string line)
+            {
+                if (line == null) return null;
+
+                string text = line.Trim();
+
+                if (!_started)
+                {
+                    if (text.Length == 0) return null;
+                    if (IsBannerLine(text)) return null;
+                    if (IsPromptLine(text, _commands)) return null;
+                    if (_commands.Contains(text)) return null;
+
+                    _started = true;
+                    return line;
+                }
+
+                // 输出开始后仍可能出现回显与提示符，按同样特征丢弃
+                if (_commands.Contains(text)) return null;
+                if (IsPromptLine(text, _commands)) return null;
+
+                return line;
+            }
+
+            private static bool IsBannerLine(string text)
+            {
+                return text.StartsWith("Microsoft Windows [", StringComparison.OrdinalIgnoreCase)
+                    || text.StartsWith("(c) Microsoft", StringComparison.OrdinalIgnoreCase);
+            }
+
+            /// <summary>
+            /// 形如 C:\path&gt; 或 C:\path&gt;adb devices 的行；只认盘符开头的提示符，
+            /// 避免误伤命令输出里正常带 &gt; 的文本。
+            /// </summary>
+            private static bool IsPromptLine(string text, HashSet<string> commands)
+            {
+                if (text.Length < 3) return false;
+                if (!char.IsLetter(text[0]) || text[1] != ':') return false;
+
+                int gt = text.IndexOf('>');
+                if (gt <= 1) return false;
+
+                string tail = text.Substring(gt + 1).Trim();
+                if (tail.Length == 0) return true;
+                if (tail.Equals("@echo off", StringComparison.OrdinalIgnoreCase)) return true;
+                return commands.Contains(tail);
             }
         }
 

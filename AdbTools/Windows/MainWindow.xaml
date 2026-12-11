@@ -100,6 +100,8 @@
                       common:MenuIcon.Data="{StaticResource IconGlobe}"/>
             <MenuItem x:Name="openShell" Header="Shell窗口" Cursor="Hand" Click="openShell_Click"
                       common:MenuIcon.Data="{StaticResource IconTerminal}"/>
+            <MenuItem x:Name="commandPanelItem" Header="快捷指令" ToolTip="输入一条 adb 命令，在窗口里直接看输出" Cursor="Hand" Click="commandPanelItem_Click"
+                      common:MenuIcon.Data="{StaticResource IconCode}"/>
             <Separator/>
             <MenuItem Header="查看日志" Cursor="Hand" common:MenuIcon.Data="{StaticResource IconDoc}">
                 <MenuItem x:Name="logcatItem" Header="实时日志" Cursor="Hand" Click="logcatItem_Click"
@@ -119,6 +121,8 @@
             <MenuItem Header="显示设置" Cursor="Hand" common:MenuIcon.Data="{StaticResource IconMonitor}">
                 <MenuItem x:Name="screenShotItem" Header="一键截屏" ToolTip="按设备原始分辨率截取 PNG，保存到远程控制截屏目录" Cursor="Hand" Click="screenShotItem_Click"
                           common:MenuIcon.Data="{StaticResource IconCamera}"/>
+                <MenuItem x:Name="screenShotClipboardItem" Header="截屏并复制到剪贴板" ToolTip="截屏成功后把图片直接放进剪贴板，文件仍会保存一份" Cursor="Hand" Click="screenShotClipboardItem_Click"
+                          common:MenuIcon.Data="{StaticResource IconCopy}"/>
                 <Separator/>
                 <MenuItem x:Name="setScreenItem" Header="修改分辨率与 DPI" ToolTip="同一窗口内查看当前值并修改宽 × 高与 DPI，只下发改动过的项" Cursor="Hand" Click="setScreenItem_Click"
                           common:MenuIcon.Data="{StaticResource IconSliders}"/>
@@ -617,6 +621,14 @@
                                         </Grid.ColumnDefinitions>
                                         <TextBlock Text="版本信息" VerticalAlignment="Center"/>
                                         <Path Grid.Column="1" Style="{StaticResource PopupItemArrow}"/>
+                                    </Grid>
+                                </Button>
+                                <!-- adb 服务状态：全局排查入口，与版本信息、配置文件夹放在一起 -->
+                                <Button x:Name="adbStatusButton" Style="{StaticResource PopupButtonStyle}" Margin="0,1,0,0"
+                                        ToolTip="查看内置 adb 版本、服务进程、5037 端口与系统 adb 是否冲突"
+                                        common:MenuIcon.Data="{StaticResource IconMonitor}" Click="adbStatusItem_Click">
+                                    <Grid MinWidth="96">
+                                        <TextBlock Text="adb 服务状态" VerticalAlignment="Center"/>
                                     </Grid>
                                 </Button>
                                 <Button x:Name="openConfigDirItem" Style="{StaticResource PopupButtonStyle}" Margin="0,1,0,0" Click="openConfigDirItem_Click"
