@@ -153,36 +153,31 @@ namespace AdbTools.Windows
             Run(_adbPath + " devices -l",
                 result =>
                 {
-                    List<string> lines = new List<string>();
+                    List<string[]> devices = new List<string[]>();
                     foreach (string raw in SplitLines(result))
                     {
-                        string line = raw.Trim();
-                        if (line.Length == 0) continue;
-                        if (line.StartsWith("List of devices", StringComparison.OrdinalIgnoreCase)) continue;
-                        if (line.StartsWith("*", StringComparison.Ordinal)) continue;
-                        lines.Add(line);
+                        string serial;
+                        string state;
+                        if (!TryParseDeviceLine(raw, out serial, out state)) continue;
+                        devices.Add(new[] { serial, state });
                     }
 
-                    if (lines.Count == 0)
+                    if (devices.Count == 0)
                     {
                         _devicesText = "未发现已连接设备";
                         _devicesNote = "USB 与无线设备都没有出现在 adb devices 里";
                     }
                     else
                     {
-                        _devicesText = lines.Count + " 台已连接";
+                        _devicesText = devices.Count + " 台已连接";
                         StringBuilder note = new StringBuilder();
-                        int limit = Math.Min(lines.Count, 5);
+                        int limit = Math.Min(devices.Count, 5);
                         for (int i = 0; i < limit; i++)
                         {
-                            string[] parts = lines[i].Split(new[] { ' ', '\t' },
-                                StringSplitOptions.RemoveEmptyEntries);
-                            string serial = parts.Length > 0 ? parts[0] : lines[i];
-                            string state = parts.Length > 1 ? parts[1] : "?";
                             if (note.Length > 0) note.Append("；");
-                            note.Append(serial).Append("（").Append(state).Append("）");
+                            note.Append(devices[i][0]).Append("（").Append(devices[i][1]).Append("）");
                         }
-                        if (lines.Count > limit) note.Append(" 等");
+                        if (devices.Count > limit) note.Append(" 等");
                         _devicesNote = note.ToString();
                     }
 
@@ -194,6 +189,43 @@ namespace AdbTools.Windows
                     _devicesNote = FirstLine(err);
                     LoadProcesses();
                 });
+        }
+
+        /// <summary>
+        /// adb devices -l 的代表性状态词；只有「序列号 + 状态」这种结构才算一台设备，
+        /// 避免命令行回显、错误提示之类的噪声被算进连接数。
+        /// </summary>
+        private static readonly HashSet<string> DeviceStates = new HashSet<string>(
+            new[]
+            {
+                "device", "offline", "unauthorized", "authorizing", "connecting",
+                "recovery", "sideload", "bootloader", "host", "rescue", "no", "unknown"
+            },
+            StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>解析一行 devices 输出，成功时给出序列号与状态（-l 的附加字段忽略）。</summary>
+        private static bool TryParseDeviceLine(string line, out string serial, out string state)
+        {
+            serial = null;
+            state = null;
+
+            string[] parts = line.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length < 2) return false;
+
+            string candidate = parts[0];
+            // 序列号不含引号、盘符与目录分隔符；回显里的 adb.exe 路径全都带，
+            // 即便代码页不一致导致文本对不上，也不会被当成设备
+            if (candidate.IndexOf('"') >= 0 || candidate.IndexOf('\\') >= 0
+                || candidate.IndexOf('>') >= 0 || candidate.IndexOf(':') == 1)
+            {
+                return false;
+            }
+
+            if (!DeviceStates.Contains(parts[1])) return false;
+
+            serial = candidate;
+            state = parts[1];
+            return true;
         }
 
         private void LoadProcesses()
