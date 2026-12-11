@@ -20,6 +20,9 @@ namespace AdbTools.Tray
         /// <summary>菜单项文字的最大宽度：超长设备名在此截断成省略号，避免菜单被撑得无限宽。</summary>
         private const double MenuTextMaxWidth = 220;
 
+        /// <summary>主界面设备右键菜单里「断开所有设备」的 x:Name：托盘设备二级菜单据此跳过该项。</summary>
+        private const string DisconnectAllMenuName = "disconnectAllDeviceItem";
+
         private readonly TaskbarIcon _icon;
         private readonly MenuItem _refreshIntervalMenuItem;
         private readonly List<MenuItem> _refreshIntervalItems = new List<MenuItem>();
@@ -65,7 +68,7 @@ namespace AdbTools.Tray
             AddAutoStartItem("静默启动", "silent", "IconMinimize");
             _autoStartMenuItem.SubmenuOpened += (s, e) => UpdateAutoStartChecks();
 
-            // 设备区之后的固定项：设备相关操作全部收进设备自己的二级菜单，这里不再重复
+            // 设备区之后的固定项：单台设备的操作都收进各自的二级菜单，这里只放全局动作
             _staticItems.Add(new Separator());
             _staticItems.Add(CreateItem("刷新设备", (s, e) => App.MainWindowInstance?.TrayRefreshDevices(), "IconRefresh"));
             _staticItems.Add(CreateItem("发现设备", (s, e) => App.MainWindowInstance?.TrayDiscoverDevices(), "IconRadar"));
@@ -75,9 +78,10 @@ namespace AdbTools.Tray
             _staticItems.Add(_autoStartMenuItem);
             // adb 服务相关的全局动作，与上面的日常操作分开一段
             _staticItems.Add(new Separator());
+            // 断开全部设备属于全局动作，直接放在一级菜单，设备二级菜单里不再重复这一项
+            _staticItems.Add(CreateItem("断开所有设备", (s, e) => App.MainWindowInstance?.TrayDisconnectAll(), "IconCircleX"));
             _staticItems.Add(CreateItem("adb 服务状态", (s, e) => App.MainWindowInstance?.TrayShowAdbStatus(), "IconMonitor"));
             _staticItems.Add(CreateItem("重启 adb 服务", (s, e) => App.MainWindowInstance?.TrayRestartAdbServer(), "IconReset"));
-            // 「断开所有设备」已包含在每台设备的右键菜单里，这里不再重复一项
             _staticItems.Add(new Separator());
             _staticItems.Add(CreateItem("检查更新", (s, e) => App.MainWindowInstance?.TrayCheckUpdate(), "IconRefresh"));
             _staticItems.Add(new Separator());
@@ -198,6 +202,10 @@ namespace AdbTools.Tray
 
             foreach (object item in source.Items)
             {
+                // 「断开所有设备」是全局动作，托盘里已经提到一级菜单，设备二级菜单不再重复
+                MenuItem named = item as MenuItem;
+                if (named != null && named.Name == DisconnectAllMenuName) continue;
+
                 object clone = CloneDeviceMenuItem(item, device);
                 if (clone != null) entry.Items.Add(clone);
             }

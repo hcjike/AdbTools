@@ -106,8 +106,6 @@ namespace AdbTools.Common
             string err = string.Empty;
             bool timedOut = false;
 
-            EnsureStdinEncodingWithoutBom();
-
             try
             {
                 using (Process process = new Process())
@@ -115,43 +113,53 @@ namespace AdbTools.Common
                     process.StartInfo = new ProcessStartInfo
                     {
                         FileName = "cmd.exe",
+                        // /d 跳过注册表里的 AutoRun，/q 关闭命令回显：
+                        // 回显行按系统代码页输出，与 UTF-8 解码不一致，既会污染命令台，
+                        // 也会让 adb devices 的结果里混进命令行本身，把设备数算多。
+                        Arguments = "/d /q",
                         RedirectStandardInput = true,
                         RedirectStandardOutput = true,
                         RedirectStandardError = true,
                         UseShellExecute = false,
-                        CreateNoWindow = true,
-                        // adb 以 UTF-8 输出；不指定时 .NET 按系统 ANSI 解码，中文路径会变成乱码。
-                        StandardOutputEncoding = Encoding.UTF8,
-                        StandardErrorEncoding = Encoding.UTF8
+                        CreateNoWindow = true
+                        // 输出不交给 StreamReader 固定编码解码，见下方按字节逐行解码的说明
                     };
 
-                    // 边执行边异步读取输出：
-                    // 先 WaitForExit 再 ReadToEnd 会在输出超过管道缓冲区（约 4KB）时死锁，
-                    // 例如 pm list packages / dumpsys 这类输出较大的命令会一直卡到超时。
+                    // 边执行边读取输出：先 WaitForExit 再 ReadToEnd 会在输出超过管道缓冲区
+                    //（约 4KB）时死锁，例如 pm list packages / dumpsys 这类大输出会一直卡到超时。
+                    // 这里直接从字节流读，避免固定编码带来的乱码（adb 的设备侧输出是 UTF-8，
+                    // 本机路径却是系统 ANSI 字节，同一路输出里混着两种编码）。
                     var stdout = new StringBuilder();
                     var stderr = new StringBuilder();
                     var pump = new ChunkPump(chunkResult);
-                    // cmd.exe 的横幅、提示符与命令回显按系统代码页输出，用 UTF-8 解码必然是乱码；
-                    // 这些行不属于命令本身的结果，统一在进入缓冲区前丢掉
+                    // cmd.exe 的横幅与提示符按系统代码页输出，与 UTF-8 解码不一致，也不属于命令结果：
+                    // 横幅整行丢弃，提示符会与紧随其后的输出粘在同一行，由过滤器剥掉前缀
                     var outputFilter = new CmdOutputFilter(commands);
-                    process.OutputDataReceived += (s, e) =>
-                    {
-                        string line = outputFilter.Filter(e.Data);
-                        if (line == null) return;
-
-                        AppendLine(stdout, line);
-                        pump.Push(line);
-                    };
-                    process.ErrorDataReceived += (s, e) => AppendLine(stderr, e.Data);
 
                     process.Start();
-                    process.BeginOutputReadLine();
-                    process.BeginErrorReadLine();
 
+                    Thread stdoutReader = StartLineReader(process.StandardOutput.BaseStream, line =>
+                    {
+                        string filtered = outputFilter.Filter(line);
+                        if (filtered == null) return;
+
+                        AppendLine(stdout, filtered);
+                        pump.Push(filtered);
+                    });
+                    Thread stderrReader = StartLineReader(process.StandardError.BaseStream,
+                        line => AppendLine(stderr, line));
+
+                    // 命令走管道写入，cmd 用系统 ANSI 代码页解析这些字节：写出时必须用同一代码页，
+                    // 否则像 D:\Program Files\Adb连接工具\adb.exe 这样的中文路径会被解坏，
+                    // 表现为 cmd 报"系统找不到指定的路径"或 adb 收到乱码参数。
+                    // .NET 4.6.2 的 ProcessStartInfo 不能指定 StandardInputEncoding，只能自己包一层。
+                    StreamWriter stdin = null;
                     try
                     {
-                        // 关闭命令行回显，避免 cmd.exe 按 ANSI 代码页回显含中文的命令造成乱码噪声。
-                        process.StandardInput.WriteLine("@echo off");
+                        stdin = new StreamWriter(process.StandardInput.BaseStream, Encoding.Default)
+                        {
+                            AutoFlush = true
+                        };
 
                         bool wroteAny = false;
                         foreach (string command in commands)
@@ -161,18 +169,23 @@ namespace AdbTools.Common
                             // 只在多条命令之间等待（如 adb pair 需要先进入配对码输入状态）；
                             // 单条命令与最后一条后面不再 sleep，省掉固定的 50ms 延迟
                             if (wroteAny) Thread.Sleep(COMMAND_INTERVAL_MS);
-                            process.StandardInput.WriteLine(command);
+                            stdin.WriteLine(command);
                             wroteAny = true;
                         }
 
-                        process.StandardInput.WriteLine("exit");
+                        stdin.WriteLine("exit");
                         // 写完 exit 立刻关闭输入流：cmd 读到 EOF 后会退出，
                         // 单条命令调用依赖这一点结束进程，不要改成只依赖 exit。
-                        process.StandardInput.Close();
+                        stdin.Close();
                     }
                     catch (Exception)
                     {
                         // 命令自身提前退出（例如命令里带了 exit）时写入会失败，不影响结果读取
+                    }
+                    finally
+                    {
+                        // 写入失败时也要把 EOF 送出去，否则 cmd 会一直等输入直到超时
+                        try { if (stdin != null) stdin.Close(); } catch { }
                     }
 
                     if (!process.WaitForExit(timeout * 1000))
@@ -181,7 +194,9 @@ namespace AdbTools.Common
                         KillProcessTree(process);
                     }
 
-                    WaitForOutputDrain(process);
+                    // 进程退出后管道随之关闭，读线程读到 EOF 自行结束；等它们收完再汇总
+                    JoinReader(stdoutReader);
+                    JoinReader(stderrReader);
                     // 收尾时把缓冲区里剩下的行推出去，保证流式回调拿到最后一段
                     pump.Flush();
 
@@ -204,26 +219,6 @@ namespace AdbTools.Common
             }
 
             NotifyUi(executeResult, errorResult, ret, err);
-        }
-
-        /// <summary>
-        /// cmd.exe 从管道读取命令时，如果标准输入编码带 BOM，第一条命令会被 BOM 污染，
-        /// 表现为"系统找不到指定的路径"（实际是 "\uFEFF\"adb.exe\" ..."）。
-        /// 控制台输入编码为 UTF-8 时改成不带 BOM 的默认编码；GUI 进程没有控制台，改动会失败，忽略即可。
-        /// </summary>
-        private static void EnsureStdinEncodingWithoutBom()
-        {
-            try
-            {
-                if (Console.InputEncoding.GetPreamble().Length > 0)
-                {
-                    Console.InputEncoding = Encoding.Default;
-                }
-            }
-            catch
-            {
-                // 无控制台或不允许修改时忽略，后续写入保持原行为
-            }
         }
 
         /// <summary>
@@ -334,17 +329,14 @@ namespace AdbTools.Common
         }
 
         /// <summary>
-        /// 过滤 cmd.exe 自带的启动噪声：系统横幅、版权行、提示符、命令回显与收尾的 exit。
-        /// 这些行按系统代码页输出，用 UTF-8 解码必然是乱码，而且不属于命令本身的结果。
-        /// 只在匹配到明确特征时丢弃，命令的真实输出原样保留。
+        /// 过滤 cmd.exe 自带的启动噪声：系统横幅、版权行与提示符，外加兜底的命令回显。
+        /// 命令回显已由 /q 关闭；横幅与提示符按系统代码页输出，与 UTF-8 解码不一致，
+        /// 而且不属于命令本身的结果。只在匹配到明确特征时丢弃，命令的真实输出原样保留。
         /// </summary>
         private sealed class CmdOutputFilter
         {
             private readonly HashSet<string> _commands =
                 new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-
-            /// <summary>是否已经出现过一行真实输出；启动阶段的空行一并丢掉。</summary>
-            private bool _started;
 
             public CmdOutputFilter(string[] commands)
             {
@@ -369,22 +361,18 @@ namespace AdbTools.Common
 
                 string text = line.Trim();
 
-                if (!_started)
-                {
-                    if (text.Length == 0) return null;
-                    if (IsBannerLine(text)) return null;
-                    if (IsPromptLine(text, _commands)) return null;
-                    if (_commands.Contains(text)) return null;
+                // cmd 的提示符不换行，会粘在紧跟其后的第一条输出前面，
+                // 先剥掉提示符前缀，剩下的才是命令真正输出的内容
+                string body;
+                if (TryStripPrompt(text, out body)) text = body;
+                if (text.Length == 0) return null;
 
-                    _started = true;
-                    return line;
-                }
+                if (IsBannerLine(text)) return null;
 
-                // 输出开始后仍可能出现回显与提示符，按同样特征丢弃
+                // 回显（旧系统里 /q 未生效时可能出现）与收尾的 exit 一并丢弃
                 if (_commands.Contains(text)) return null;
-                if (IsPromptLine(text, _commands)) return null;
 
-                return line;
+                return text;
             }
 
             private static bool IsBannerLine(string text)
@@ -394,21 +382,21 @@ namespace AdbTools.Common
             }
 
             /// <summary>
-            /// 形如 C:\path&gt; 或 C:\path&gt;adb devices 的行；只认盘符开头的提示符，
-            /// 避免误伤命令输出里正常带 &gt; 的文本。
+            /// 剥离形如 C:\path&gt; 或 C:\path&gt;adb devices 的提示符前缀。
+            /// 只认盘符开头且带 &gt; 的行首，避免误伤输出里正常含 &gt; 的文本。
             /// </summary>
-            private static bool IsPromptLine(string text, HashSet<string> commands)
+            private static bool TryStripPrompt(string text, out string rest)
             {
+                rest = text;
+
                 if (text.Length < 3) return false;
                 if (!char.IsLetter(text[0]) || text[1] != ':') return false;
 
                 int gt = text.IndexOf('>');
                 if (gt <= 1) return false;
 
-                string tail = text.Substring(gt + 1).Trim();
-                if (tail.Length == 0) return true;
-                if (tail.Equals("@echo off", StringComparison.OrdinalIgnoreCase)) return true;
-                return commands.Contains(tail);
+                rest = text.Substring(gt + 1).Trim();
+                return true;
             }
         }
 
@@ -420,27 +408,103 @@ namespace AdbTools.Common
             builder.AppendLine(line);
         }
 
+        /// <summary>读取输出时用于识别非法 UTF-8 序列：遇到就说明这行是系统 ANSI 字节。</summary>
+        private static readonly Encoding StrictUtf8 = new UTF8Encoding(false, true);
+
+        /// <summary>系统 ANSI 编码，用来还原 adb 输出的本机路径、cmd 自带的中文提示。</summary>
+        private static readonly Encoding SystemAnsi = Encoding.Default;
+
         /// <summary>
-        /// 进程结束后再等一次，确保 OutputDataReceived 把管道里的剩余数据读完；
-        /// 直接取 StringBuilder 可能拿到半截输出。
+        /// 从输出流按行读取：按字节切行再逐行解码，一行一个回调。
+        /// 输出能超过管道缓冲区，必须边读边处理，不能等进程结束再读。
         /// </summary>
-        private static void WaitForOutputDrain(Process process)
+        private static Thread StartLineReader(Stream stream, Action<string> onLine)
         {
+            Thread reader = new Thread(() =>
+            {
+                byte[] buffer = new byte[8192];
+                MemoryStream pending = new MemoryStream();
+
+                try
+                {
+                    int read;
+                    while ((read = stream.Read(buffer, 0, buffer.Length)) > 0)
+                    {
+                        int start = 0;
+                        for (int i = 0; i < read; i++)
+                        {
+                            if (buffer[i] != (byte)'\n') continue;
+
+                            pending.Write(buffer, start, i - start);
+                            start = i + 1;
+
+                            string line = DecodeLine(pending);
+                            if (line != null) onLine(line);
+                            pending.SetLength(0);
+                        }
+
+                        if (start < read) pending.Write(buffer, start, read - start);
+                    }
+
+                    // 最后一行可能没有换行符
+                    string tail = DecodeLine(pending);
+                    if (tail != null) onLine(tail);
+                }
+                catch (Exception)
+                {
+                    // 进程被强杀时管道会先断开，读失败属于正常收尾
+                }
+                finally
+                {
+                    try { pending.Dispose(); } catch { }
+                    try { stream.Dispose(); } catch { }
+                }
+            })
+            {
+                IsBackground = true,
+                Name = "cmd-output-reader"
+            };
+
+            reader.Start();
+            return reader;
+        }
+
+        /// <summary>
+        /// 逐行解码：先按 UTF-8 严格解码，失败说明这行是系统 ANSI 字节
+        ///（adb 打印本机路径、cmd 自带中文提示都是这种），退回 ANSI 解码。
+        /// 返回 null 表示空行。
+        /// </summary>
+        private static string DecodeLine(MemoryStream pending)
+        {
+            int length = (int)pending.Length;
+            if (length == 0) return null;
+
+            byte[] bytes = pending.GetBuffer();
+            if (bytes[length - 1] == (byte)'\r') length--;
+            if (length == 0) return null;
+
             try
             {
-                if (process.HasExited)
-                {
-                    // 无参 WaitForExit 会等待异步输出事件全部处理完
-                    process.WaitForExit();
-                }
-                else
-                {
-                    process.WaitForExit(KillWaitMs);
-                }
+                return StrictUtf8.GetString(bytes, 0, length);
+            }
+            catch (DecoderFallbackException)
+            {
+                return SystemAnsi.GetString(bytes, 0, length);
+            }
+        }
+
+        /// <summary>等读线程把管道里的剩余数据读完；被强杀的进程可能迟迟不关管道，最多等一小会儿。</summary>
+        private static void JoinReader(Thread reader)
+        {
+            if (reader == null) return;
+
+            try
+            {
+                if (!reader.Join(KillWaitMs)) reader.Interrupt();
             }
             catch
             {
-                // 进程句柄已释放等异常，忽略
+                // 线程已结束等异常，忽略
             }
         }
 

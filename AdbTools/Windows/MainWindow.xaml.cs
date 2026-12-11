@@ -2117,10 +2117,14 @@ namespace AdbTools.Windows
             DisconnectDevice(device);
         }
 
-        /// <summary>托盘菜单：断开全部设备（菜单点击本身已是一次明确操作，不再二次确认）。</summary>
+        /// <summary>托盘菜单：断开全部设备，与主界面右键菜单一样先确认一次。</summary>
         internal void TrayDisconnectAll()
         {
-            DisconnectAllDevices();
+            if (Dialogs.Confirm("确定要【断开所有设备】吗？", "提示", this, "全部断开",
+                icon: MessageBoxImage.Question))
+            {
+                DisconnectAllDevices();
+            }
         }
 
         /// <summary>
