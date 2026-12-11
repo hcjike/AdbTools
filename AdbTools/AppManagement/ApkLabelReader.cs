@@ -237,6 +237,73 @@ namespace AdbTools
             return 0;
         }
 
+        /// <summary>读取 &lt;application&gt; 上的 android:debuggable；没声明或解析失败返回 false。</summary>
+        public static bool ReadDebuggable(byte[] manifest)
+        {
+            return ReadApplicationBool(manifest, "debuggable");
+        }
+
+        /// <summary>读取 &lt;application&gt; 上的 android:testOnly；没声明或解析失败返回 false。</summary>
+        public static bool ReadTestOnly(byte[] manifest)
+        {
+            return ReadApplicationBool(manifest, "testOnly");
+        }
+
+        /// <summary>读 &lt;application&gt; 元素上的布尔属性，属性名按字符串匹配。</summary>
+        private static bool ReadApplicationBool(byte[] manifest, string attributeName)
+        {
+            if (manifest == null || manifest.Length < 8)
+            {
+                return false;
+            }
+
+            ResStringPool pool = null;
+            int pos = 8; // 跳过文件头
+
+            while (pos + 8 <= manifest.Length)
+            {
+                ushort type = ChunkReader.U16(manifest, pos);
+                ushort headerSize = ChunkReader.U16(manifest, pos + 2);
+                uint size = ChunkReader.U32(manifest, pos + 4);
+                if (size < 8 || pos + (long)size > manifest.Length)
+                {
+                    return false;
+                }
+
+                if (type == ChunkStringPool)
+                {
+                    pool = new ResStringPool(manifest, pos);
+                }
+                else if (type == ChunkXmlStartElement && pool != null && headerSize >= 16 && headerSize <= size)
+                {
+                    int nameIndex = ChunkReader.I32(manifest, pos + headerSize + 4);
+                    if (pool.Get(nameIndex) == "application")
+                    {
+                        XmlAttr attr;
+                        if (!TryGetAttr(ReadAttributes(manifest, pos, headerSize, pool), attributeName, out attr))
+                        {
+                            return false;
+                        }
+
+                        // 编译后的布尔值有两种写法：TYPE_INT_BOOLEAN 的 0 / 0xFFFFFFFF，或十进制 0 / 1
+                        if (attr.ValueType == ValueTypeIntBoolean
+                            || attr.ValueType == ValueTypeIntDec
+                            || attr.ValueType == ValueTypeIntHex)
+                        {
+                            return attr.ValueData != 0;
+                        }
+
+                        bool flag;
+                        return bool.TryParse(attr.Literal, out flag) && flag;
+                    }
+                }
+
+                pos += (int)size;
+            }
+
+            return false;
+        }
+
         /// <summary>
         /// 按资源 id 取文件在 APK 内的路径（如 res/mipmap-xxxhdpi-v4/ic_launcher.png）。
         /// 图标通常有多份密度版本，这里取最高密度；adaptive-icon 会返回 .xml 路径。

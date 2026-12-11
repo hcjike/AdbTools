@@ -1335,6 +1335,14 @@ namespace AdbTools.RemoteControl
         {
             if (_injector == null) return;
 
+            // Ctrl+V：把电脑剪贴板内容粘到设备当前光标处
+            if (e.Key == Key.V && (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control)
+            {
+                PasteFromClipboard();
+                e.Handled = true;
+                return;
+            }
+
             switch (e.Key)
             {
                 case Key.Escape: _injector.KeyEvent(4); e.Handled = true; return;
@@ -1349,11 +1357,102 @@ namespace AdbTools.RemoteControl
             }
         }
 
+        /// <summary>遇到中文输入时只提示一次，避免逐字弹提示。</summary>
+        private bool _textFallbackNotified;
+
+        /// <summary>
+        /// 键盘直录只转发 ASCII。中文不做输入法直录，改为提示用 Ctrl+V 粘贴：
+        /// 输入法的组词过程由 WPF 与设备端输入法各自维护，逐字转发并不可靠。
+        /// </summary>
         private void TextSink_PreviewTextInput(object sender, TextCompositionEventArgs e)
         {
-            if (_injector != null) _injector.Text(e.Text);
             e.Handled = true;
+            string text = e.Text;
             _textSink.Clear();
+
+            if (_injector == null || string.IsNullOrEmpty(text)) return;
+
+            if (!IsAsciiText(text))
+            {
+                if (!_textFallbackNotified)
+                {
+                    _textFallbackNotified = true;
+                    ShowToast("中文请在电脑上复制后按 Ctrl+V 粘贴");
+                }
+                return;
+            }
+
+            _injector.Text(text);
+        }
+
+        /// <summary>
+        /// 输入一段文本：纯 ASCII 走 input text，含中文等非 ASCII 字符时写入设备剪贴板再发粘贴键。
+        /// 返回 false 表示控制通道不可用，文本没有送出去。
+        /// </summary>
+        private bool InjectText(string text)
+        {
+            if (_injector == null || string.IsNullOrEmpty(text)) return false;
+
+            if (IsAsciiText(text))
+            {
+                _injector.Text(text);
+                return true;
+            }
+
+            if (_injector.SetClipboard(text))
+            {
+                _injector.KeyEvent(279); // KEYCODE_PASTE
+                return true;
+            }
+
+            if (!_textFallbackNotified)
+            {
+                _textFallbackNotified = true;
+                ShowToast("当前控制通道不支持中文输入，只能输入英文");
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// 把电脑剪贴板粘贴到设备：纯 ASCII 直接走 input text；
+        /// 含中文等非 ASCII 时写设备剪贴板再发粘贴键，因为 input text 会丢弃非 ASCII 字符。
+        /// </summary>
+        private void PasteFromClipboard()
+        {
+            if (_injector == null) return;
+
+            string text;
+            try
+            {
+                text = Clipboard.GetText();
+            }
+            catch
+            {
+                ShowToast("读取剪贴板失败");
+                return;
+            }
+
+            if (string.IsNullOrEmpty(text))
+            {
+                ShowToast("剪贴板里没有可粘贴的文本");
+                return;
+            }
+
+            bool ascii = IsAsciiText(text);
+            if (InjectText(text))
+            {
+                ShowToast(ascii ? "已粘贴 " + text.Length + " 个字符" : "已通过设备剪贴板粘贴");
+            }
+        }
+
+        /// <summary>input text 只接受可见 ASCII，其余字符会被直接丢弃。</summary>
+        private static bool IsAsciiText(string text)
+        {
+            foreach (char c in text)
+            {
+                if (c < 32 || c > 126) return false;
+            }
+            return true;
         }
 
         private void Image_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)

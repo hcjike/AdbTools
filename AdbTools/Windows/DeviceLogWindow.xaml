@@ -185,8 +185,8 @@
         </Grid.RowDefinitions>
 
         <!-- 自绘标题栏：拖动窗口，双击切换最大化 -->
-        <Border x:Name="titleBar" Grid.Row="0" Background="#FFE9F2FC" CornerRadius="9,9,0,0"
-                BorderBrush="#FFD2E0F0" BorderThickness="0,0,0,1" Padding="12,0">
+        <Border x:Name="titleBar" Grid.Row="0" Background="{StaticResource TitleBarBackground}" CornerRadius="9,9,0,0"
+                BorderBrush="{StaticResource TitleBarDivider}" BorderThickness="0,0,0,1" Padding="12,0">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*"/>

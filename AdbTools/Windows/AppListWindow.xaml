@@ -33,9 +33,10 @@
             <Setter Property="Background" Value="#FFEF4444" />
         </Style>
 
+        <!-- 更多：菜单入口，用靛蓝实心与行内的停用、卸载区分开 -->
         <Style x:Key="MoreButtonStyle" TargetType="{x:Type Button}" BasedOn="{StaticResource RowButtonStyle}">
-            <Setter Property="Background" Value="#FFF1F3F7" />
-            <Setter Property="Foreground" Value="#FF4B5563" />
+            <Setter Property="Background" Value="#FF6366F1" />
+            <Setter Property="Foreground" Value="White" />
         </Style>
 
         <!-- 全选与反选直接沿用安装列表的样式，两处批量选择观感一致 -->
@@ -111,8 +112,8 @@
         </Grid.RowDefinitions>
 
         <!-- 自绘标题栏：拖动窗口，双击切换最大化 -->
-        <Border x:Name="titleBar" Grid.Row="0" Background="#FFE9F2FC" CornerRadius="9,9,0,0"
-                BorderBrush="#FFD2E0F0" BorderThickness="0,0,0,1" Padding="12,0">
+        <Border x:Name="titleBar" Grid.Row="0" Background="{StaticResource TitleBarBackground}" CornerRadius="9,9,0,0"
+                BorderBrush="{StaticResource TitleBarDivider}" BorderThickness="0,0,0,1" Padding="12,0">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*"/>

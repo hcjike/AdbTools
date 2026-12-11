@@ -51,6 +51,9 @@ namespace AdbTools.RemoteControl
         private TcpClient _controlClient;
         private NetworkStream _controlStream;
         private readonly object _controlWriteLock = new object();
+
+        /// <summary>剪贴板消息序号：每次写入自增，设备端用它过滤自己刚设过的内容。</summary>
+        private long _clipboardSequence;
         private volatile bool _controlReady;
 
         /// <summary>服务端提供不了控制通道时置位，后续片段改用纯视频模式（control=false）。</summary>
@@ -701,6 +704,28 @@ namespace AdbTools.RemoteControl
             WriteU32BE(buf, 2, unchecked((uint)keyCode));
             WriteU32BE(buf, 6, unchecked((uint)repeat));
             WriteU32BE(buf, 10, 0);                                       // meta state
+            return SendControl(buf);
+        }
+
+        /// <summary>
+        /// 把文本写入设备剪贴板（scrcpy 控制协议 type=9）。中文等非 ASCII 只能走这条路：
+        /// adb shell 的 input text 只接受 ASCII，超出范围的字符会被直接丢弃。
+        /// paste 为 true 时由设备端自己粘贴，一般传 false，再由调用方发 KEYCODE_PASTE 更可控。
+        /// </summary>
+        public bool SendSetClipboard(string text, bool paste)
+        {
+            if (!_controlReady || string.IsNullOrEmpty(text)) return false;
+
+            byte[] payload = Encoding.UTF8.GetBytes(text);
+            byte[] buf = new byte[1 + 8 + 1 + 4 + payload.Length];
+
+            buf[0] = 9;                                                   // SET_CLIPBOARD
+            ulong sequence = (ulong)Interlocked.Increment(ref _clipboardSequence);
+            WriteU64BE(buf, 1, sequence);
+            buf[9] = (byte)(paste ? 1 : 0);
+            WriteU32BE(buf, 10, (uint)payload.Length);
+            Buffer.BlockCopy(payload, 0, buf, 14, payload.Length);
+
             return SendControl(buf);
         }
 

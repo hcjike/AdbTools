@@ -155,6 +155,10 @@
       <SubType>Designer</SubType>
       <Generator>MSBuild:Compile</Generator>
     </Page>
+    <Page Include="FileBrowser\FileSearchWindow.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
     <Page Include="FileBrowser\ConflictDialog.xaml">
       <SubType>Designer</SubType>
       <Generator>MSBuild:Compile</Generator>
@@ -191,6 +195,10 @@
       <Generator>MSBuild:Compile</Generator>
       <SubType>Designer</SubType>
     </Page>
+    <Page Include="Windows\AppDetailWindow.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
     <Page Include="Windows\DeviceInfoWindow.xaml">
       <Generator>MSBuild:Compile</Generator>
       <SubType>Designer</SubType>
@@ -213,6 +221,10 @@
     <Compile Include="FileBrowser\ImagePreview.cs" />
     <Compile Include="FileBrowser\FileBrowserWindow.xaml.cs">
       <DependentUpon>FileBrowserWindow.xaml</DependentUpon>
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="FileBrowser\FileSearchWindow.xaml.cs">
+      <DependentUpon>FileSearchWindow.xaml</DependentUpon>
       <SubType>Code</SubType>
     </Compile>
     <Compile Include="FileBrowser\ConflictDialog.xaml.cs">
@@ -284,6 +296,10 @@
     </Compile>
     <Compile Include="Windows\ScreenPowerWindow.xaml.cs">
       <DependentUpon>ScreenPowerWindow.xaml</DependentUpon>
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="Windows\AppDetailWindow.xaml.cs">
+      <DependentUpon>AppDetailWindow.xaml</DependentUpon>
       <SubType>Code</SubType>
     </Compile>
     <Compile Include="Windows\DeviceInfoWindow.xaml.cs">

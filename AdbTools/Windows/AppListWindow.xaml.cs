@@ -702,8 +702,10 @@ namespace AdbTools.Windows
             }
 
             int concurrency = Math.Min(6, Math.Max(1, targets.Length));
+            // 手动重新解析要连图标一起重取：普通解析遇到缓存会直接跳过取图，
+            // 应用换过图标后一直显示旧图，就是因为缓存键只有设备加包名，看不到版本变化
             AppLabelResolver resolver = new AppLabelResolver(AdbPath, DeviceInfo.SerialArg, _deviceKey, Dispatcher,
-                message => SetStatus(message, NormalBrush), concurrency);
+                message => SetStatus(message, NormalBrush), concurrency, forceRefresh: true);
 
             resolver.ItemIconResolved += Resolver_IconResolved;
             resolver.ItemResolved += (target, label, version, done, total) =>
@@ -795,6 +797,7 @@ namespace AdbTools.Windows
             Style itemStyle = TryFindResource("UserMenuItemStyle") as Style;
             ContextMenu menu = new ContextMenu();
 
+            menu.Items.Add(CreateMenuItem("应用详情与权限", itemStyle, () => OpenAppDetail(app), "IconInfo"));
             menu.Items.Add(CreateMenuItem("清除数据", itemStyle, () => ClearData(app), "IconEraser"));
             menu.Items.Add(CreateMenuItem("强制停止", itemStyle, () => ForceStop(app), "IconStop"));
             menu.Items.Add(new Separator());
@@ -808,6 +811,19 @@ namespace AdbTools.Windows
             menu.PlacementTarget = button;
             menu.Placement = PlacementMode.Bottom;
             menu.IsOpen = true;
+        }
+
+        /// <summary>
+        /// 应用详情与权限：解析 dumpsys package 展示版本、SDK、路径与标记，
+        /// 运行时权限可以直接授予或撤销。窗口按设备与包名各留一个。
+        /// </summary>
+        private void OpenAppDetail(AppInfo app)
+        {
+            if (app == null || DeviceInfo == null) return;
+
+            string deviceKey = string.IsNullOrEmpty(_deviceKey) ? DeviceInfo.DeviceMark : _deviceKey;
+            AppDetailWindow.ShowSingle(new AppDetailWindow(
+                AdbPath, DeviceInfo.SerialArg, DeviceInfo.ShowDeviceName, deviceKey, app));
         }
 
         private void ForceStop(AppInfo app)

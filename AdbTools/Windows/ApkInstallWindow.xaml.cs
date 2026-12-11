@@ -233,14 +233,18 @@ namespace AdbTools.Windows
                         string packageName;
                         int minSdkVersion;
                         string versionName;
-                        ApkInfoReader.Read(parsePath, out label, out packageName, out minSdkVersion, out versionName);
+                        bool debuggable;
+                        bool testOnly;
+                        ApkInfoReader.Read(parsePath, out label, out packageName, out minSdkVersion,
+                            out versionName, out debuggable, out testOnly);
 
                         // 图标只读到内存，不做缓存、不落盘；失败时保持占位图
                         ImageSource icon = ApkIconMemoryReader.Read(parsePath);
 
                         if (!_closed)
                         {
-                            Dispatcher.BeginInvoke(new Action(() => ApplyParsed(item, label, packageName, minSdkVersion, versionName, icon)));
+                            Dispatcher.BeginInvoke(new Action(() => ApplyParsed(
+                                item, label, packageName, minSdkVersion, versionName, debuggable, testOnly, icon)));
                         }
                     }
                     catch (Exception)
@@ -260,7 +264,7 @@ namespace AdbTools.Windows
         }
 
         private void ApplyParsed(ApkInstallItem item, string label, string packageName,
-            int minSdkVersion, string versionName, ImageSource icon)
+            int minSdkVersion, string versionName, bool debuggable, bool testOnly, ImageSource icon)
         {
             if (_closed) return;
 
@@ -268,6 +272,8 @@ namespace AdbTools.Windows
             item.PackageName = string.IsNullOrWhiteSpace(packageName) ? null : packageName.Trim();
             item.MinSdkVersion = minSdkVersion;
             item.VersionName = string.IsNullOrWhiteSpace(versionName) ? null : versionName.Trim();
+            item.IsDebug = debuggable;
+            item.IsTestOnly = testOnly;
             item.Icon = icon;
             item.ParseState = string.IsNullOrWhiteSpace(packageName) ? "未解析" : "完成";
 
@@ -480,6 +486,8 @@ namespace AdbTools.Windows
             // 安装选项在安装期间锁定，避免中途改变本批次的安装方式
             overwriteCheck.IsEnabled = editable;
             grantCheck.IsEnabled = editable;
+            downgradeCheck.IsEnabled = editable;
+            testOnlyCheck.IsEnabled = editable;
             distributionButton.IsEnabled = editable;
             if (_busy && distributionPopup.IsOpen) distributionPopup.IsOpen = false;
             startButton.Content = _finished ? "再次安装" : "开始安装";
@@ -902,7 +910,7 @@ namespace AdbTools.Windows
                 {
                     Text = "没有其他已连接设备",
                     FontSize = 12.5,
-                    Foreground = new SolidColorBrush(Color.FromRgb(0x9C, 0xA3, 0xAF)),
+                    Foreground = new SolidColorBrush(Color.FromRgb(0x5F, 0x6B, 0x7C)),
                     Margin = new Thickness(12, 10, 12, 10)
                 });
             }
@@ -1126,7 +1134,9 @@ namespace AdbTools.Windows
 
             // 安装方式在本批开始时锁定，所有设备使用相同参数
             _installArgs = (overwriteCheck.IsChecked == true ? " -r" : string.Empty)
-                + (grantCheck.IsChecked == true ? " -g" : string.Empty);
+                + (grantCheck.IsChecked == true ? " -g" : string.Empty)
+                + (downgradeCheck.IsChecked == true ? " -d" : string.Empty)
+                + (testOnlyCheck.IsChecked == true ? " -t" : string.Empty);
             _installStartedAt = DateTime.Now;
             InstallNext();
         }

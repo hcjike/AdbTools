@@ -349,6 +349,8 @@ namespace AdbTools.Windows
             // 屏幕参数窗口不依附主窗口，主界面退出时一并关闭
             ScreenSettingWindow.CloseOpen();
             ScreenPowerWindow.CloseOpen();
+            FileSearchWindow.CloseOpen();
+            AppDetailWindow.CloseOpen();
             DeviceInfoWindow.CloseOpen();
             PortForwardWindow.CloseOpen();
 

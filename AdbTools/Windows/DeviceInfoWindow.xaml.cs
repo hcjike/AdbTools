@@ -2882,6 +2882,8 @@ namespace AdbTools.Windows
             FillCardOnce("screen", true, body => FillScreenCard(body, info));
             FillCardOnce("thermal", true, body => FillThermalCard(body, info));
 
+            AppendTrendSample(info);
+
             // 卡片内容齐了才有真实高度，这时候再把两列重新分一次
             ScheduleColumnBalance();
         }
@@ -2957,6 +2959,7 @@ namespace AdbTools.Windows
             AddPendingCard("memory", leftColumn, AddCard(leftColumn, "内存", AccentTeal, ChipTealBg, IconMemory));
             AddPendingCard("network", leftColumn, AddCard(leftColumn, "网络", AccentSky, ChipSkyBg, IconNetwork));
             AddPendingCard("battery", rightColumn, AddCard(rightColumn, "电池", AccentGreen, ChipGreenBg, IconBattery));
+            AddTrendCard(rightColumn);
             AddPendingCard("thermal", rightColumn, AddCard(rightColumn, "硬件温度", AccentCoral, ChipCoralBg, IconThermo));
             AddPendingCard("storage", rightColumn, AddCard(rightColumn, "存储", AccentAmber, ChipAmberBg, IconStorage));
             AddPendingCard("screen", rightColumn, AddCard(rightColumn, "屏幕", AccentRose, ChipRoseBg, IconScreen));
@@ -3583,6 +3586,684 @@ namespace AdbTools.Windows
             body.Children.Add(_processStatus);
 
             RegisterCard("proc", host);
+        }
+
+        // ---------------------------------------------------------------- 性能趋势
+
+        /// <summary>趋势最多保留的采样点数：默认 3 秒刷新时约等于最近 1 分半，再多曲线就挤成一片。</summary>
+        private const int TrendCapacity = 30;
+
+        /// <summary>绘图区留白：左侧给百分比刻度，底部给时间刻度。</summary>
+        private const double TrendPadLeft = 34;
+        private const double TrendPadRight = 10;
+        private const double TrendPadTop = 8;
+        private const double TrendPadBottom = 18;
+        private const double TrendHeight = 118;
+
+        /// <summary>折点直径：要能一眼看清也能对准，又不至于把细线糊成一串珠子。</summary>
+        private const double TrendDotSize = 5;
+
+        private readonly List<int> _trendCpu = new List<int>();
+        private readonly List<int> _trendMemory = new List<int>();
+        private readonly List<int> _trendBattery = new List<int>();
+        private readonly List<DateTime> _trendTimes = new List<DateTime>();
+
+        /// <summary>与百分数同一时刻的绝对值，悬停时和百分比一起显示；取不到的空串。</summary>
+        private readonly List<string> _trendMemoryDetail = new List<string>();
+        private readonly List<string> _trendBatteryDetail = new List<string>();
+
+        private Canvas _trendCanvas;
+        private Canvas _trendAxisLayer;
+        private Canvas _trendDotLayer;
+        private Polyline _trendCpuLine;
+        private Polyline _trendMemoryLine;
+        private Polyline _trendBatteryLine;
+        private TextBlock _trendCpuText;
+        private TextBlock _trendMemoryText;
+        private TextBlock _trendBatteryText;
+
+        // 悬停层：竖线 + 三个高亮点 + 数值卡片，全部不吃鼠标事件
+        private Canvas _trendHoverLayer;
+        private Line _trendHoverLine;
+        private Ellipse _trendHoverCpuDot;
+        private Ellipse _trendHoverMemoryDot;
+        private Ellipse _trendHoverBatteryDot;
+        private Border _trendHoverCard;
+        private TextBlock _trendHoverTime;
+        private TextBlock _trendHoverCpuValue;
+        private TextBlock _trendHoverMemoryValue;
+        private TextBlock _trendHoverBatteryValue;
+
+        private double _trendStep = 1;
+        private double _trendPlotHeight = 1;
+        private int _trendHoverIndex = -1;
+        private bool _trendRedrawing;
+        private DateTime _trendLastSample = DateTime.MinValue;
+
+        /// <summary>
+        /// 性能趋势卡片：把 CPU、内存与电量三条百分比曲线画在同一张图上，
+        /// 数值来自已有的定时刷新，不额外发命令，也不引入第三方图表库。
+        /// </summary>
+        private void AddTrendCard(StackPanel host)
+        {
+            StackPanel body = AddCard(host, "性能趋势", AccentPurple, ChipPurpleBg, IconGauge, CopyTrendText);
+
+            _trendCanvas = new Canvas
+            {
+                Height = TrendHeight,
+                ClipToBounds = true,
+                Background = Brushes.Transparent
+            };
+            _trendCanvas.SizeChanged += (s, e) => RedrawTrend();
+
+            // 悬停取值走自绘卡片，比系统 ToolTip 更贴合，也不用手动关掉
+            _trendCanvas.MouseMove += TrendCanvas_MouseMove;
+            _trendCanvas.MouseLeave += TrendCanvas_MouseLeave;
+
+            // 坐标轴单独一层：重绘时整层换掉，三条曲线只更新点集，互不影响
+            _trendAxisLayer = new Canvas { IsHitTestVisible = false };
+            _trendCanvas.Children.Add(_trendAxisLayer);
+
+            _trendCpuLine = CreateTrendLine(AccentPurple);
+            _trendMemoryLine = CreateTrendLine(AccentTeal);
+            _trendBatteryLine = CreateTrendLine(AccentGreen);
+
+            _trendCanvas.Children.Add(_trendCpuLine);
+            _trendCanvas.Children.Add(_trendMemoryLine);
+            _trendCanvas.Children.Add(_trendBatteryLine);
+
+            // 折点层压在曲线之上、悬停层之下：平时看得见，悬停时被放大的高亮点盖住
+            _trendDotLayer = new Canvas { IsHitTestVisible = false };
+            _trendCanvas.Children.Add(_trendDotLayer);
+
+            CreateTrendHoverLayer();
+
+            // 曲线画布会裁掉超出自身的内容，悬停卡片单独一层叠在它上面，
+            // 指针靠右时卡片能完整翻到左侧，不会像压在画布边缘那样被切掉半张
+            Grid chart = new Grid { Height = TrendHeight };
+            chart.Children.Add(_trendCanvas);
+            chart.Children.Add(_trendHoverLayer);
+
+            body.Children.Add(new Border
+            {
+                Background = CreateBrush(0xF8, 0xFA, 0xFC),
+                BorderBrush = CreateBrush(0xE7, 0xEA, 0xF0),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(6),
+                Padding = new Thickness(4, 4, 6, 2),
+                Child = chart
+            });
+
+            // 图例带色块，颜色与曲线一一对应，不再靠文字里点名的颜色顺序去猜
+            WrapPanel legend = new WrapPanel
+            {
+                HorizontalAlignment = HorizontalAlignment.Center,
+                Margin = new Thickness(0, 4, 0, 0)
+            };
+            legend.Children.Add(CreateTrendLegendItem(AccentPurple, out _trendCpuText));
+            legend.Children.Add(CreateTrendLegendItem(AccentTeal, out _trendMemoryText));
+            legend.Children.Add(CreateTrendLegendItem(AccentGreen, out _trendBatteryText));
+            body.Children.Add(legend);
+
+            RegisterCard("trend", host);
+            RedrawTrend();
+        }
+
+        private static StackPanel CreateTrendLegendItem(Brush brush, out TextBlock text)
+        {
+            StackPanel item = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                Margin = new Thickness(0, 2, 14, 2),
+                VerticalAlignment = VerticalAlignment.Center
+            };
+
+            item.Children.Add(new Border
+            {
+                Width = 13,
+                Height = 3,
+                CornerRadius = new CornerRadius(1.5),
+                Background = brush,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 0, 5, 0)
+            });
+
+            text = new TextBlock
+            {
+                FontSize = 11.5,
+                Foreground = HintBrush,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            item.Children.Add(text);
+
+            return item;
+        }
+
+        private static Polyline CreateTrendLine(Brush brush)
+        {
+            return new Polyline
+            {
+                Stroke = brush,
+                StrokeThickness = 1.8,
+                StrokeLineJoin = PenLineJoin.Round,
+                StrokeStartLineCap = PenLineCap.Round,
+                StrokeEndLineCap = PenLineCap.Round,
+                SnapsToDevicePixels = true
+            };
+        }
+
+        /// <summary>悬停层：竖向指示线、三个高亮采样点，以及跟随指针的数值卡片。</summary>
+        private void CreateTrendHoverLayer()
+        {
+            _trendHoverLayer = new Canvas { IsHitTestVisible = false, Visibility = Visibility.Collapsed };
+
+            _trendHoverLine = new Line
+            {
+                Stroke = CreateBrush(0x94, 0xA3, 0xB8),
+                StrokeThickness = 1,
+                StrokeDashArray = new DoubleCollection { 2, 2 },
+                SnapsToDevicePixels = true
+            };
+            _trendHoverLayer.Children.Add(_trendHoverLine);
+
+            _trendHoverCpuDot = CreateTrendHoverDot(AccentPurple);
+            _trendHoverMemoryDot = CreateTrendHoverDot(AccentTeal);
+            _trendHoverBatteryDot = CreateTrendHoverDot(AccentGreen);
+            _trendHoverLayer.Children.Add(_trendHoverCpuDot);
+            _trendHoverLayer.Children.Add(_trendHoverMemoryDot);
+            _trendHoverLayer.Children.Add(_trendHoverBatteryDot);
+
+            StackPanel rows = new StackPanel();
+            _trendHoverTime = new TextBlock
+            {
+                FontSize = 11,
+                Foreground = HintBrush,
+                Margin = new Thickness(0, 0, 0, 3)
+            };
+            rows.Children.Add(_trendHoverTime);
+            rows.Children.Add(CreateTrendHoverRow(AccentPurple, "CPU", out _trendHoverCpuValue));
+            rows.Children.Add(CreateTrendHoverRow(AccentTeal, "内存", out _trendHoverMemoryValue));
+            rows.Children.Add(CreateTrendHoverRow(AccentGreen, "电量", out _trendHoverBatteryValue));
+
+            _trendHoverCard = new Border
+            {
+                Background = Brushes.White,
+                BorderBrush = CreateBrush(0xD8, 0xE1, 0xF0),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(6),
+                Padding = new Thickness(8, 6, 10, 6),
+                Child = rows,
+                Effect = new DropShadowEffect
+                {
+                    BlurRadius = 12,
+                    ShadowDepth = 0,
+                    Color = Color.FromRgb(0x1F, 0x29, 0x37),
+                    Opacity = 0.16
+                }
+            };
+            _trendHoverLayer.Children.Add(_trendHoverCard);
+        }
+
+        private static Ellipse CreateTrendHoverDot(Brush brush)
+        {
+            return new Ellipse
+            {
+                Width = 9,
+                Height = 9,
+                Fill = brush,
+                Stroke = Brushes.White,
+                StrokeThickness = 1.5,
+                Visibility = Visibility.Collapsed
+            };
+        }
+
+        private static StackPanel CreateTrendHoverRow(Brush brush, string name, out TextBlock value)
+        {
+            StackPanel row = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                Margin = new Thickness(0, 1, 0, 0)
+            };
+
+            row.Children.Add(new TextBlock
+            {
+                Text = name,
+                Foreground = brush,
+                FontSize = 11,
+                FontWeight = FontWeights.SemiBold,
+                Width = 30
+            });
+
+            value = new TextBlock
+            {
+                FontSize = 11,
+                Foreground = ValueBrush,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                MaxWidth = 150
+            };
+            row.Children.Add(value);
+
+            return row;
+        }
+
+        private void TrendCanvas_MouseMove(object sender, MouseEventArgs e)
+        {
+            if (_trendHoverLayer == null) return;
+
+            int index = TrendIndexAt(e.GetPosition(_trendCanvas).X);
+            if (index < 0)
+            {
+                HideTrendHover();
+                return;
+            }
+
+            ShowTrendHover(index);
+        }
+
+        private void TrendCanvas_MouseLeave(object sender, MouseEventArgs e)
+        {
+            HideTrendHover();
+        }
+
+        /// <summary>把指针横坐标折算成最近的采样点序号；落在没有数据的区域返回 -1。</summary>
+        private int TrendIndexAt(double x)
+        {
+            int count = _trendCpu.Count;
+            if (count == 0 || _trendStep <= 0) return -1;
+
+            double offset = x - TrendPadLeft;
+            if (offset < -_trendStep / 2) return -1;
+
+            int index = (int)Math.Round(offset / _trendStep);
+            return index >= 0 && index < count ? index : -1;
+        }
+
+        private void ShowTrendHover(int index)
+        {
+            if (_trendHoverLayer == null || index < 0 || index >= _trendCpu.Count)
+            {
+                HideTrendHover();
+                return;
+            }
+
+            _trendHoverIndex = index;
+
+            double x = TrendPadLeft + index * _trendStep;
+            _trendHoverLine.X1 = x;
+            _trendHoverLine.X2 = x;
+            _trendHoverLine.Y1 = TrendPadTop;
+            _trendHoverLine.Y2 = TrendPadTop + _trendPlotHeight;
+
+            PlaceTrendHoverDot(_trendHoverCpuDot, x, _trendCpu[index]);
+            PlaceTrendHoverDot(_trendHoverMemoryDot, x, _trendMemory[index]);
+            PlaceTrendHoverDot(_trendHoverBatteryDot, x, _trendBattery[index]);
+
+            _trendHoverTime.Text = _trendTimes[index].ToString("HH:mm:ss", CultureInfo.InvariantCulture);
+            _trendHoverCpuValue.Text = DescribeHoverValue(_trendCpu[index], null);
+            _trendHoverMemoryValue.Text = DescribeHoverValue(_trendMemory[index], DetailAt(_trendMemoryDetail, index));
+            _trendHoverBatteryValue.Text = DescribeHoverValue(_trendBattery[index], DetailAt(_trendBatteryDetail, index));
+
+            _trendHoverLayer.Visibility = Visibility.Visible;
+
+            // 先量出卡片实际宽度，右侧放不下就翻到指针左边，避免被裁掉
+            double chartWidth = _trendCanvas.ActualWidth;
+            if (chartWidth <= 2) chartWidth = _trendHoverLayer.ActualWidth;
+
+            // 卡片最宽不超过图表本身，卡片窄到放不下时宁可截断文字也不溢出到图例上
+            _trendHoverCard.MaxWidth = Math.Max(80, chartWidth - 6);
+            _trendHoverCard.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            double cardWidth = _trendHoverCard.DesiredSize.Width;
+
+            double cardLeft = x + 10;
+            if (cardLeft + cardWidth > chartWidth - 2)
+            {
+                cardLeft = x - 10 - cardWidth;
+            }
+            if (cardLeft < 2) cardLeft = 2;
+
+            Canvas.SetLeft(_trendHoverCard, cardLeft);
+            Canvas.SetTop(_trendHoverCard, TrendPadTop);
+        }
+
+        private void PlaceTrendHoverDot(Ellipse dot, double x, int value)
+        {
+            if (dot == null) return;
+
+            if (value < 0)
+            {
+                dot.Visibility = Visibility.Collapsed;
+                return;
+            }
+
+            double y = TrendPadTop + (1 - value / 100.0) * _trendPlotHeight;
+            dot.Visibility = Visibility.Visible;
+            Canvas.SetLeft(dot, x - dot.Width / 2);
+            Canvas.SetTop(dot, y - dot.Height / 2);
+        }
+
+        private void HideTrendHover()
+        {
+            _trendHoverIndex = -1;
+            if (_trendHoverLayer != null)
+            {
+                _trendHoverLayer.Visibility = Visibility.Collapsed;
+            }
+        }
+
+        /// <summary>悬停文本：百分比在前，绝对值在后；采样不到的位置明确写「无数据」。</summary>
+        private static string DescribeHoverValue(int value, string detail)
+        {
+            if (value < 0) return "无数据";
+
+            string text = value + "%";
+            return string.IsNullOrWhiteSpace(detail) ? text : text + " · " + detail;
+        }
+
+        private static string DetailAt(List<string> details, int index)
+        {
+            if (details == null || index < 0 || index >= details.Count) return null;
+            return details[index];
+        }
+
+        /// <summary>每次刷新追加一个采样点；两次采样过近时忽略，避免同一次刷新重复记点。</summary>
+        private void AppendTrendSample(DeviceInfoSnapshot info)
+        {
+            if (info == null || _trendCanvas == null)
+            {
+                return;
+            }
+
+            DateTime now = DateTime.Now;
+            if ((now - _trendLastSample).TotalMilliseconds < 500)
+            {
+                return;
+            }
+            _trendLastSample = now;
+
+            _trendCpu.Add(ParsePercentValue(info.CpuUsage));
+            _trendMemory.Add(ParsePercentValue(info.MemoryPercent));
+            _trendBattery.Add(ParsePercentValue(info.BatteryLevel));
+            _trendTimes.Add(now);
+
+            // 悬停要显示的具体值：内存的绝对占用、电池的满电容量
+            string memoryDetail = Join(
+                string.IsNullOrWhiteSpace(info.MemoryTotal) ? null : "共 " + info.MemoryTotal,
+                info.MemoryFree);
+            _trendMemoryDetail.Add(memoryDetail == null ? null : memoryDetail.Replace(" · ", "，"));
+            _trendBatteryDetail.Add(string.IsNullOrWhiteSpace(info.BatteryCapacity)
+                ? null
+                : "满电 " + info.BatteryCapacity);
+
+            while (_trendCpu.Count > TrendCapacity) _trendCpu.RemoveAt(0);
+            while (_trendMemory.Count > TrendCapacity) _trendMemory.RemoveAt(0);
+            while (_trendBattery.Count > TrendCapacity) _trendBattery.RemoveAt(0);
+            while (_trendTimes.Count > TrendCapacity) _trendTimes.RemoveAt(0);
+            while (_trendMemoryDetail.Count > TrendCapacity) _trendMemoryDetail.RemoveAt(0);
+            while (_trendBatteryDetail.Count > TrendCapacity) _trendBatteryDetail.RemoveAt(0);
+
+            RedrawTrend();
+        }
+
+        /// <summary>
+        /// 按卡片可视宽度重画两条轴与三条曲线。槽位固定为容量减一，
+        /// 点不满时曲线贴左边生长，满 30 点后整条曲线铺满宽度并跟着新数据滚动，
+        /// 画布始终与卡片同宽，不产生横向滚动。
+        /// </summary>
+        private void RedrawTrend()
+        {
+            if (_trendRedrawing) return;
+            if (_trendCanvas == null || _trendAxisLayer == null || _trendCpuText == null) return;
+
+            _trendRedrawing = true;
+            try
+            {
+                double viewport = _trendCanvas.ActualWidth;
+                if (viewport <= 2) return;
+
+                int slots = Math.Max(TrendCapacity - 1, 1);
+                double plotWidth = Math.Max(viewport - TrendPadLeft - TrendPadRight, 40);
+
+                double plotHeight = TrendHeight - TrendPadTop - TrendPadBottom;
+                double step = plotWidth / slots;
+
+                _trendStep = step;
+                _trendPlotHeight = plotHeight;
+
+                DrawTrendAxis(plotWidth, plotHeight);
+                DrawTrendSeries(_trendCpuLine, _trendCpu, step, plotHeight);
+                DrawTrendSeries(_trendMemoryLine, _trendMemory, step, plotHeight);
+                DrawTrendSeries(_trendBatteryLine, _trendBattery, step, plotHeight);
+                DrawTrendDots(step, plotHeight);
+
+                _trendCpuText.Text = "CPU " + DescribeTrendValue(_trendCpu);
+                _trendMemoryText.Text = "内存 " + DescribeTrendValue(_trendMemory);
+                _trendBatteryText.Text = "电量 " + DescribeTrendValue(_trendBattery);
+
+                // 数据或宽度变了，正显示的指示线要落到新的位置上
+                if (_trendHoverIndex >= _trendCpu.Count) _trendHoverIndex = -1;
+                if (_trendHoverIndex >= 0) ShowTrendHover(_trendHoverIndex);
+            }
+            finally
+            {
+                _trendRedrawing = false;
+            }
+        }
+
+        /// <summary>纵轴 0/50/100 百分比刻度、横轴首尾采样时刻与绘图区两条基线。</summary>
+        private void DrawTrendAxis(double plotWidth, double plotHeight)
+        {
+            _trendAxisLayer.Children.Clear();
+            _trendAxisLayer.Width = TrendPadLeft + plotWidth + TrendPadRight;
+            _trendAxisLayer.Height = TrendHeight;
+
+            double right = TrendPadLeft + plotWidth;
+            double bottom = TrendPadTop + plotHeight;
+            Brush axisBrush = CreateBrush(0xC7, 0xD4, 0xE8);
+
+            for (int i = 0; i <= 2; i++)
+            {
+                double percent = i * 50;
+                double y = TrendPadTop + (1 - percent / 100.0) * plotHeight;
+
+                // 0 与 100 正好压在绘图区上下边界上，中间补一条虚线就够，网格太密反而压曲线
+                if (i == 1)
+                {
+                    _trendAxisLayer.Children.Add(new Line
+                    {
+                        X1 = TrendPadLeft,
+                        X2 = right,
+                        Y1 = y,
+                        Y2 = y,
+                        Stroke = CreateBrush(0xE2, 0xE8, 0xF2),
+                        StrokeThickness = 1,
+                        StrokeDashArray = new DoubleCollection { 3, 3 },
+                        SnapsToDevicePixels = true
+                    });
+                }
+
+                TextBlock label = new TextBlock
+                {
+                    Text = percent.ToString("0", CultureInfo.InvariantCulture) + "%",
+                    FontSize = 10,
+                    Foreground = HintBrush,
+                    Width = TrendPadLeft - 7,
+                    TextAlignment = TextAlignment.Right
+                };
+                Canvas.SetLeft(label, 0);
+                // 0% 贴着横轴，往上收一行给下面的时间刻度让位，否则两个标签会叠在一起
+                Canvas.SetTop(label, i == 0 ? bottom - 14 : y - 7);
+                _trendAxisLayer.Children.Add(label);
+            }
+
+            _trendAxisLayer.Children.Add(new Line
+            {
+                X1 = TrendPadLeft,
+                X2 = right,
+                Y1 = bottom,
+                Y2 = bottom,
+                Stroke = axisBrush,
+                StrokeThickness = 1,
+                SnapsToDevicePixels = true
+            });
+            _trendAxisLayer.Children.Add(new Line
+            {
+                X1 = TrendPadLeft,
+                X2 = TrendPadLeft,
+                Y1 = TrendPadTop,
+                Y2 = bottom,
+                Stroke = axisBrush,
+                StrokeThickness = 1,
+                SnapsToDevicePixels = true
+            });
+
+            // 横轴按可用宽度铺若干个时刻，相邻标签至少隔 70px，再密就只剩重叠的文字
+            int slots = Math.Max(TrendCapacity - 1, 1);
+            double step = plotWidth / slots;
+            int tickCount = Math.Max(1, (int)(plotWidth / 70));
+            int interval = Math.Max(1, (int)Math.Ceiling((double)slots / tickCount));
+
+            for (int i = 0; i < _trendTimes.Count; i += interval)
+            {
+                TextBlock label = CreateTrendTimeLabel(_trendTimes[i], TextAlignment.Center);
+
+                // 末尾几个刻度会顶到右边界，往回收一点，别让时间被裁掉
+                double left = TrendPadLeft + i * step - 29;
+                double maxLeft = _trendAxisLayer.Width - 60;
+                if (left > maxLeft) left = maxLeft;
+                if (left < 2) left = 2;
+
+                Canvas.SetLeft(label, left);
+                Canvas.SetTop(label, bottom + 3);
+                _trendAxisLayer.Children.Add(label);
+            }
+        }
+
+        private static TextBlock CreateTrendTimeLabel(DateTime time, TextAlignment alignment)
+        {
+            return new TextBlock
+            {
+                Text = time.ToString("HH:mm:ss", CultureInfo.InvariantCulture),
+                FontSize = 10,
+                Foreground = HintBrush,
+                Width = 58,
+                TextAlignment = alignment
+            };
+        }
+
+        private static void DrawTrendSeries(Polyline line, List<int> values, double step, double plotHeight)
+        {
+            if (line == null) return;
+
+            line.Points.Clear();
+            if (values == null || values.Count == 0) return;
+
+            for (int i = 0; i < values.Count; i++)
+            {
+                int value = values[i];
+                if (value < 0) continue;
+
+                double x = TrendPadLeft + i * step;
+                double y = TrendPadTop + (1 - value / 100.0) * plotHeight;
+                line.Points.Add(new Point(x, y));
+            }
+        }
+
+        /// <summary>每个采样点画一个小圆：一来看得出采样密度，二来鼠标更容易对准某个点。</summary>
+        private void DrawTrendDots(double step, double plotHeight)
+        {
+            if (_trendDotLayer == null) return;
+
+            _trendDotLayer.Children.Clear();
+            AddTrendDots(_trendCpu, AccentPurple, step, plotHeight);
+            AddTrendDots(_trendMemory, AccentTeal, step, plotHeight);
+            AddTrendDots(_trendBattery, AccentGreen, step, plotHeight);
+        }
+
+        private void AddTrendDots(List<int> values, Brush brush, double step, double plotHeight)
+        {
+            if (values == null) return;
+
+            for (int i = 0; i < values.Count; i++)
+            {
+                int value = values[i];
+                if (value < 0) continue;
+
+                Ellipse dot = new Ellipse
+                {
+                    Width = TrendDotSize,
+                    Height = TrendDotSize,
+                    Fill = brush
+                };
+                Canvas.SetLeft(dot, TrendPadLeft + i * step - TrendDotSize / 2);
+                Canvas.SetTop(dot, TrendPadTop + (1 - value / 100.0) * plotHeight - TrendDotSize / 2);
+                _trendDotLayer.Children.Add(dot);
+            }
+        }
+
+        private static string DescribeTrendValue(List<int> values)
+        {
+            if (values == null || values.Count == 0) return "—";
+
+            int last = values[values.Count - 1];
+            return last < 0 ? "—" : last + "%";
+        }
+
+        /// <summary>
+        /// 趋势卡片自己的复制内容：这张图没有写进整份文本，按时刻逐点列出来，
+        /// 贴到聊天或表格里还能看出变化过程。
+        /// </summary>
+        private void CopyTrendText()
+        {
+            if (_trendCpu.Count == 0)
+            {
+                ShowToast("暂时没有可复制的「性能趋势」信息");
+                return;
+            }
+
+            StringBuilder builder = new StringBuilder();
+            builder.AppendLine("性能趋势");
+            builder.AppendLine("最近 " + _trendCpu.Count + " 次采样，间隔约 3 秒");
+            builder.AppendLine("时间\tCPU\t内存\t电量");
+
+            for (int i = 0; i < _trendCpu.Count; i++)
+            {
+                builder.Append(_trendTimes[i].ToString("HH:mm:ss", CultureInfo.InvariantCulture));
+                builder.Append('\t').Append(PercentText(_trendCpu[i]));
+                builder.Append('\t').Append(PercentText(_trendMemory[i]));
+                builder.Append('\t').AppendLine(PercentText(_trendBattery[i]));
+            }
+
+            try
+            {
+                Clipboard.SetText(builder.ToString().TrimEnd());
+                ShowToast("已复制「性能趋势」");
+            }
+            catch (Exception)
+            {
+                ShowToast("复制失败，请稍后重试", true);
+            }
+        }
+
+        private static string PercentText(int value)
+        {
+            return value < 0 ? "—" : value + "%";
+        }
+
+        /// <summary>从「12%」「62 %」这类文本里取整数百分比，取不到返回 -1。</summary>
+        private static int ParsePercentValue(string text)
+        {
+            if (string.IsNullOrWhiteSpace(text)) return -1;
+
+            string cleaned = text.Trim().TrimEnd('%').Trim();
+            double value;
+            if (!double.TryParse(cleaned, NumberStyles.Float, CultureInfo.InvariantCulture, out value))
+            {
+                return -1;
+            }
+
+            int percent = (int)Math.Round(value);
+            if (percent < 0) return 0;
+            return percent > 100 ? 100 : percent;
         }
 
         /// <summary>填充常驻面板：序号、进程名与占整机 CPU 的百分比，固定 10 行，不足的补空行。</summary>
@@ -4995,6 +5676,8 @@ namespace AdbTools.Windows
             {
                 return;
             }
+
+            AppendTrendSample(info);
 
             UpdateCell("device.uptime", info.Uptime);
 

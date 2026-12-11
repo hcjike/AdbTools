@@ -62,9 +62,9 @@
                     <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
 
-                <!-- 自绘标题栏：空白处可拖动窗口，右侧是关闭按钮 -->
-                <Border Grid.Row="0" Background="#FFF1F3F6" CornerRadius="9,9,0,0"
-                        BorderBrush="#FFE5E7EB" BorderThickness="0,0,0,1"
+                <!-- 自绘标题栏：空白处可拖动窗口，右侧是关闭按钮；底色与其它窗口一致 -->
+                <Border Grid.Row="0" Background="{StaticResource TitleBarBackground}" CornerRadius="9,9,0,0"
+                        BorderBrush="{StaticResource TitleBarDivider}" BorderThickness="0,0,0,1"
                         SnapsToDevicePixels="True">
                     <Grid Margin="14,8,8,8" Background="Transparent"
                           MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">

@@ -175,16 +175,10 @@
                     <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
 
-                <!-- 标题区：淡蓝紫渐变底，和内容区的浅灰分开；设备图标、名称与关键胶囊直接放在标题里 -->
-                <Border x:Name="titleBar" Grid.Row="0" CornerRadius="9,9,0,0"
-                        BorderBrush="#FFD5DEF3" BorderThickness="0,0,0,1"
+                <!-- 标题区：底色与其它无边框窗口保持一致；设备图标、名称与关键胶囊直接放在标题里 -->
+                <Border x:Name="titleBar" Grid.Row="0" Background="{StaticResource TitleBarBackground}" CornerRadius="9,9,0,0"
+                        BorderBrush="{StaticResource TitleBarDivider}" BorderThickness="0,0,0,1"
                         SnapsToDevicePixels="True">
-                    <Border.Background>
-                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                            <GradientStop Color="#FFE9F0FF" Offset="0"/>
-                            <GradientStop Color="#FFF3ECFF" Offset="1"/>
-                        </LinearGradientBrush>
-                    </Border.Background>
                     <Grid Margin="14,9,8,9" Background="Transparent">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>

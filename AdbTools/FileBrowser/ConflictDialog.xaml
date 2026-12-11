@@ -118,9 +118,9 @@
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
 
-                <!-- 标题区：圆角顶边，按住空白处可拖动窗口 -->
-                <Border Grid.Row="0" Background="#FFF1F3F6" CornerRadius="9,9,0,0"
-                        BorderBrush="#FFE5E7EB" BorderThickness="0,0,0,1"
+                <!-- 标题区：圆角顶边，按住空白处可拖动窗口；底色与其它窗口一致 -->
+                <Border Grid.Row="0" Background="{StaticResource TitleBarBackground}" CornerRadius="9,9,0,0"
+                        BorderBrush="{StaticResource TitleBarDivider}" BorderThickness="0,0,0,1"
                         SnapsToDevicePixels="True">
                     <Grid Margin="16,14" Background="Transparent"
                           MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">

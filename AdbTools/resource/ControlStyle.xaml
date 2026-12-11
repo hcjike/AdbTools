@@ -228,6 +228,10 @@
     <PathGeometry x:Key="IconTrashAll" Figures="M2.8,3.6 L13.2,3.6 M6.4,3.6 L6.4,1.8 L9.6,1.8 L9.6,3.6 M4.4,3.6 L5.3,11.4 L10.7,11.4 L11.6,3.6 M2.4,13.8 L13.6,13.8"/>
     <PathGeometry x:Key="IconEraser" Figures="M6.2,12.4 L2.6,8.8 L9,2.4 L12.6,6 Z M4.8,14.6 L13.4,14.6"/>
     <PathGeometry x:Key="IconCopy" Figures="M5.4,5.4 L13.2,5.4 L13.2,13.2 L5.4,13.2 Z M3,10.6 L3,2.8 L10.8,2.8"/>
+    <!-- 复制名称：吊牌形状带穿绳孔，表示「名字、标签」 -->
+    <PathGeometry x:Key="IconText" Figures="M2.6,7.2 L7.2,2.6 L13.2,2.6 L13.2,8.6 L8.6,13.2 Z M10.5,4.3 A0.95,0.95 0 1 1 10.5,6.2 A0.95,0.95 0 1 1 10.5,4.3"/>
+    <!-- 复制完整路径：两个扣在一起的链环，表示地址 -->
+    <PathGeometry x:Key="IconPath" Figures="M6.6,9.4 L9.4,6.6 M5,8 L3.4,9.6 A2.6,2.6 0 0 0 7.1,13.3 L8.7,11.7 M8.7,4.3 L10.3,2.7 A2.6,2.6 0 0 1 14,6.4 L12.4,8"/>
     <PathGeometry x:Key="IconSearch" Figures="M7.2,2.6 A4.6,4.6 0 0 1 7.2,11.8 A4.6,4.6 0 0 1 7.2,2.6 M10.6,10.6 L14,14"/>
     <PathGeometry x:Key="IconList" Figures="M2.6,4.4 L13.4,4.4 M2.6,8 L13.4,8 M2.6,11.6 L13.4,11.6"/>
     <PathGeometry x:Key="IconRefresh" Figures="M10.6,3.5 A5.2,5.2 0 1 1 5.4,3.5 M5.4,3.5 L5.4,6.1 M5.4,3.5 L2.8,3.5"/>
@@ -673,6 +677,19 @@
             </Setter.Value>
         </Setter>
     </Style>
+
+    <!--
+        无边框窗口标题栏底色：淡蓝到淡紫的横向渐变，所有自绘窗口共用这一个资源，
+        以后调整配色只改这里。远程控制是深色界面，自己留一套，不引用它。
+    -->
+    <LinearGradientBrush x:Key="TitleBarBackground" StartPoint="0,0" EndPoint="1,0">
+        <GradientStop Color="#FFE2EDFC" Offset="0"/>
+        <GradientStop Color="#FFEDE8FD" Offset="0.55"/>
+        <GradientStop Color="#FFF5EBFC" Offset="1"/>
+    </LinearGradientBrush>
+
+    <!-- 标题栏与内容区之间的分隔线，取渐变末尾的同类色，压得太重会显脏 -->
+    <SolidColorBrush x:Key="TitleBarDivider" Color="#FFD2DCF0"/>
 
     <!-- 无边框窗口标题栏的关闭按钮：悬停变红，多个自绘窗口共用 -->
     <Style x:Key="WindowCloseButton" TargetType="{x:Type Button}">
