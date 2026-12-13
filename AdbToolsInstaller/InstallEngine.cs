@@ -641,8 +641,9 @@ namespace AdbToolsInstaller
                 key.SetValue("Publisher", InstallConsts.Publisher, RegistryValueKind.String);
                 key.SetValue("InstallLocation", installPath, RegistryValueKind.String);
                 key.SetValue("DisplayIcon", Path.Combine(installPath, InstallConsts.AppExe) + ",0", RegistryValueKind.String);
-                key.SetValue("UninstallString", "\"" + uninstallExe + "\" /uninstall", RegistryValueKind.String);
-                key.SetValue("QuietUninstallString", "\"" + uninstallExe + "\" /uninstall /silent", RegistryValueKind.String);
+                // 参数写法与主程序的启动参数保持一致（-- 前缀）
+                key.SetValue("UninstallString", "\"" + uninstallExe + "\" --uninstall", RegistryValueKind.String);
+                key.SetValue("QuietUninstallString", "\"" + uninstallExe + "\" --uninstall --silent", RegistryValueKind.String);
                 key.SetValue("NoModify", 1, RegistryValueKind.DWord);
                 key.SetValue("NoRepair", 1, RegistryValueKind.DWord);
             }

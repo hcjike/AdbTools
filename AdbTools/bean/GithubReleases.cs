@@ -23,5 +23,15 @@ namespace AdbTools.bean
 
         public string created_at { get; set; }
 
+        /// <summary>
+        /// 是否为预发布：Gitea 与 GitHub 都有该字段，检查更新时跳过，避免把测试版推给用户
+        /// </summary>
+        public bool Prerelease { get; set; }
+
+        /// <summary>
+        /// 是否为草稿：与预发布一起跳过
+        /// </summary>
+        public bool Draft { get; set; }
+
     }
 }

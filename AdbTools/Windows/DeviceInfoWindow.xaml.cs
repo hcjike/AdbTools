@@ -158,7 +158,8 @@ namespace AdbTools.Windows
         /// 拼出读取全部信息的单条 shell 命令：
         /// 取值项用独立标记，避免某个属性为空时后续取值错位；多行输出集中在 BAT/MEM/DISK/CPU/IP/WM/THERM 段落里。
         /// 每段之间用分号隔开，某一段失败或没输出只影响它自己。
-        /// 温度与温控这些慢项排在后面，让前面的核心字段先返回。
+        /// 温度与温控这些慢项排在后面，让前面的核心字段先返回；
+        /// CPU 与进程的两轮采样固定在整条命令最后，窗口里只有 sleep，本工具自身的命令开销不进分母。
         /// </summary>
         public static string BuildCommand(string adbPath, string serialArg)
         {
@@ -193,12 +194,6 @@ namespace AdbTools.Windows
                 + "; echo @@MEM; cat /proc/meminfo"
                 + "; echo @@DISK; df -k /data"
                 + "; echo @@CPU; cat /proc/cpuinfo"
-                // CPU 使用率要两轮采样：第一次放在这里，第二次放到命令末尾，
-                // 中间的命令天然构成间隔，省掉固定的 sleep 等待
-                + "; echo @@CPUSTAT; grep '^cpu' /proc/stat"
-                // 进程 CPU 占用：第一轮快照，和第二轮之间隔着频率、网络、屏幕等命令，
-                // 用这段天然间隔算差值，不额外 sleep；一次批量读全部进程，避免逐个起子进程
-                + "; echo @@PROC1; cat /proc/[0-9]*/stat 2>/dev/null"
                 // 各核心的当前频率与最高频率：一次 grep 批量读，
                 // 不要按核心起子进程，8 核能省掉二十多次 fork
                 + "; echo @@FREQ; grep -H . /sys/devices/system/cpu/cpu*/cpufreq/scaling_cur_freq /sys/devices/system/cpu/cpu*/cpufreq/cpuinfo_max_freq /sys/devices/system/cpu/cpu*/cpufreq/scaling_max_freq 2>/dev/null"
@@ -210,8 +205,6 @@ namespace AdbTools.Windows
                 + "; echo @@GPU; dumpsys SurfaceFlinger 2>/dev/null | grep -E 'GLES:'"
                 // WiFi 名称、信号、速率与频段；部分机型没有 cmd wifi，报错直接丢弃
                 + "; echo @@WIFI; cmd wifi status 2>/dev/null"
-                // 第二轮 CPU 采样：放在温度之前，让指标早点出结果
-                + "; echo @@CPUSTAT2; grep '^cpu' /proc/stat"
                 // 温度放最后：thermal_zone 多的设备这一项最慢，不能拖住前面的字段。
                 // 用一次 grep 批量读全部 zone，别在 for 循环里对每个 zone 起两次子 shell
                 // （94 个 zone 的循环要 2.4 秒，批量读只要约 0.1 秒）。
@@ -220,10 +213,16 @@ namespace AdbTools.Windows
                 // thermal_zone 读不到时（部分机型限制权限）它也充当温度兜底。
                 // 不用 { } 分组，cmd 转发参数时会破坏大括号
                 + "; echo @@THS; dumpsys thermalservice 2>/dev/null"
-                // 第二轮进程快照放到最后：和第一轮之间隔着频率、网络、屏幕、温度的整段命令，
-                // 采样窗口够长，进程占用才不会因为 jiffies 只涨一两跳而全是 0。
-                // 顺带一次批量读 cmdline：stat 里的 comm 会被截断，套壳应用还会丢掉包名前缀，
-                // 用 cmdline 首段才能显示完整进程名或包名
+                // 采样区单独放在整条命令最后，前面所有读操作（dumpsys、grep、df…）都跑完再开始：
+                // 第一轮进程快照 → 读聚合 cpu 行 → 静置 1 秒 → 再读聚合行 → 第二轮快照。
+                // 窗口里只剩 sleep，命令自己起的短命进程（cat/grep/dumpsys）不会挤进分母，
+                // 进程占用合计才能和整机 CPU 使用率对上；1 秒也让 jiffies 有足够增量，不再是 0。
+                + "; echo @@PROC1; cat /proc/[0-9]*/stat 2>/dev/null"
+                + "; echo @@CPUSTAT; grep '^cpu' /proc/stat"
+                + "; sleep 1"
+                + "; echo @@CPUSTAT2; grep '^cpu' /proc/stat"
+                // 第二轮快照同样紧跟在聚合行之后，cmdline 的批量读放在采样区外，
+                // 顺带给 stat 里被截断的 comm 补上完整进程名或包名
                 + "; echo @@PROC2; cat /proc/[0-9]*/stat 2>/dev/null"
                 + "; grep -a -H . /proc/[0-9]*/cmdline 2>/dev/null";
 
@@ -239,10 +238,6 @@ namespace AdbTools.Windows
         {
             string script =
                 "echo @@T; cat /proc/uptime"
-                // 第一次 CPU 采样放在开头，第二次放末尾，中间的命令充当采样间隔
-                + "; echo @@CPUSTAT; grep '^cpu' /proc/stat"
-                // 进程占用同样两轮快照，间隔由中间的电池、内存、温度等命令构成
-                + "; echo @@PROC1; cat /proc/[0-9]*/stat 2>/dev/null"
                 + "; echo @@BAT; dumpsys battery"
                 // 满电容量与设计容量一起读：健康度要两者都在才能算，且这两个文件读起来几乎不耗时
                 + "; echo @@BATF; cat /sys/class/power_supply/battery/charge_full 2>/dev/null"
@@ -255,6 +250,12 @@ namespace AdbTools.Windows
                 + "; echo @@THERM; grep -H . /sys/class/thermal/thermal_zone*/type /sys/class/thermal/thermal_zone*/temp 2>/dev/null"
                 // 温控等级只能从 thermalservice 取，每轮都读；thermal_zone 不可读时它也充当温度兜底
                 + "; echo @@THS; dumpsys thermalservice 2>/dev/null"
+                // 采样区放在最后：第一轮快照 → 聚合 cpu 行 → 静置 1 秒 → 聚合行 → 第二轮快照。
+                // 窗口里只有 sleep，dumpsys/cat 这些短命进程的 CPU 不会把分母撑大，
+                // 进程占用合计与整机使用率才是同一个口径
+                + "; echo @@PROC1; cat /proc/[0-9]*/stat 2>/dev/null"
+                + "; echo @@CPUSTAT; grep '^cpu' /proc/stat"
+                + "; sleep 1"
                 + "; echo @@CPUSTAT2; grep '^cpu' /proc/stat"
                 + "; echo @@PROC2; cat /proc/[0-9]*/stat 2>/dev/null"
                 + "; grep -a -H . /proc/[0-9]*/cmdline 2>/dev/null";
@@ -1007,8 +1008,10 @@ namespace AdbTools.Windows
 
         /// <summary>
         /// 进程 CPU 占用：两轮 /proc/pid/stat 里 utime+stime 的增量，除以 /proc/stat 聚合行的总 jiffies 增量，
-        /// 得到占整机 CPU 的百分比。同名的多份进程合并成一条，取最高的若干条。
+        /// 得到占整机 CPU 的百分比。同名的多份进程合并成一条，按占用降序取前 10 条；
+        /// 采样窗口内没跑的进程按 0.0% 排在末尾，保证榜单凑满，和 top 的观感一致。
         /// 分母用聚合行而不是各进程之和，没露面的内核线程和受限进程不会把数值虚高。
+        /// 命令里两轮快照之间只有 sleep，聚合行的窗口就是这段静置时间，合计才和整机使用率同口径。
         /// </summary>
         private static void ParseProcessUsage(DeviceInfoSnapshot value, string first, string second,
             string statFirst, string statSecond)
@@ -1047,7 +1050,8 @@ namespace AdbTools.Windows
                 }
 
                 long delta = item.Value.Ticks - old.Ticks;
-                if (delta <= 0)
+                // PID 复用等异常会算出负值，直接丢弃；0 是窗口内完全没跑的进程，保留下来填充榜单末尾
+                if (delta < 0)
                 {
                     continue;
                 }
@@ -1067,12 +1071,6 @@ namespace AdbTools.Windows
             List<ProcessCpuReading> readings = new List<ProcessCpuReading>();
             foreach (KeyValuePair<string, double> item in totals)
             {
-                // 数值已经按增量算过，只要有一点占用就保留，设备空闲时榜单自然会短一些
-                if (item.Value <= 0)
-                {
-                    continue;
-                }
-
                 readings.Add(new ProcessCpuReading
                 {
                     Name = item.Key,
@@ -1081,7 +1079,12 @@ namespace AdbTools.Windows
                 });
             }
 
-            readings.Sort((left, right) => right.Percent.CompareTo(left.Percent));
+            // 占用高的在前；同为 0.0% 的按进程名排序，避免每次刷新顺序乱跳
+            readings.Sort((left, right) =>
+            {
+                int compare = right.Percent.CompareTo(left.Percent);
+                return compare != 0 ? compare : string.CompareOrdinal(left.Name, right.Name);
+            });
             int take = Math.Min(10, readings.Count);
             for (int i = 0; i < take; i++)
             {

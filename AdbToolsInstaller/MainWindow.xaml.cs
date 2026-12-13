@@ -296,7 +296,7 @@ namespace AdbToolsInstaller
                 try
                 {
                     string exe = System.Reflection.Assembly.GetExecutingAssembly().Location;
-                    Process.Start(new ProcessStartInfo(exe, "/uninstall") { UseShellExecute = true });
+                    Process.Start(new ProcessStartInfo(exe, "--uninstall") { UseShellExecute = true });
                 }
                 catch (Exception ex)
                 {

@@ -99,13 +99,6 @@
             </Setter>
         </Style>
 
-        <!-- 主操作：保存（蓝） -->
-        <Style x:Key="PrimaryButton" TargetType="Button" BasedOn="{StaticResource ToolButton}">
-            <Setter Property="Foreground" Value="White"/>
-            <Setter Property="Background" Value="#FF2A9FFF"/>
-            <Setter Property="BorderBrush" Value="#FF1E8AE5"/>
-        </Style>
-
         <!-- 暂停 / 继续（琥珀） -->
         <Style x:Key="WarnButton" TargetType="Button" BasedOn="{StaticResource ToolButton}">
             <Setter Property="Foreground" Value="#FF6B3F05"/>
@@ -127,7 +120,7 @@
             <Setter Property="BorderBrush" Value="#FF6FCFA8"/>
         </Style>
 
-        <!-- 导出（紫）：保存蓝、暂停琥珀、清空红、重连绿各自一色，操作一目了然 -->
+        <!-- 导出（紫）：暂停琥珀、清空红、重连绿各自一色，操作一目了然 -->
         <Style x:Key="ExportButton" TargetType="Button" BasedOn="{StaticResource ToolButton}">
             <Setter Property="Foreground" Value="White"/>
             <Setter Property="Background" Value="#FF7C3AED"/>
@@ -363,10 +356,8 @@
                           Checked="AutoWrap_Changed" Unchecked="AutoWrap_Changed"/>
                 <Button x:Name="pauseButton" Content="暂停" Style="{StaticResource WarnButton}" Click="Pause_Click"/>
                 <Button Content="清空" Style="{StaticResource DangerButton}" Click="Clear_Click"/>
-                <Button Content="保存" Style="{StaticResource PrimaryButton}" Click="Save_Click"/>
                 <Button Content="导出" Style="{StaticResource ExportButton}" Click="Export_Click"
                         ToolTip="把当前显示的行导出到指定位置，只含日志正文"/>
-                <Button Content="打开目录" Style="{StaticResource ToolButton}" Click="OpenDir_Click"/>
                 <Button Content="重连" Style="{StaticResource SuccessButton}" Click="Restart_Click"/>
             </StackPanel>
         </Grid>
