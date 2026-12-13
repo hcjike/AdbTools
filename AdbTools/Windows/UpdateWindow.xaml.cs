@@ -30,8 +30,19 @@ namespace AdbTools.Windows
         /// <summary>用户选择立即下载并安装</summary>
         public bool StartUpdate { get; private set; }
 
+        /// <summary>用户选择静默升级：安装程序带 --silent 参数运行，无安装界面</summary>
+        public bool SilentUpdate { get; private set; }
+
         private void update_Click(object sender, RoutedEventArgs e)
         {
+            SilentUpdate = false;
+            StartUpdate = true;
+            DialogResult = true;
+        }
+
+        private void silentUpdate_Click(object sender, RoutedEventArgs e)
+        {
+            SilentUpdate = true;
             StartUpdate = true;
             DialogResult = true;
         }

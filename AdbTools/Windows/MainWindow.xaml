@@ -113,6 +113,8 @@
                           common:MenuIcon.Data="{StaticResource IconPackage}"/>
                 <MenuItem x:Name="captureBugreportItem" Header="抓取完整报告" ToolTip="adb bugreport，包含系统全部日志与转储，体积较大、耗时较长" Cursor="Hand" Click="captureBugreportItem_Click"
                           common:MenuIcon.Data="{StaticResource IconFileUpload}"/>
+                <!-- 打开目录是查看动作，与上面的抓取动作分开一段 -->
+                <Separator/>
                 <MenuItem x:Name="openLogDirItem" Header="打开日志目录" Cursor="Hand" Click="openLogDirItem_Click"
                           common:MenuIcon.Data="{StaticResource IconFolderOpen}"/>
             </MenuItem>
@@ -593,6 +595,8 @@
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto"/>
                             <ColumnDefinition Width="Auto"/>
+                            <!-- 第三级：版本信息卡片右侧再展开「更新源」设置卡片 -->
+                            <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
                         <!-- 关于主菜单卡片（右侧展开仓库入口时不改变自身尺寸） -->
                         <customcontrol:MenuCard Grid.Column="0" VerticalAlignment="Top">
@@ -680,7 +684,22 @@
                                     <!-- 版本信息与操作项之间的分隔线 -->
                                     <Rectangle Height="1" Fill="#FFE5E7EB" Margin="10,2,10,4"
                                                SnapsToDevicePixels="True"/>
-                                    <Button x:Name="cheackUpdate" Style="{StaticResource PopupButtonStyle}" Click="cheackUpdate_Click"
+                                    <!-- 更新源：放在检查更新上面，先选源再查；再展开一级三级菜单，文字带上当前选择 -->
+                                    <Button x:Name="updateSourceMenuBtn" Style="{StaticResource PopupButtonStyle}"
+                                            ToolTip="检查更新与下载使用的发布源"
+                                            MouseEnter="updateSourceMenu_MouseEnter" MouseLeave="updateSourceMenu_MouseLeave"
+                                            common:MenuIcon.Data="{StaticResource IconGlobe}">
+                                        <Grid MinWidth="120">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock x:Name="updateSourceMenuText" Text="更新源" VerticalAlignment="Center"/>
+                                            <Path Grid.Column="1" Style="{StaticResource PopupItemArrow}"/>
+                                        </Grid>
+                                    </Button>
+                                    <Button x:Name="cheackUpdate" Style="{StaticResource PopupButtonStyle}" Margin="0,1,0,0"
+                                            Click="cheackUpdate_Click"
                                             common:MenuIcon.Data="{StaticResource IconRefresh}">
                                         <Grid MinWidth="120">
                                             <Grid.ColumnDefinitions>
@@ -688,6 +707,30 @@
                                             </Grid.ColumnDefinitions>
                                             <TextBlock Text="检查更新" VerticalAlignment="Center"/>
                                         </Grid>
+                                    </Button>
+                                </StackPanel>
+                            </Border>
+                        </customcontrol:MenuCard>
+                        <!-- 三级菜单：更新源设置，在版本信息卡片右侧展开；
+                             top 边距让卡片与二级里的「更新源」项（现在排在检查更新上面）大致齐平 -->
+                        <customcontrol:MenuCard x:Name="updateSourceMenuColumn" Grid.Column="2" Visibility="Collapsed"
+                                                Margin="4,41,0,0" VerticalAlignment="Top">
+                            <Border MouseEnter="updateSourceMenu_MouseEnter" MouseLeave="updateSourceMenu_MouseLeave">
+                                <StackPanel MinWidth="150">
+                                    <Border Padding="10,6,10,2">
+                                        <TextBlock Text="更新源" FontSize="11" Foreground="#FF9CA3AF"/>
+                                    </Border>
+                                    <Rectangle Height="1" Fill="#FFE5E7EB" Margin="10,2,10,4"
+                                               SnapsToDevicePixels="True"/>
+                                    <Button x:Name="updateSourceGiteaItem" Style="{StaticResource PopupOptionButtonStyle}"
+                                            ToolTip="默认：自建 Gitea 镜像站，国内访问更稳"
+                                            Tag="gitea" Click="updateSource_Click">
+                                        <TextBlock Text="Gitea（默认）" VerticalAlignment="Center"/>
+                                    </Button>
+                                    <Button x:Name="updateSourceGithubItem" Style="{StaticResource PopupOptionButtonStyle}"
+                                            ToolTip="GitHub 官方仓库：镜像站不可用或要对照官方发布时切换"
+                                            Tag="github" Click="updateSource_Click">
+                                        <TextBlock Text="GitHub" VerticalAlignment="Center"/>
                                     </Button>
                                 </StackPanel>
                             </Border>

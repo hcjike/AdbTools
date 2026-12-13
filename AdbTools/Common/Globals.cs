@@ -304,6 +304,7 @@ namespace AdbTools.Common
             private static string _LAST_DEVICE_ADDRESS;
             private static List<string> _DEVICE_ADDRESS_HISTORY;
             private static string _GITHUB_PROXY;
+            private static string _UPDATE_SOURCE;
             private static string _REFRESH_INTERVAL;
             private static string _DEVICE_INFO_REFRESH_INTERVAL;
             private static string _CLOSE_TO_TRAY;
@@ -363,6 +364,37 @@ namespace AdbTools.Common
             /// 配置文件中是否已设置 GitHub 代理
             /// </summary>
             public static bool IS_GITHUB_PROXY => GetKeyValue("GITHUB_PROXY") != null;
+
+            /// <summary>更新源取值：自建 Gitea 镜像站（默认）。</summary>
+            public const string UPDATE_SOURCE_GITEA = "gitea";
+
+            /// <summary>更新源取值：GitHub 官方仓库。</summary>
+            public const string UPDATE_SOURCE_GITHUB = "github";
+
+            /// <summary>
+            /// 检查更新 / 下载更新使用的发布源：gitea（默认，自建镜像站）或 github。
+            /// 配置被手工改坏时一律回到默认的 gitea，避免检查更新直接失效。
+            /// </summary>
+            public static string UPDATE_SOURCE
+            {
+                get
+                {
+                    string value = GetString(ref _UPDATE_SOURCE, "UPDATE_SOURCE", UPDATE_SOURCE_GITEA);
+                    return IsGithubSource(value) ? UPDATE_SOURCE_GITHUB : UPDATE_SOURCE_GITEA;
+                }
+                set => SetValue("UPDATE_SOURCE",
+                    IsGithubSource(value) ? UPDATE_SOURCE_GITHUB : UPDATE_SOURCE_GITEA,
+                    v => _UPDATE_SOURCE = v);
+            }
+
+            /// <summary>当前是否使用 GitHub 官方仓库作为更新源。</summary>
+            public static bool IS_GITHUB_UPDATE_SOURCE => UPDATE_SOURCE == UPDATE_SOURCE_GITHUB;
+
+            private static bool IsGithubSource(string value)
+            {
+                return value != null
+                    && string.Equals(value.Trim(), UPDATE_SOURCE_GITHUB, StringComparison.OrdinalIgnoreCase);
+            }
 
             /// <summary>
             /// 设备列表定时刷新间隔（秒），0 表示关闭；默认关闭

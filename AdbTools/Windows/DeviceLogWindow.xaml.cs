@@ -82,7 +82,7 @@ namespace AdbTools.Windows
 
     /// <summary>
     /// 独立的设备日志窗口：流式读取 logcat，支持缓冲区切换、级别与关键字过滤、
-    /// 暂停/继续、清空、保存到日志目录。
+    /// 暂停/继续、清空、导出当前显示的行。
     /// </summary>
     public partial class DeviceLogWindow : Window
     {
@@ -106,7 +106,6 @@ namespace AdbTools.Windows
 
         private readonly string _adbPath;
         private readonly string _serial;
-        private readonly string _deviceName;
 
         private readonly RangeObservableCollection<LogLine> _visible = new RangeObservableCollection<LogLine>();
         private readonly List<string> _raw = new List<string>();
@@ -194,7 +193,6 @@ namespace AdbTools.Windows
 
             _adbPath = adbPath;
             _serial = serial;
-            _deviceName = deviceName;
             Title = string.IsNullOrEmpty(deviceName) ? "设备日志" : "设备日志 - " + deviceName;
 
             logList.ItemsSource = _visible;
@@ -1189,50 +1187,9 @@ namespace AdbTools.Windows
             UpdateStatus();
         }
 
-        private void Save_Click(object sender, RoutedEventArgs e)
-        {
-            try
-            {
-                string dir = LogCollector.GetDeviceLogDirectory(_deviceName);
-                string name = "logcat-" + _buffer + "-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".txt";
-                string path = Path.Combine(dir, name);
-
-                StringBuilder sb = new StringBuilder();
-                sb.AppendLine("AdbTools " + App.Version);
-                sb.AppendLine("抓取时间：" + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"));
-                sb.AppendLine("设备名称：" + _deviceName);
-                sb.AppendLine("序列号：" + _serial);
-                sb.AppendLine("缓冲：" + _buffer);
-                sb.AppendLine("进程：" + (string.IsNullOrEmpty(_processPackage)
-                    ? "-"
-                    : _processPackage
-                      + (_uidFilter > 0 ? "（uid " + _uidFilter + "）"
-                          : (_pidFilter > 0 ? "（pid " + _pidFilter + "）" : "（未过滤）"))));
-                sb.AppendLine("关键字：" + (_keyword.Length > 0 ? _keyword : "-"));
-                sb.AppendLine(new string('-', 60));
-                foreach (LogLine line in _visible)
-                {
-                    sb.AppendLine(line.Text);
-                }
-
-                File.WriteAllText(path, sb.ToString(), new UTF8Encoding(true));
-
-                if (Dialogs.Confirm(
-                    "已保存到：\r\n" + path + "\r\n是否打开所在文件夹？",
-                    "保存成功", this, "打开", icon: MessageBoxImage.Information))
-                {
-                    Process.Start("explorer.exe", "/select,\"" + path + "\"");
-                }
-            }
-            catch (Exception ex)
-            {
-                Dialogs.Show("保存失败：" + ex.Message, "错误", MessageBoxImage.Error, this);
-            }
-        }
-
         /// <summary>
-        /// 导出当前显示的行到用户指定位置，只写日志正文，不带头部信息；
-        /// 需要归档时用「保存」，导出用于快速贴给同事或放进缺陷单。
+        /// 导出当前显示的行到用户指定位置，只写日志正文，不带头部信息，
+        /// 方便直接贴给同事或放进缺陷单。
         /// </summary>
         private void Export_Click(object sender, RoutedEventArgs e)
         {
@@ -1266,18 +1223,6 @@ namespace AdbTools.Windows
             catch (Exception ex)
             {
                 Dialogs.Show("导出失败：" + ex.Message, "错误", MessageBoxImage.Error, this);
-            }
-        }
-
-        private void OpenDir_Click(object sender, RoutedEventArgs e)
-        {
-            try
-            {
-                Process.Start("explorer.exe", LogCollector.GetDeviceLogDirectory(_deviceName));
-            }
-            catch (Exception ex)
-            {
-                Dialogs.Show("打开目录失败：" + ex.Message, "错误", MessageBoxImage.Error, this);
             }
         }
 

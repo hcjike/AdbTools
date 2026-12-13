@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -50,14 +51,33 @@ namespace AdbTools.Windows
         private static readonly Brush PresetSectionTileBrush = CreateBrush(0xE2, 0xE8, 0xF0);
         private static readonly Brush PresetCustomTileBrush = CreateBrush(0xDB, 0xEA, 0xFE);
 
-        /// <summary>成功输出：偏亮的绿色，深色背景下区分度高，长时间看也不糊。</summary>
+        /// <summary>默认输出色：普通指令输出与 logcat 的 Info 级别都用它（偏亮的绿色）。</summary>
         private static readonly Brush OutputSuccessBrush = CreateBrush(0x4A, 0xDE, 0x80);
 
-        /// <summary>中性提示（截断说明这类元信息）用的浅灰，不参与成功 / 失败着色。</summary>
+        /// <summary>中性提示（截断说明这类元信息）用的浅灰，不参与日志级别着色。</summary>
         private static readonly Brush OutputTextBrush = CreateBrush(0xE5, 0xE7, 0xEB);
 
-        /// <summary>错误输出：偏柔和的红色，长时间盯屏不刺眼。</summary>
+        /// <summary>错误输出：偏柔和的红色，长时间盯屏不刺眼；Fatal / Assert 级别同色。</summary>
         private static readonly Brush OutputErrorBrush = CreateBrush(0xF8, 0x71, 0x71);
+
+        /// <summary>警告级别（W）：琥珀黄，比错误柔和，又能一眼从普通输出里挑出来。</summary>
+        private static readonly Brush OutputWarnBrush = CreateBrush(0xFB, 0xBF, 0x24);
+
+        /// <summary>调试级别（D）：偏亮的蓝色。</summary>
+        private static readonly Brush OutputDebugBrush = CreateBrush(0x60, 0xA5, 0xFA);
+
+        /// <summary>冗余级别（V）：暗灰，弱化刷屏的细节日志。</summary>
+        private static readonly Brush OutputVerboseBrush = CreateBrush(0x9C, 0xA3, 0xAF);
+
+        /// <summary>logcat -v threadtime（日期 时间 pid tid 级别）与 -v time（日期 时间 级别/标签）。</summary>
+        private static readonly Regex LogTimestampPattern = new Regex(
+            @"^\s*(?:\d{2}-\d{2}|\d{4}-\d{2}-\d{2})\s+\d{2}:\d{2}:\d{2}[.,]\d{3,6}\s+(?:\d+\s+\d+\s+)?([VDIWEFA])(?:\s|/)",
+            RegexOptions.Compiled);
+
+        /// <summary>logcat -v brief / tag：级别/标签(pid): 内容。</summary>
+        private static readonly Regex LogBriefPattern = new Regex(
+            @"^\s*([VDIWEFA])/\S+?\s*(?:\(\s*\d+\s*\))?:",
+            RegexOptions.Compiled);
 
         /// <summary>输出上限：超出后从头部丢弃，避免 logcat 这类命令把界面拖慢。</summary>
         private const int MaxOutputChars = 400 * 1024;
@@ -1292,8 +1312,8 @@ namespace AdbTools.Windows
         }
 
         /// <summary>
-        /// 流式输出按行着色：正常输出用绿色，匹配到错误特征的行用红色。
-        /// 流式回调不保证整行，未收到换行的内容先留在缓冲里，凑满一行再上屏。
+        /// 流式输出按行着色：识别为日志的行按日志级别上色，普通指令输出保持默认绿色，
+        /// 匹配到失败特征的行标红。流式回调不保证整行，未收到换行的内容先留在缓冲里，凑满一行再上屏。
         /// </summary>
         private void AppendOutput(string chunk)
         {
@@ -1311,7 +1331,7 @@ namespace AdbTools.Windows
                     line = line.Substring(0, line.Length - 1);
                 }
 
-                AppendLine(line, LooksLikeErrorLine(line));
+                AppendLine(line, BrushForLine(line));
             }
 
             // 长时间没有换行的输出（例如进度条）不能一直攒在内存里
@@ -1319,7 +1339,7 @@ namespace AdbTools.Windows
             {
                 string partial = _lineBuffer.ToString();
                 _lineBuffer.Clear();
-                AppendLine(partial, LooksLikeErrorLine(partial));
+                AppendLine(partial, BrushForLine(partial));
             }
         }
 
@@ -1332,14 +1352,42 @@ namespace AdbTools.Windows
             return -1;
         }
 
-        private void AppendLine(string text, bool isError)
+        /// <summary>
+        /// 单行配色：识别到 logcat 级别的行才按级别上色（V 灰、D 蓝、I 绿、W 黄、E/F/A 红）；
+        /// 普通指令的输出仍用默认绿色，只在命中 adb 失败特征时标红。
+        /// </summary>
+        private static Brush BrushForLine(string line)
+        {
+            switch (LogLevelOf(line))
+            {
+                case 'V': return OutputVerboseBrush;
+                case 'D': return OutputDebugBrush;
+                case 'W': return OutputWarnBrush;
+                case 'E':
+                case 'F':
+                case 'A': return OutputErrorBrush;
+                case 'I': return OutputSuccessBrush;
+                default: return LooksLikeErrorLine(line) ? OutputErrorBrush : OutputSuccessBrush;
+            }
+        }
+
+        /// <summary>取 logcat 行的日志级别字母；不是日志行返回 '\0'。</summary>
+        private static char LogLevelOf(string line)
+        {
+            if (string.IsNullOrEmpty(line)) return '\0';
+
+            Match match = LogTimestampPattern.Match(line);
+            if (!match.Success) match = LogBriefPattern.Match(line);
+            if (!match.Success) return '\0';
+
+            return char.ToUpperInvariant(match.Groups[1].Value[0]);
+        }
+
+        private void AppendLine(string text, Brush foreground)
         {
             if (_outputParagraph == null) return;
 
-            _outputParagraph.Inlines.Add(new Run(text)
-            {
-                Foreground = isError ? OutputErrorBrush : OutputSuccessBrush
-            });
+            _outputParagraph.Inlines.Add(new Run(text) { Foreground = foreground });
             _outputParagraph.Inlines.Add(new LineBreak());
 
             if (text.Length > _longestLine.Length)
@@ -1360,7 +1408,7 @@ namespace AdbTools.Windows
 
             string partial = _lineBuffer.ToString();
             _lineBuffer.Clear();
-            AppendLine(partial, LooksLikeErrorLine(partial));
+            AppendLine(partial, BrushForLine(partial));
         }
 
         /// <summary>错误回调给的整段 stderr 逐行标红，首行带 [错误] 前缀。</summary>
@@ -1375,13 +1423,13 @@ namespace AdbTools.Windows
                 string line = raw.Trim();
                 if (line.Length == 0) continue;
 
-                AppendLine((first ? "[错误] " : string.Empty) + line, true);
+                AppendLine((first ? "[错误] " : string.Empty) + line, OutputErrorBrush);
                 first = false;
             }
 
             if (first)
             {
-                AppendLine("[错误] 命令执行失败", true);
+                AppendLine("[错误] 命令执行失败", OutputErrorBrush);
             }
         }
 
@@ -1404,11 +1452,8 @@ namespace AdbTools.Windows
 
             foreach (string line in tail.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
             {
-                // 重建时按错误特征重新着色，别把之前标红的行也刷成绿色
-                _outputParagraph.Inlines.Add(new Run(line)
-                {
-                    Foreground = LooksLikeErrorLine(line) ? OutputErrorBrush : OutputSuccessBrush
-                });
+                // 重建时按日志级别重新着色，别把之前标红 / 标黄的行统一刷成默认色
+                _outputParagraph.Inlines.Add(new Run(line) { Foreground = BrushForLine(line) });
                 _outputParagraph.Inlines.Add(new LineBreak());
                 _plainOutput.AppendLine(line);
 

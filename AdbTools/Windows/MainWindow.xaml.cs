@@ -183,6 +183,8 @@ namespace AdbTools.Windows
             this.Title = $"{this.Title} V{App.Version}";
             // 关于 → 版本信息：当前版本直接显示在菜单里
             currentVersionText.Text = "当前版本 V" + App.Version;
+            // 更新源是全局配置，启动时先把对号同步到上次的选择
+            UpdateUpdateSourceUi();
 
             // adb 路径与工具集校验已在 App 启动阶段完成（见 App.InitializeRuntimeResources），
             // 这里只沿用结果，避免同一项检查分散在多处
@@ -3549,8 +3551,15 @@ namespace AdbTools.Windows
 
                 try
                 {
-                    // 启动安装程序；安装程序会主动结束正在运行的 AdbTools/Update 进程后再覆盖安装
-                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(targetPath) { UseShellExecute = true });
+                    // 启动安装程序；安装程序会主动结束正在运行的 AdbTools/Update 进程后再覆盖安装。
+                    // 选了「静默升级」就带上 --silent：安装器不显示任何窗口，装完自动重新打开主程序。
+                    System.Diagnostics.ProcessStartInfo installer =
+                        new System.Diagnostics.ProcessStartInfo(targetPath) { UseShellExecute = true };
+                    if (dialog.SilentUpdate)
+                    {
+                        installer.Arguments = RequestJson.SilentInstallArgument;
+                    }
+                    System.Diagnostics.Process.Start(installer);
                 }
                 catch (Exception ex)
                 {
@@ -3598,6 +3607,7 @@ namespace AdbTools.Windows
         {
             hideAboutMenuTimer?.Stop();
             versionMenuColumn.Visibility = Visibility.Collapsed;
+            updateSourceMenuColumn.Visibility = Visibility.Collapsed;
             repoMenuColumn.Visibility = Visibility.Visible;
         }
 
@@ -3606,7 +3616,11 @@ namespace AdbTools.Windows
         {
             hideAboutMenuTimer?.Stop();
             repoMenuColumn.Visibility = Visibility.Collapsed;
+            // 这里不要顺手收起三级卡片：弹层尺寸一变，WPF 会重新触发一次本方法
+            //（鼠标其实还停在「更新源」项上），一收就再也打不开了
             versionMenuColumn.Visibility = Visibility.Visible;
+            // 配置文件可能被外部改过，每次展开都以配置为准刷新对号
+            UpdateUpdateSourceUi();
         }
 
         /// <summary>鼠标离开时延迟判断，避免在菜单与卡片之间的间隙被误收起</summary>
@@ -3620,29 +3634,77 @@ namespace AdbTools.Windows
             ScheduleHideAboutSubMenu();
         }
 
+        /// <summary>鼠标进入「更新源」项或三级卡片时展开更新源选项</summary>
+        private void updateSourceMenu_MouseEnter(object sender, MouseEventArgs e)
+        {
+            hideAboutMenuTimer?.Stop();
+            updateSourceMenuColumn.Visibility = Visibility.Visible;
+        }
+
+        private void updateSourceMenu_MouseLeave(object sender, MouseEventArgs e)
+        {
+            ScheduleHideAboutSubMenu();
+        }
+
         private void ScheduleHideAboutSubMenu()
         {
             hideAboutMenuTimer?.Stop();
             hideAboutMenuTimer?.Start();
         }
 
-        /// <summary>延迟收起：鼠标已不在任何二级菜单项和对应卡片上时才真正收起</summary>
+        /// <summary>
+        /// 延迟收起：鼠标已不在任何一级项、二级卡片或三级卡片上时才真正收起。
+        /// 弹层尺寸变化时 IsMouseOver 会短暂失真（WPF 会重新做命中测试），
+        /// 再按光标当前真实命中到的元素判一次，避免三级卡片刚展开就被收起。
+        /// </summary>
         private void hideAboutMenuTimer_Tick(object sender, EventArgs e)
         {
             hideAboutMenuTimer.Stop();
+
+            System.Windows.DependencyObject over = Mouse.PrimaryDevice.DirectlyOver as System.Windows.DependencyObject;
+            if (IsInsideElement(over, repoMenuColumn)
+                || IsInsideElement(over, versionMenuColumn)
+                || IsInsideElement(over, updateSourceMenuColumn)
+                || IsInsideElement(over, repoMenuBtn)
+                || IsInsideElement(over, versionMenuBtn)
+                || IsInsideElement(over, updateSourceMenuBtn))
+            {
+                return;
+            }
+
             if (!repoMenuBtn.IsMouseOver && !repoMenuColumn.IsMouseOver
-                && !versionMenuBtn.IsMouseOver && !versionMenuColumn.IsMouseOver)
+                && !versionMenuBtn.IsMouseOver && !versionMenuColumn.IsMouseOver
+                && !updateSourceMenuBtn.IsMouseOver && !updateSourceMenuColumn.IsMouseOver)
             {
                 HideAboutSubMenu();
             }
         }
 
-        /// <summary>收起右侧的二级菜单卡片（开源仓库 / 版本信息）</summary>
+        /// <summary>判断元素本身或它的某个父级就是指定元素：命中到的往往只是卡片里的文字或图标。</summary>
+        private static bool IsInsideElement(System.Windows.DependencyObject element,
+            System.Windows.DependencyObject ancestor)
+        {
+            while (element != null)
+            {
+                if (ReferenceEquals(element, ancestor))
+                {
+                    return true;
+                }
+
+                element = element is Visual || element is System.Windows.Media.Media3D.Visual3D
+                    ? VisualTreeHelper.GetParent(element)
+                    : LogicalTreeHelper.GetParent(element);
+            }
+            return false;
+        }
+
+        /// <summary>收起右侧的二级、三级菜单卡片（开源仓库 / 版本信息 / 更新源）</summary>
         private void HideAboutSubMenu()
         {
             hideAboutMenuTimer?.Stop();
             repoMenuColumn.Visibility = Visibility.Collapsed;
             versionMenuColumn.Visibility = Visibility.Collapsed;
+            updateSourceMenuColumn.Visibility = Visibility.Collapsed;
         }
 
         private void projectAddress_Click(object sender, RoutedEventArgs e)
@@ -3662,6 +3724,34 @@ namespace AdbTools.Windows
         {
             about_popup.IsOpen = false;
             CheckUpdateForUser();
+        }
+
+        /// <summary>
+        /// 切换更新源：立即写入全局配置并同步对号。
+        /// 两个源的版本进度可能不同，旧的更新提示不再可信，直接撤掉，等用户点「检查更新」重新确认。
+        /// </summary>
+        private void updateSource_Click(object sender, RoutedEventArgs e)
+        {
+            Button button = sender as Button;
+            string source = button == null ? null : button.Tag as string;
+            if (string.IsNullOrEmpty(source)
+                || string.Equals(source, Globals.AppSettings.UPDATE_SOURCE, StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+
+            Globals.AppSettings.UPDATE_SOURCE = source;
+            UpdateUpdateSourceUi();
+            HideUpdateIcon();
+        }
+
+        /// <summary>同步「更新源」二级项的当前取值与两个选项的对号，与全局配置保持一致。</summary>
+        private void UpdateUpdateSourceUi()
+        {
+            bool github = Globals.AppSettings.IS_GITHUB_UPDATE_SOURCE;
+            updateSourceMenuText.Text = github ? "更新源：GitHub" : "更新源：Gitea";
+            MenuIcon.SetChecked(updateSourceGiteaItem, !github);
+            MenuIcon.SetChecked(updateSourceGithubItem, github);
         }
 
         #endregion
