@@ -68,8 +68,14 @@ namespace AdbTools.Windows
         /// <summary>定时刷新选项的延迟收起计时器（避免鼠标经过间隙时误收起）</summary>
         private DispatcherTimer hideIntervalTimer;
 
-        /// <summary>关于菜单中二级菜单卡片（开源仓库 / 版本信息）的延迟收起计时器</summary>
+        /// <summary>关于菜单中二级、三级菜单卡片（开源仓库 / 版本信息 / 更新源）的延迟收起计时器</summary>
         private DispatcherTimer hideAboutMenuTimer;
+
+        /// <summary>
+        /// 展开三级「更新源」卡片时的光标位置，按主窗口坐标记录。
+        /// 弹层变宽后 WPF 会重新摆放它，光标不动也会产生离开事件，只有光标真的移开才允许自动收起。
+        /// </summary>
+        private Point updateSourceOpenPoint;
 
         /// <summary>是否正在后台下载更新（避免重复触发下载）</summary>
         private bool updateDownloading;
@@ -3638,10 +3644,30 @@ namespace AdbTools.Windows
         private void updateSourceMenu_MouseEnter(object sender, MouseEventArgs e)
         {
             hideAboutMenuTimer?.Stop();
+            if (updateSourceMenuColumn.Visibility != Visibility.Visible)
+            {
+                // 记下展开时的光标位置，供延迟收起判断光标是否真的移开
+                updateSourceOpenPoint = Mouse.GetPosition(this);
+            }
             updateSourceMenuColumn.Visibility = Visibility.Visible;
         }
 
         private void updateSourceMenu_MouseLeave(object sender, MouseEventArgs e)
+        {
+            ScheduleHideAboutSubMenu();
+        }
+
+        /// <summary>整块弹层离开：无论从哪一级离开，都重新按光标位置判一次要不要收起</summary>
+        private void aboutMenu_MouseLeave(object sender, MouseEventArgs e)
+        {
+            ScheduleHideAboutSubMenu();
+        }
+
+        /// <summary>
+        /// 弹层内光标移动：每次都重新判一次。
+        /// 关闭能不能触发不再依赖某一级卡片是否收到 MouseLeave，从三级卡片退回到二级卡片同样会收起。
+        /// </summary>
+        private void aboutMenu_MouseMove(object sender, MouseEventArgs e)
         {
             ScheduleHideAboutSubMenu();
         }
@@ -3653,49 +3679,61 @@ namespace AdbTools.Windows
         }
 
         /// <summary>
-        /// 延迟收起：鼠标已不在任何一级项、二级卡片或三级卡片上时才真正收起。
-        /// 弹层尺寸变化时 IsMouseOver 会短暂失真（WPF 会重新做命中测试），
-        /// 再按光标当前真实命中到的元素判一次，避免三级卡片刚展开就被收起。
+        /// 延迟收起：按光标当前位置逐级判断，离开哪一级就收哪一级。
+        /// 不依赖 IsMouseOver / DirectlyOver：三级卡片一展开，弹层尺寸随之变化，WPF 会重新摆放弹层，
+        /// 这两个值会短暂失真；之前只要鼠标还在二级卡片上就直接 return，三级卡片展开后再也收不起来。
         /// </summary>
         private void hideAboutMenuTimer_Tick(object sender, EventArgs e)
         {
             hideAboutMenuTimer.Stop();
 
-            System.Windows.DependencyObject over = Mouse.PrimaryDevice.DirectlyOver as System.Windows.DependencyObject;
-            if (IsInsideElement(over, repoMenuColumn)
-                || IsInsideElement(over, versionMenuColumn)
-                || IsInsideElement(over, updateSourceMenuColumn)
-                || IsInsideElement(over, repoMenuBtn)
-                || IsInsideElement(over, versionMenuBtn)
-                || IsInsideElement(over, updateSourceMenuBtn))
-            {
-                return;
-            }
+            // 三级卡片：停在三级卡片或「更新源」项上才算停留，退回二级卡片其他地方、离开弹层都收起。
+            // 光标没真正移动过时不动它：展开三级卡片会把弹层撑宽，WPF 重新摆放弹层的瞬间光标可能“离开”。
+            bool onUpdateSource = IsMouseOnElement(updateSourceMenuColumn) || IsMouseOnElement(updateSourceMenuBtn);
+            bool keepUpdateSource = onUpdateSource || !HasCursorMovedFrom(updateSourceOpenPoint);
 
-            if (!repoMenuBtn.IsMouseOver && !repoMenuColumn.IsMouseOver
-                && !versionMenuBtn.IsMouseOver && !versionMenuColumn.IsMouseOver
-                && !updateSourceMenuBtn.IsMouseOver && !updateSourceMenuColumn.IsMouseOver)
+            // 二级卡片：停在版本卡片、「版本信息」项、更新源项或三级卡片上都算停留
+            bool onVersion = IsMouseOnElement(versionMenuColumn) || IsMouseOnElement(versionMenuBtn) || keepUpdateSource;
+            bool onRepository = IsMouseOnElement(repoMenuColumn) || IsMouseOnElement(repoMenuBtn);
+
+            // 三级卡片挂在版本卡片上：父级一收起，它必须跟着收起，避免留下孤立的浮层
+            if (!onVersion || !keepUpdateSource)
             {
-                HideAboutSubMenu();
+                updateSourceMenuColumn.Visibility = Visibility.Collapsed;
+            }
+            if (!onVersion)
+            {
+                versionMenuColumn.Visibility = Visibility.Collapsed;
+            }
+            if (!onRepository)
+            {
+                repoMenuColumn.Visibility = Visibility.Collapsed;
             }
         }
 
-        /// <summary>判断元素本身或它的某个父级就是指定元素：命中到的往往只是卡片里的文字或图标。</summary>
-        private static bool IsInsideElement(System.Windows.DependencyObject element,
-            System.Windows.DependencyObject ancestor)
+        /// <summary>
+        /// 光标是否落在这个元素上：按光标在元素坐标系里的位置判断，并留几像素余量，
+        /// 让二级卡片与三级卡片之间的窄间隙不算离开。弹层尺寸变化后比 IsMouseOver 可靠。
+        /// </summary>
+        private static bool IsMouseOnElement(FrameworkElement element, double tolerance = 4)
         {
-            while (element != null)
+            if (element == null || !element.IsVisible)
             {
-                if (ReferenceEquals(element, ancestor))
-                {
-                    return true;
-                }
-
-                element = element is Visual || element is System.Windows.Media.Media3D.Visual3D
-                    ? VisualTreeHelper.GetParent(element)
-                    : LogicalTreeHelper.GetParent(element);
+                return false;
             }
-            return false;
+
+            Point point = Mouse.GetPosition(element);
+            return point.X >= -tolerance && point.Y >= -tolerance
+                && point.X <= element.ActualWidth + tolerance
+                && point.Y <= element.ActualHeight + tolerance;
+        }
+
+        /// <summary>光标是否已经从参考点移开：用来忽略弹层重排瞬间产生的假离开事件。</summary>
+        private bool HasCursorMovedFrom(Point reference, double threshold = 6)
+        {
+            Point current = Mouse.GetPosition(this);
+            return Math.Abs(current.X - reference.X) > threshold
+                || Math.Abs(current.Y - reference.Y) > threshold;
         }
 
         /// <summary>收起右侧的二级、三级菜单卡片（开源仓库 / 版本信息 / 更新源）</summary>
