@@ -591,7 +591,8 @@
                 </Button>
                 <!-- 阴影是四周扩散的光晕：Grid 四边留白给投影，Left/Top 的留白用偏移抵消，卡片仍与按钮对齐 -->
                 <Popup x:Name="about_popup" Placement="Bottom" PlacementTarget="{Binding ElementName=about}" StaysOpen="False" HorizontalOffset="-12" VerticalOffset="6" AllowsTransparency="True" PopupAnimation="Fade" Closed="about_popup_Closed">
-                    <Grid Margin="12,8,16,16">
+                    <!-- 弹层内光标每次移动都重新判一次要不要收起，离开整块弹层时也再判一次 -->
+                    <Grid Margin="12,8,16,16" MouseMove="aboutMenu_MouseMove" MouseLeave="aboutMenu_MouseLeave">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto"/>
                             <ColumnDefinition Width="Auto"/>
