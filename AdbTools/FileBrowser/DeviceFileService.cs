@@ -3040,7 +3040,7 @@ namespace AdbTools.FileBrowser
         private DeviceTreeStats ScanTree(string path, string package, Func<bool> cancelled, bool elevated, out string error)
         {
             error = null;
-            string target = Quote(Normalize(path));
+            string target = QuoteDirectory(path);
 
             // 先用一次 find 输出类型标记，把原来的 3 次 find 全树遍历合并成 1 次；
             // @@SYNC 探测 find -printf 是否可用，不支持时再回退到原来的 wc -l 脚本。
@@ -3296,6 +3296,16 @@ namespace AdbTools.FileBrowser
         internal static string Quote(string path)
         {
             return "'" + (path ?? string.Empty).Replace("'", "'\\''") + "'";
+        }
+
+        /// <summary>
+        /// 目录统计专用：保留结尾斜杠，避免 /sdcard 这类符号链接被 du/find 当成链接本身。
+        /// </summary>
+        private static string QuoteDirectory(string path)
+        {
+            string value = Normalize(path);
+            if (value != "/") value += "/";
+            return Quote(value);
         }
 
         internal static string Normalize(string path)

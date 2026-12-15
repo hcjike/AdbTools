@@ -1122,12 +1122,33 @@ namespace AdbTools.FileBrowser
             ShowProperties();
         }
 
-        /// <summary>打开选中项的属性窗口：单选与任意多选都汇总到同一个只读窗口里。</summary>
+        /// <summary>没有选中项时，用当前目录构造一个只用于属性统计的临时条目。</summary>
+        private DeviceFileEntry CreateCurrentDirectoryEntry()
+        {
+            string path = DeviceFileService.Normalize(_currentPath);
+            int slash = path.LastIndexOf('/');
+            string name = path == "/" ? "/" : (slash >= 0 ? path.Substring(slash + 1) : path);
+            return new DeviceFileEntry
+            {
+                Name = string.IsNullOrEmpty(name) ? path : name,
+                FullPath = path,
+                IsDirectory = true,
+                Modified = DateTime.MinValue
+            };
+        }
+
+        /// <summary>
+        /// 打开属性窗口：有选中项时查看选中项；没有选中项时分析当前目录。
+        /// </summary>
         private void ShowProperties()
         {
             if (_busy) return;
             List<DeviceFileEntry> selected = SelectedEntries();
-            if (selected.Count == 0) return;
+            if (selected.Count == 0)
+            {
+                if (_inPackageList) return;
+                selected = new List<DeviceFileEntry> { CreateCurrentDirectoryEntry() };
+            }
 
             bool root = _rootShell || _service.IsShellRoot();
             var window = new FilePropertyWindow(_service, selected, _currentPath, _inPackageList,
@@ -4212,7 +4233,13 @@ namespace AdbTools.FileBrowser
             bool canClip = fileMode && CanClipboardSelection(selected);
             copyButton.IsEnabled = canClip;
             cutButton.IsEnabled = canClip;
-            if (propertiesButton != null) propertiesButton.IsEnabled = fileMode && selected.Count > 0;
+            if (propertiesButton != null)
+            {
+                propertiesButton.IsEnabled = fileMode && (selected.Count > 0 || !_inPackageList);
+                propertiesButton.ToolTip = selected.Count > 0
+                    ? "查看选中项的属性，并统计文件夹大小（Alt+Enter）"
+                    : "分析当前目录：统计大小、内容与权限（Alt+Enter）";
+            }
 
             bool clipboardValid = _clipboardItems != null && _clipboardItems.Count > 0
                 && string.Equals(_clipboardSerial, _serial, StringComparison.Ordinal);
