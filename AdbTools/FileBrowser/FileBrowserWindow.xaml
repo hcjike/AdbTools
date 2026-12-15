@@ -405,7 +405,7 @@
 
             <!-- 属性：只读查看，单独成组 -->
             <StackPanel Grid.Column="10" Orientation="Horizontal" VerticalAlignment="Center">
-                <Button x:Name="propertiesButton" Style="{StaticResource IconButtonStyle}" Margin="0" Background="#FF64748B" Click="properties_Click" IsEnabled="False" ToolTip="查看选中项的属性，并统计文件夹大小（Alt+Enter）">
+                <Button x:Name="propertiesButton" Style="{StaticResource IconButtonStyle}" Margin="0" Background="#FF64748B" Click="properties_Click" IsEnabled="False" ToolTip="查看选中项属性；未选择时分析当前目录（Alt+Enter）">
                     <Viewbox Width="21" Height="21">
                         <Canvas Width="16" Height="16">
                             <Path Style="{StaticResource ToolbarIconStrokeStyle}" Data="{StaticResource IconInfo}"/>
