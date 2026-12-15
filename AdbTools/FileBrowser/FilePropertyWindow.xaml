@@ -379,7 +379,8 @@
                             <ListView x:Name="detailList" BorderThickness="0" Background="Transparent"
                                       ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                                       ItemContainerStyle="{StaticResource DetailItemStyle}"
-                                      SelectionMode="Single" Padding="10,10,10,10">
+                                      SelectionMode="Extended" Padding="10,10,10,10"
+                                      SelectionChanged="detailList_SelectionChanged">
                                 <ListView.ItemTemplate>
                                     <DataTemplate>
                                         <Grid>
@@ -439,7 +440,8 @@
                                     ToolTip="把当前全部属性与统计结果复制为文本" Click="copyProperties_Click"/>
                             <Button x:Name="copyPathButton" Content="复制路径"
                                     Style="{StaticResource CopyPathButtonStyle}"
-                                    ToolTip="复制选中项的完整路径，多选时每行一个" Click="copyPath_Click"/>
+                                    IsEnabled="False" Click="copyPath_Click"
+                                    ToolTip="复制路径，多选时按 Ctrl / Shift 在右侧列表中选择，Ctrl+A 全选，每行一个"/>
                             <Button x:Name="closeButton" Content="关闭" IsCancel="True"
                                     Style="{StaticResource CloseActionButtonStyle}" Click="closeButton_Click"/>
                         </StackPanel>

@@ -521,6 +521,7 @@ namespace AdbTools.FileBrowser
             {
                 detailColumn.Width = new GridLength(0);
                 detailPanel.Visibility = Visibility.Collapsed;
+                UpdateCopyPathButton();
                 return;
             }
 
@@ -544,6 +545,7 @@ namespace AdbTools.FileBrowser
                 _rows.Add(row);
                 _rowMap[target] = row;
             }
+            UpdateCopyPathButton();
         }
 
         private string InitialSizeText(PropertyTarget target)
@@ -1051,6 +1053,12 @@ namespace AdbTools.FileBrowser
                 e.Handled = true;
                 return;
             }
+            if (_multi && e.Key == Key.A && Keyboard.Modifiers == ModifierKeys.Control)
+            {
+                detailList.SelectAll();
+                e.Handled = true;
+                return;
+            }
             if (e.Key == Key.F5)
             {
                 StartScan();
@@ -1354,13 +1362,42 @@ namespace AdbTools.FileBrowser
             }
         }
 
+        private void detailList_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
+        {
+            UpdateCopyPathButton();
+        }
+
+        private void UpdateCopyPathButton()
+        {
+            if (copyPathButton == null) return;
+            copyPathButton.IsEnabled = !_multi ? _targets.Count > 0 : detailList.SelectedItems.Count > 0;
+            copyPathButton.ToolTip = _multi
+                ? "复制右侧列表中选中项的路径，按 Ctrl / Shift 多选，Ctrl+A 全选，每行一个"
+                : "复制当前项目的完整路径";
+        }
+
         private void copyPath_Click(object sender, RoutedEventArgs e)
         {
-            if (_targets.Count == 0) return;
+            if (_targets.Count == 0 || !copyPathButton.IsEnabled) return;
+            List<string> paths;
+            if (_multi)
+            {
+                paths = detailList.SelectedItems.Cast<PropertyDetailRow>()
+                    .Select(row => row.FullPath).Where(path => !string.IsNullOrEmpty(path)).ToList();
+                if (paths.Count == 0)
+                {
+                    ShowFooterTemp("请先在右侧列表中选择项目");
+                    return;
+                }
+            }
+            else
+            {
+                paths = new List<string> { _targets[0].FullPath };
+            }
             try
             {
-                Clipboard.SetText(string.Join(Environment.NewLine, _targets.Select(t => t.FullPath)));
-                ShowFooterTemp(_multi ? "已复制 " + _targets.Count + " 个路径" : "已复制完整路径");
+                Clipboard.SetText(string.Join(Environment.NewLine, paths));
+                ShowFooterTemp(_multi ? "已复制 " + paths.Count + " 个路径" : "已复制完整路径");
             }
             catch (Exception ex)
             {
