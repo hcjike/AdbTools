@@ -470,7 +470,7 @@ namespace AdbTools.FileBrowser
                     // 这里还能剩下的是 adb 自己的告警。只要拿到了输出就按成功处理，
                     // 否则一条告警就会把所有大小清空，变成「未能读取大小」
                     if (!string.IsNullOrWhiteSpace(stdout)) onSuccess(stdout);
-                    else onError(string.IsNullOrWhiteSpace(stderr) ? "命令没有返回内容" : stderr);
+                    else onError(DeviceFileService.DescribeError(stderr, "命令没有返回内容"));
                 }));
             })
             {

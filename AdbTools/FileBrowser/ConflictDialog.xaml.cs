@@ -36,19 +36,40 @@ namespace AdbTools.FileBrowser
 
             bool upload = info != null && info.Upload;
             bool targetIsDirectory = info != null && info.TargetIsDirectory;
+            bool deviceToDevice = info != null && info.IsDeviceToDevice;
+            bool samePath = info != null && info.SourceEqualsTarget;
 
-            titleText.Text = targetIsDirectory
-                ? "目标位置已存在同名文件夹"
-                : "目标中已存在同名文件";
+            titleText.Text = samePath
+                ? "源与目标是同一个项目"
+                : targetIsDirectory
+                    ? "目标位置已存在同名文件夹"
+                    : "目标中已存在同名文件";
 
             // 明确方向，避免分不清「目标」是电脑还是设备
-            directionText.Text = upload ? "上传　电脑端 → 设备端" : "下载　设备端 → 电脑端";
-            subtitleText.Text = targetIsDirectory
-                ? "类型不一致，不能直接覆盖"
-                : "目标已有同名文件，请选择处理方式";
+            if (deviceToDevice)
+            {
+                directionText.Text = (info.IsMove ? "移动" : "复制") + "　设备端 → 设备端";
+            }
+            else
+            {
+                directionText.Text = upload ? "上传　电脑端 → 设备端" : "下载　设备端 → 电脑端";
+            }
+            subtitleText.Text = samePath
+                ? "不能覆盖自身，可选择跳过或保留两者"
+                : targetIsDirectory
+                    ? "类型不一致，不能直接覆盖"
+                    : "目标已有同名文件，请选择处理方式";
 
-            SetSideChip(sourceChip, sourceChipText, !upload);   // 上传时源在电脑端
-            SetSideChip(targetChip, targetChipText, upload);    // 上传时目标在设备端
+            if (deviceToDevice)
+            {
+                SetSideChip(sourceChip, sourceChipText, true);
+                SetSideChip(targetChip, targetChipText, true);
+            }
+            else
+            {
+                SetSideChip(sourceChip, sourceChipText, !upload);   // 上传时源在电脑端
+                SetSideChip(targetChip, targetChipText, upload);    // 上传时目标在设备端
+            }
 
             sourceName.Text = Path.GetFileName(info != null ? info.SourcePath : string.Empty);
             sourceName.ToolTip = info != null ? info.SourcePath : null;
@@ -62,8 +83,10 @@ namespace AdbTools.FileBrowser
                 : FormatMeta(info != null ? info.TargetSize : 0,
                     info != null ? info.TargetModified : DateTime.MinValue);
 
-            // 类型不一致（目标处是文件夹）时不提供「替换」：删除整个目录风险太大
-            overwriteButton.Visibility = targetIsDirectory ? Visibility.Collapsed : Visibility.Visible;
+            // 类型不一致（目标处是文件夹）或源与目标同一路径时不提供「替换」
+            overwriteButton.Visibility = targetIsDirectory || samePath
+                ? Visibility.Collapsed
+                : Visibility.Visible;
         }
 
         private static void SetSideChip(Border chip, TextBlock text, bool isDevice)

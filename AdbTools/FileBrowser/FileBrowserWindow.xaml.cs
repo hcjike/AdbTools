@@ -34,6 +34,26 @@ namespace AdbTools.FileBrowser
         private static readonly SolidColorBrush NoticeErrorBrush = CreateBrush(0xDC, 0x26, 0x26);
         private static readonly SolidColorBrush NoticeNormalBrush = CreateBrush(0x37, 0x41, 0x51);
 
+        /// <summary>位置下拉：当前项整行底色。</summary>
+        private static readonly SolidColorBrush LocationActiveRowBrush = CreateBrush(0xEA, 0xF3, 0xFF);
+
+        /// <summary>位置下拉：图标块的浅蓝底。</summary>
+        private static readonly SolidColorBrush LocationBadgeIdleBrush = CreateBrush(0xEA, 0xF3, 0xFF);
+
+        /// <summary>位置下拉：图标描边、对号与悬停文字用的主题蓝。</summary>
+        private static readonly SolidColorBrush LocationAccentBrush = CreateBrush(0x2A, 0x9F, 0xFF);
+
+        /// <summary>位置下拉：路径副标题的灰色。</summary>
+        private static readonly SolidColorBrush LocationSubtitleBrush = CreateBrush(0x6B, 0x72, 0x80);
+
+        /// <summary>位置下拉：可写标签的绿底与绿字。</summary>
+        private static readonly SolidColorBrush LocationWritableTagBrush = CreateBrush(0xEC, 0xFD, 0xF5);
+        private static readonly SolidColorBrush LocationWritableTextBrush = CreateBrush(0x05, 0x96, 0x69);
+
+        /// <summary>位置下拉：只读标签的琥珀底与琥珀字。</summary>
+        private static readonly SolidColorBrush LocationReadOnlyTagBrush = CreateBrush(0xFF, 0xF7, 0xED);
+        private static readonly SolidColorBrush LocationReadOnlyTextBrush = CreateBrush(0xB4, 0x53, 0x09);
+
         private static SolidColorBrush CreateBrush(byte r, byte g, byte b)
         {
             var brush = new SolidColorBrush(Color.FromRgb(r, g, b));
@@ -174,6 +194,24 @@ namespace AdbTools.FileBrowser
         /// </summary>
         private DeviceFileEntry _contextEntry;
 
+        /// <summary>设备内剪贴板：复制或剪切的源条目，只保存在本窗口，绑定设备序列号。</summary>
+        private List<ClipboardItem> _clipboardItems;
+
+        /// <summary>剪贴板里的条目是剪切来的，粘贴完成后需要删除源文件。</summary>
+        private bool _clipboardCut;
+
+        /// <summary>剪贴板所属设备序列号；切换设备后剪贴板失效。</summary>
+        private string _clipboardSerial;
+
+        /// <summary>最近一次探测到的存储根目录：内部存储，以及可读的 SD 卡与 U 盘。</summary>
+        private List<StorageRoot> _storageRoots;
+
+        /// <summary>最近一次探测的各位置根目录可写状态：路径 → 可写；缺键表示状态未知。</summary>
+        private Dictionary<string, bool> _locationWritable;
+
+        /// <summary>存储根目录探测是否在途，连点 SD 卡按钮时不重复起查询。</summary>
+        private bool _storageProbeBusy;
+
         /// <summary>本次目录的原始条目（未排序），点列头时基于它重新排。</summary>
         private List<DeviceFileEntry> _baseEntries = new List<DeviceFileEntry>();
 
@@ -241,6 +279,7 @@ namespace AdbTools.FileBrowser
         private void Window_Loaded(object sender, RoutedEventArgs e)
         {
             Navigate(_currentPath);
+            StartStorageProbe();
         }
 
         private void Window_Closing(object sender, CancelEventArgs e)
@@ -369,8 +408,10 @@ namespace AdbTools.FileBrowser
                     _currentPath = target;
                     pathBox.Text = target;
                     UpdateUpButton();
+                    UpdateLocationButton();
                     _baseEntries = entries;
                     SortAndBind();
+                    UpdateClipboardButtons();
                     StartPackageResolver();
 
                     if (!string.IsNullOrEmpty(error))
@@ -432,26 +473,297 @@ namespace AdbTools.FileBrowser
                 _adbPath, _serial, _deviceName, start, path => Navigate(path)));
         }
 
-        private void root_Click(object sender, RoutedEventArgs e)
+        /// <summary>位置下拉里的一项：根目录、内部存储、外置卷、临时目录或应用私有数据。</summary>
+        private sealed class LocationEntry
         {
-            LeaveSpecialModes();
-            Navigate("/");
-        }
+            public string Path;
+            public string Title;
+            public string Subtitle;
+            public Geometry Icon;
 
-        private void sdcard_Click(object sender, RoutedEventArgs e)
-        {
-            LeaveSpecialModes();
-            Navigate("/sdcard");
+            /// <summary>点击后打开应用私有数据列表，而不是跳转到普通目录。</summary>
+            public bool OpensAppData;
         }
 
         /// <summary>
-        /// /data/local/tmp：属 shell 用户，非 root 下唯一能自由读写的系统分区目录，
-        /// 常用于放临时脚本、apk 与被 root 保护的文件的过渡副本。
+        /// 位置按钮：根目录、内部存储、已插入的 SD 卡 / U 盘与临时目录收在一张下拉菜单里，
+        /// 按钮图标跟随当前所在位置。点击先按已探测结果弹出菜单，再在后台刷新存储卷。
         /// </summary>
-        private void tmp_Click(object sender, RoutedEventArgs e)
+        private void location_Click(object sender, RoutedEventArgs e)
         {
-            LeaveSpecialModes();
-            Navigate("/data/local/tmp");
+            BuildLocationMenu();
+            locationPopup.IsOpen = true;
+            StartStorageProbe();
+        }
+
+        /// <summary>后台探测存储根目录，完成后切回 UI 线程刷新缓存与菜单；窗口已关闭时丢弃结果。</summary>
+        private void StartStorageProbe()
+        {
+            if (_storageProbeBusy) return;
+            _storageProbeBusy = true;
+
+            var thread = new Thread(() =>
+            {
+                List<StorageRoot> roots = _service.ListStorageRoots(out _);
+
+                // 顺带探测每个位置根目录当前可写还是只读，只读分区与无写权限的目录会显示为只读
+                var probePaths = new List<string> { "/", "/sdcard", "/data/local/tmp" };
+                foreach (StorageRoot root in roots)
+                {
+                    if (root.Kind == StorageRootKind.Internal) continue;
+                    probePaths.Add(root.Path);
+                }
+                Dictionary<string, bool> writable = _service.ProbeWritablePaths(probePaths, out _);
+
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    _storageProbeBusy = false;
+                    if (_closed) return;
+                    _storageRoots = roots;
+                    _locationWritable = writable;
+                    UpdateLocationButton();
+                    if (locationPopup.IsOpen) BuildLocationMenu();
+                }));
+            })
+            {
+                IsBackground = true,
+                Name = "storage-probe"
+            };
+            thread.Start();
+        }
+
+        /// <summary>
+        /// 重建位置下拉的内容：根目录、内部存储、外置卷、临时目录依次排列，
+        /// 当前所在位置那一行浅蓝常亮并带对号，其余行悬停变蓝，整行像一个按键。
+        /// </summary>
+        private void BuildLocationMenu()
+        {
+            locationMenuPanel.Children.Clear();
+            Style itemStyle = TryFindResource("LocationMenuItemStyle") as Style;
+
+            var entries = new List<LocationEntry>
+            {
+                new LocationEntry
+                {
+                    Path = "/",
+                    Title = "根目录",
+                    Subtitle = "设备文件系统根目录",
+                    Icon = TryFindResource("IconNavRoot") as Geometry
+                },
+                new LocationEntry
+                {
+                    Path = "/sdcard",
+                    Title = "内部存储",
+                    Subtitle = "/sdcard",
+                    Icon = TryFindResource("IconNavStorage") as Geometry
+                }
+            };
+
+            if (_storageRoots != null)
+            {
+                foreach (StorageRoot root in _storageRoots)
+                {
+                    if (root.Kind == StorageRootKind.Internal) continue;
+                    entries.Add(new LocationEntry
+                    {
+                        Path = root.Path,
+                        Title = root.DisplayName,
+                        Subtitle = root.Detail,
+                        Icon = TryFindResource(root.Kind == StorageRootKind.UsbDrive
+                            ? "IconNavUsb" : "IconNavStorage") as Geometry
+                    });
+                }
+            }
+
+            entries.Add(new LocationEntry
+            {
+                Path = "/data/local/tmp",
+                Title = "临时目录",
+                Subtitle = "/data/local/tmp",
+                Icon = TryFindResource("IconTerminal") as Geometry
+            });
+
+            entries.Add(new LocationEntry
+            {
+                Path = "/data/data",
+                Title = "应用私有数据",
+                Subtitle = "第三方可调试应用的私有目录",
+                Icon = TryFindResource("IconNavAppData") as Geometry,
+                OpensAppData = true
+            });
+
+            string current = _inPackageList ? string.Empty : NormalizeRootPath(_currentPath);
+            bool inAppData = IsInAppDataView();
+
+            foreach (LocationEntry entry in entries)
+            {
+                LocationEntry target = entry;
+                bool active = target.OpensAppData
+                    ? inAppData
+                    : !string.IsNullOrEmpty(current)
+                        && (target.Path == "/"
+                            ? string.Equals(current, "/", StringComparison.Ordinal)
+                            : IsSameOrDescendant(current, target.Path));
+
+                Button item = new Button
+                {
+                    Style = itemStyle,
+                    Background = active ? LocationActiveRowBrush : Brushes.Transparent,
+                    ToolTip = target.Subtitle
+                };
+                item.Click += (s, args) =>
+                {
+                    locationPopup.IsOpen = false;
+                    if (_busy) return;
+                    if (target.OpensAppData)
+                    {
+                        OpenAppDataList();
+                        return;
+                    }
+                    LeaveSpecialModes();
+                    Navigate(target.Path);
+                };
+                bool canWrite;
+                bool? writable = _locationWritable != null
+                    && _locationWritable.TryGetValue(target.Path, out canWrite)
+                    ? canWrite
+                    : (bool?)null;
+                item.Content = BuildLocationItemContent(target, active, writable);
+                locationMenuPanel.Children.Add(item);
+            }
+        }
+
+        /// <summary>
+        /// 位置菜单里的一行：左侧圆角图标块，中间标题与路径副标题，
+        /// 右侧可写 / 只读标签，当前项末尾再加对号。
+        /// </summary>
+        private FrameworkElement BuildLocationItemContent(LocationEntry entry, bool active, bool? writable)
+        {
+            var row = new Grid();
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(34) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            var badge = new Border
+            {
+                Width = 26,
+                Height = 26,
+                CornerRadius = new CornerRadius(7),
+                Background = active ? LocationAccentBrush : LocationBadgeIdleBrush,
+                HorizontalAlignment = HorizontalAlignment.Left,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            badge.Child = new System.Windows.Shapes.Path
+            {
+                Data = entry.Icon,
+                Width = 15,
+                Height = 15,
+                Stretch = Stretch.Uniform,
+                Fill = Brushes.Transparent,
+                Stroke = active ? Brushes.White : LocationAccentBrush,
+                StrokeThickness = 1.4,
+                StrokeStartLineCap = PenLineCap.Round,
+                StrokeEndLineCap = PenLineCap.Round,
+                StrokeLineJoin = PenLineJoin.Round,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            row.Children.Add(badge);
+
+            var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            text.Children.Add(new TextBlock
+            {
+                Text = entry.Title,
+                FontSize = 12.5,
+                FontWeight = active ? FontWeights.SemiBold : FontWeights.Normal,
+                TextTrimming = TextTrimming.CharacterEllipsis
+            });
+            text.Children.Add(new TextBlock
+            {
+                Text = entry.Subtitle,
+                FontSize = 11,
+                Foreground = LocationSubtitleBrush,
+                Margin = new Thickness(0, 1, 0, 0),
+                TextTrimming = TextTrimming.CharacterEllipsis
+            });
+            Grid.SetColumn(text, 1);
+            row.Children.Add(text);
+
+            if (writable.HasValue)
+            {
+                bool canWrite = writable.Value;
+                var tag = new Border
+                {
+                    CornerRadius = new CornerRadius(4),
+                    Padding = new Thickness(6, 1.5, 6, 1.5),
+                    Background = canWrite ? LocationWritableTagBrush : LocationReadOnlyTagBrush,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Margin = new Thickness(8, 0, 0, 0),
+                    Child = new TextBlock
+                    {
+                        Text = canWrite ? "可写" : "只读",
+                        FontSize = 10.5,
+                        Foreground = canWrite ? LocationWritableTextBrush : LocationReadOnlyTextBrush
+                    }
+                };
+                Grid.SetColumn(tag, 2);
+                row.Children.Add(tag);
+            }
+
+            if (active)
+            {
+                var check = new TextBlock
+                {
+                    Text = "✓",
+                    FontSize = 13,
+                    Foreground = LocationAccentBrush,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Margin = new Thickness(8, 0, 2, 0)
+                };
+                Grid.SetColumn(check, 3);
+                row.Children.Add(check);
+            }
+            return row;
+        }
+
+        /// <summary>位置按钮图标跟随当前所在位置：应用私有数据、临时目录、共享存储还是其它系统目录。</summary>
+        private void UpdateLocationButton()
+        {
+            if (locationButton == null) return;
+
+            bool inAppData = IsInAppDataView();
+            string current = _inPackageList ? string.Empty : NormalizeRootPath(_currentPath);
+            bool inTmp = !string.IsNullOrEmpty(current) && IsSameOrDescendant(current, "/data/local/tmp");
+            bool inStorage = !string.IsNullOrEmpty(current) && InAnyStorageRoot(current);
+
+            locationAppDataGlyph.Visibility = inAppData ? Visibility.Visible : Visibility.Collapsed;
+            locationTmpGlyph.Visibility = !inAppData && inTmp ? Visibility.Visible : Visibility.Collapsed;
+            locationStorageGlyph.Visibility = !inAppData && !inTmp && inStorage
+                ? Visibility.Visible : Visibility.Collapsed;
+            locationRootGlyph.Visibility = inAppData || inTmp || inStorage
+                ? Visibility.Collapsed : Visibility.Visible;
+        }
+
+        /// <summary>当前是否在应用私有数据视图：应用列表，或站在可调试应用的数据目录里。</summary>
+        private bool IsInAppDataView()
+        {
+            return _inPackageList
+                || !string.IsNullOrEmpty(_runAsPackage)
+                || !string.IsNullOrEmpty(_appListEntryPackage);
+        }
+
+        /// <summary>当前路径是否位于内部存储或某个已挂载外置卷内。</summary>
+        private bool InAnyStorageRoot(string path)
+        {
+            if (string.IsNullOrEmpty(path)) return false;
+            if (IsSameOrDescendant(path, "/sdcard")) return true;
+            if (_storageRoots == null) return false;
+            foreach (StorageRoot root in _storageRoots)
+            {
+                if (IsSameOrDescendant(path, root.Path)) return true;
+            }
+            return false;
         }
 
         private void up_Click(object sender, RoutedEventArgs e)
@@ -659,6 +971,30 @@ namespace AdbTools.FileBrowser
                     e.Handled = true;
                 }
                 return;
+            }
+
+            bool ctrlOnly = (Keyboard.Modifiers & ModifierKeys.Control) != 0
+                && (Keyboard.Modifiers & (ModifierKeys.Alt | ModifierKeys.Shift)) == 0;
+            if (ctrlOnly)
+            {
+                if (e.Key == Key.C)
+                {
+                    BeginClipboard(false);
+                    e.Handled = true;
+                    return;
+                }
+                if (e.Key == Key.X)
+                {
+                    BeginClipboard(true);
+                    e.Handled = true;
+                    return;
+                }
+                if (e.Key == Key.V)
+                {
+                    paste_Click(this, null);
+                    e.Handled = true;
+                    return;
+                }
             }
 
             if (e.Key == Key.F5)
@@ -1514,6 +1850,387 @@ namespace AdbTools.FileBrowser
                 () => Navigate(_currentPath, name));
         }
 
+        private void copyItems_Click(object sender, RoutedEventArgs e)
+        {
+            BeginClipboard(false);
+        }
+
+        private void cutItems_Click(object sender, RoutedEventArgs e)
+        {
+            BeginClipboard(true);
+        }
+
+        /// <summary>把选中项放入设备内剪贴板：记录源路径与当时的访问身份。</summary>
+        private void BeginClipboard(bool cut)
+        {
+            if (_busy) return;
+
+            List<DeviceFileEntry> selected = SelectedEntries();
+            if (selected.Count == 0)
+            {
+                ShowActionTip("请先选择要" + (cut ? "剪切" : "复制") + "的项目", false);
+                return;
+            }
+            if (!CanClipboardSelection(selected))
+            {
+                ShowActionTip(_inPackageList
+                    ? (selected.Count > 1
+                        ? "应用列表一次只能" + (cut ? "剪切" : "复制") + "一个应用，请单选后再操作"
+                        : "该应用不可访问，无法" + (cut ? "剪切" : "复制") + "其私有数据")
+                    : "选中的项目不能" + (cut ? "剪切" : "复制"), false);
+                return;
+            }
+
+            _clipboardItems = selected.Select(ToClipboardItem).ToList();
+            _clipboardCut = cut;
+            _clipboardSerial = _serial;
+            UpdateClipboardButtons();
+
+            ShowActionTip((cut ? "已剪切 " : "已复制 ") + _clipboardItems.Count
+                + " 项，进入目标文件夹后右键粘贴", true);
+        }
+
+        /// <summary>选中条目转换成剪贴板项；应用列表里的应用行按 /data/data/包名 处理。</summary>
+        private ClipboardItem ToClipboardItem(DeviceFileEntry entry)
+        {
+            if (entry.Package != null)
+            {
+                return new ClipboardItem
+                {
+                    FullPath = "/data/data/" + entry.Package,
+                    Name = entry.Package,
+                    IsDirectory = true,
+                    IsLink = false,
+                    LinkTarget = null,
+                    // root 设备用普通 shell 直接读，不必切到 run-as 身份
+                    RunAsPackage = _rootShell ? null : entry.Package
+                };
+            }
+
+            return new ClipboardItem
+            {
+                FullPath = entry.FullPath,
+                Name = entry.Name,
+                IsDirectory = entry.IsDirectory,
+                IsLink = entry.IsLink,
+                LinkTarget = entry.LinkTarget,
+                RunAsPackage = _runAsPackage
+            };
+        }
+
+        /// <summary>粘贴目标：单选了一个文件夹就粘进它，否则粘到当前目录。</summary>
+        private string PasteTargetFolder()
+        {
+            if (fileList.SelectedItems != null && fileList.SelectedItems.Count == 1)
+            {
+                DeviceFileEntry selected = fileList.SelectedItem as DeviceFileEntry;
+                if (selected != null && selected.Package == null && selected.IsDirectory)
+                {
+                    return selected.FullPath;
+                }
+            }
+            return _currentPath;
+        }
+
+        private void paste_Click(object sender, RoutedEventArgs e)
+        {
+            if (_busy || _inPackageList) return;
+            if (_clipboardItems == null || _clipboardItems.Count == 0)
+            {
+                ShowActionTip("剪贴板里没有可粘贴的项目", false);
+                return;
+            }
+            if (!string.Equals(_clipboardSerial, _serial, StringComparison.Ordinal))
+            {
+                _clipboardItems = null;
+                UpdateClipboardButtons();
+                ShowActionTip("剪贴板内容来自其它设备，已失效", false);
+                return;
+            }
+
+            string targetFolder = PasteTargetFolder();
+            string targetNorm = NormalizeRootPath(targetFolder);
+
+            foreach (ClipboardItem item in _clipboardItems)
+            {
+                if (!item.IsDirectory) continue;
+                string sourceNorm = NormalizeRootPath(item.FullPath);
+                if (IsSameOrDescendant(targetNorm, sourceNorm))
+                {
+                    ShowActionTip("不能把文件夹粘贴到它自己或它的子目录中", false);
+                    return;
+                }
+            }
+
+            if (_clipboardCut && _clipboardItems.All(o =>
+                    string.Equals(NormalizeRootPath(DeviceFileService.ParentPath(o.FullPath)),
+                        targetNorm, StringComparison.Ordinal)))
+            {
+                ShowActionTip("源文件已经在这个文件夹里，无需粘贴", false);
+                return;
+            }
+
+            RunClipboardPaste(targetFolder, _runAsPackage);
+        }
+
+        /// <summary>把 /sdcard 与 /storage/emulated/0 这类等价路径归一到同一写法再比较。</summary>
+        private static string NormalizeRootPath(string path)
+        {
+            string value = DeviceFileService.Normalize(path);
+            const string Emulated = "/storage/emulated/0";
+            const string SelfPrimary = "/storage/self/primary";
+            const string Sdcard = "/sdcard";
+
+            if (string.Equals(value, Emulated, StringComparison.Ordinal)
+                || string.Equals(value, SelfPrimary, StringComparison.Ordinal))
+            {
+                return Sdcard;
+            }
+            if (value.StartsWith(Emulated + "/", StringComparison.Ordinal))
+            {
+                return Sdcard + value.Substring(Emulated.Length);
+            }
+            if (value.StartsWith(SelfPrimary + "/", StringComparison.Ordinal))
+            {
+                return Sdcard + value.Substring(SelfPrimary.Length);
+            }
+            return value;
+        }
+
+        private static bool IsSameOrDescendant(string path, string ancestor)
+        {
+            if (string.Equals(path, ancestor, StringComparison.Ordinal)) return true;
+            if (ancestor == "/") return path.StartsWith("/", StringComparison.Ordinal);
+            return path.StartsWith(ancestor + "/", StringComparison.Ordinal);
+        }
+
+        /// <summary>
+        /// 在设备端逐条目复制或移动：扫描源树、逐项询问冲突、复制，剪切在全部复制成功后删除源。
+        /// 不经过本机磁盘，进度与取消复用传输条。
+        /// </summary>
+        private void RunClipboardPaste(string targetFolder, string targetPackage)
+        {
+            List<ClipboardItem> items = new List<ClipboardItem>(_clipboardItems);
+            bool isCut = _clipboardCut;
+            string action = isCut ? "移动" : "复制";
+
+            _busy = true;
+            _cancelRequested = false;
+            _conflictAll = null;
+            _lastProgressTick = unchecked(Environment.TickCount - 1000);
+            SetBusyUi(true, action + "中…");
+            SetProgressBusy(true);
+
+            var thread = new Thread(() =>
+            {
+                var stats = new TransferStats();
+                var failed = new List<string>();
+                bool sourcesDeleted = false;
+                bool cancelled = false;
+
+                _service.BeginBatch();
+                _service.ResolveConflict = info =>
+                {
+                    try
+                    {
+                        return Dispatcher.Invoke(new Func<ConflictAction>(() => AskConflict(info)));
+                    }
+                    catch (Exception)
+                    {
+                        // 窗口已关闭或调度器已停止：按跳过处理，不要让后台线程崩掉
+                        return ConflictAction.Skip;
+                    }
+                };
+
+                try
+                {
+                    if (!_service.CanWritePath(targetFolder, targetPackage))
+                    {
+                        failed.Add("目标文件夹不可写：" + targetFolder);
+                        stats.Failed = failed.Count;
+                    }
+                    else
+                    {
+                        UpdateStatus(action + "前统计文件…");
+                        var entries = new List<DeviceCopyEntry>();
+                        foreach (ClipboardItem item in items)
+                        {
+                            if (_cancelRequested) break;
+
+                            string scanError;
+                            List<DeviceCopyEntry> part = _service.ScanCopy(
+                                item.FullPath, item.IsDirectory, item.IsLink, item.LinkTarget,
+                                DeviceFileService.JoinDevicePath(targetFolder, item.Name),
+                                item.RunAsPackage, targetPackage, isCut, out scanError);
+
+                            if (!string.IsNullOrEmpty(scanError))
+                            {
+                                failed.Add(item.Name + "：" + scanError);
+                                continue;
+                            }
+                            entries.AddRange(part);
+                        }
+
+                        stats.Total = entries.Count;
+                        stats.TotalFiles = entries.Count(o => !o.IsDirectory);
+                        stats.TotalDirs = stats.Total - stats.TotalFiles;
+                        stats.Failed = failed.Count;
+                        UpdateProgressTotal(stats.Total);
+
+                        foreach (DeviceCopyEntry entry in entries)
+                        {
+                            if (_cancelRequested) break;
+
+                            string entryName = DeviceFileService.Normalize(entry.SourcePath);
+                            int slash = entryName.LastIndexOf('/');
+                            if (slash >= 0) entryName = entryName.Substring(slash + 1);
+
+                            string message;
+                            TransferOutcome outcome = _service.CopyEntryDevice(entry, out message);
+
+                            if (entry.IsDirectory)
+                            {
+                                if (_cancelRequested) break;
+
+                                if (outcome == TransferOutcome.Failed)
+                                {
+                                    failed.Add(entryName + "：" + message);
+                                    stats.Failed = failed.Count;
+                                }
+                                else if (entry.TargetExisted)
+                                {
+                                    stats.ExistedDirectories++;
+                                }
+                                else
+                                {
+                                    stats.AddedDirectories++;
+                                }
+
+                                stats.Done++;
+                                stats.DoneDirs++;
+                                ReportProgress(action, entryName, stats);
+                                continue;
+                            }
+
+                            if (_cancelRequested) break;
+
+                            stats.Done++;
+                            stats.DoneFiles++;
+                            if (outcome == TransferOutcome.Skipped) stats.Skipped++;
+                            else if (outcome == TransferOutcome.Overwritten) stats.Overwritten++;
+                            else if (outcome == TransferOutcome.KeptBoth) stats.KeptBoth++;
+                            else if (outcome == TransferOutcome.Success) stats.Added++;
+                            else if (outcome == TransferOutcome.Failed)
+                            {
+                                failed.Add(entryName + "：" + message);
+                            }
+
+                            stats.Failed = failed.Count;
+                            ReportProgress(action, entryName, stats);
+                        }
+
+                        cancelled = _cancelRequested;
+
+                        // 剪切：只有全部条目都复制成功且没有被跳过、取消，才删除源文件，
+                        // 否则保留全部源，避免半移动状态让用户分不清哪些文件还在
+                        if (isCut && !cancelled && failed.Count == 0 && stats.Skipped == 0)
+                        {
+                            UpdateStatus("正在删除源文件…");
+                            bool deleteFailed = false;
+                            foreach (ClipboardItem item in items)
+                            {
+                                if (_cancelRequested)
+                                {
+                                    cancelled = true;
+                                    break;
+                                }
+
+                                string deleteError;
+                                if (!_service.DeleteAs(item.FullPath, item.RunAsPackage, out deleteError))
+                                {
+                                    deleteFailed = true;
+                                    failed.Add(item.Name + "：" + deleteError);
+                                }
+                            }
+                            sourcesDeleted = !cancelled && !deleteFailed;
+                        }
+                    }
+                }
+                finally
+                {
+                    _service.ResolveConflict = null;
+                }
+
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    if (_closed) return;
+
+                    _busy = false;
+                    _cancelRequested = false;
+                    _conflictAll = null;
+                    SetBusyUi(false, null);
+                    SetProgressBusy(false);
+
+                    string progress;
+                    if (stats.TotalFiles + stats.TotalDirs > 0)
+                    {
+                        var parts = new List<string>();
+                        if (stats.TotalFiles > 0)
+                            parts.Add("文件 " + stats.DoneFiles + "/" + stats.TotalFiles);
+                        if (stats.TotalDirs > 0)
+                            parts.Add("文件夹 " + stats.DoneDirs + "/" + stats.TotalDirs);
+                        progress = string.Join("，", parts);
+                    }
+                    else
+                    {
+                        progress = stats.Total > 0 ? stats.Done + "/" + stats.Total : "无可处理项目";
+                    }
+
+                    string summary = (cancelled ? action + "已取消" : action + "完成")
+                        + "（" + progress + "）";
+
+                    var added = new List<string>();
+                    if (stats.Added > 0) added.Add("新增 " + stats.Added + " 个文件");
+                    if (stats.AddedDirectories > 0) added.Add("新建 " + stats.AddedDirectories + " 个文件夹");
+                    if (added.Count > 0) summary += "，" + string.Join("、", added);
+                    if (stats.ExistedDirectories > 0)
+                        summary += "，" + stats.ExistedDirectories + " 个文件夹已存在";
+                    if (stats.Overwritten > 0) summary += "，已覆盖 " + stats.Overwritten + " 个文件";
+                    if (stats.KeptBoth > 0) summary += "，已重命名 " + stats.KeptBoth + " 个文件";
+                    if (stats.Skipped > 0) summary += "，已跳过 " + stats.Skipped + " 个文件";
+                    if (stats.Failed > 0) summary += "，失败 " + stats.Failed + " 项";
+                    if (isCut && sourcesDeleted) summary += "，已删除 " + items.Count + " 个源项目";
+                    else if (isCut && !sourcesDeleted) summary += "，源文件已保留";
+                    SetStatus(summary);
+
+                    if (failed.Count > 0)
+                    {
+                        Dialogs.Show(
+                            "以下项目" + action + "失败：\r\n\r\n" + string.Join("\r\n", failed.Take(10)),
+                            "提示", MessageBoxImage.Warning, this);
+                    }
+                    else
+                    {
+                        ShowActionTip(summary, true);
+                    }
+
+                    if (isCut && sourcesDeleted)
+                    {
+                        _clipboardItems = null;
+                        _clipboardCut = false;
+                        UpdateClipboardButtons();
+                    }
+
+                    if (!_inPackageList) Navigate(_currentPath);
+                }));
+            })
+            {
+                IsBackground = true,
+                Name = "file-clipboard"
+            };
+            thread.Start();
+        }
+
         private void rename_Click(object sender, RoutedEventArgs e)
         {
             if (_busy || _inPackageList) return;
@@ -2024,7 +2741,8 @@ namespace AdbTools.FileBrowser
 
         #region 《应用私有数据（run-as）》
 
-        private void appData_Click(object sender, RoutedEventArgs e)
+        /// <summary>从位置下拉进入应用私有数据列表；从普通目录点进来时记住返回位置。</summary>
+        private void OpenAppDataList()
         {
             if (_busy) return;
 
@@ -2032,14 +2750,14 @@ namespace AdbTools.FileBrowser
             {
                 _packageListReturnPath = _currentPath;
             }
-            // 主动点按钮：重新读取（应用有安装/卸载时能刷新）
+            // 主动进入：重新读取（应用有安装/卸载时能刷新）
             ShowPackageList(true);
         }
 
         /// <summary>
         /// 显示应用列表。<paramref name="reload"/> = false 时直接用上次的结果
         /// （从应用目录返回时用：不必重新探测，几乎瞬间回到列表）；
-        /// 点「应用数据」按钮、刷新、前往等主动操作传 true。
+        /// 点「应用私有数据」菜单项、刷新、前往等主动操作传 true。
         /// </summary>
         private void ShowPackageList(bool reload)
         {
@@ -2053,6 +2771,7 @@ namespace AdbTools.FileBrowser
                 _appListEntryPackage = null;
                 pathBox.Text = AppListPathText;
                 UpdateUpButton();
+                UpdateLocationButton();
                 ApplyPackageFilter();
                 return;
             }
@@ -2062,6 +2781,7 @@ namespace AdbTools.FileBrowser
             ExitAppData();
             _appListEntryPackage = null;
             UpdateUpButton();
+            UpdateLocationButton();
             StopPackageResolver();
             HideListNotice();
             pathBox.Text = AppListPathText;
@@ -2762,6 +3482,21 @@ namespace AdbTools.FileBrowser
         /// 与资源管理器一致：右键未选中的行 → 只选中它；右键已选中的行 → 保持多选不动；
         /// 右键空白 → 清空选择。菜单里的操作对象始终取 <see cref="_contextEntry"/>。
         /// </summary>
+        /// <summary>
+        /// 空目录 / 错误提示层盖住了列表，右键时在这里弹出同一份文件菜单，
+        /// 否则空目录里无法粘贴、上传或新建文件夹。
+        /// </summary>
+        private void listNotice_MouseRightButtonUp(object sender, MouseButtonEventArgs e)
+        {
+            HideImagePreview();
+            _contextEntry = null;
+            fileList.UnselectAll();
+
+            fileContextMenu.PlacementTarget = listNotice;
+            fileContextMenu.IsOpen = true;
+            e.Handled = true;
+        }
+
         private void fileList_PreviewMouseRightButtonDown(object sender, MouseButtonEventArgs e)
         {
             DependencyObject source = e.OriginalSource as DependencyObject;
@@ -2823,8 +3558,8 @@ namespace AdbTools.FileBrowser
                 ctxDownloadMenuItem.Header = "下载到电脑";
             }
 
-            // 当前文件夹组：上传与新建落到当前目录，与选中了哪些项无关
-            ctxSepFileOps.Visibility = fileMode && hasTarget ? Visibility.Visible : Visibility.Collapsed;
+            // 当前文件夹组：上传、新建与粘贴落到当前目录或选中的文件夹，与选中了哪些项无关
+            ctxSepFileOps.Visibility = fileMode ? Visibility.Visible : Visibility.Collapsed;
             ctxFolderGroupMenuItem.Visibility = fileMode ? Visibility.Visible : Visibility.Collapsed;
             ctxFolderGroupText.Text = "当前文件夹 · " + DirectoryLabel(_currentPath);
             ctxFolderGroupMenuItem.ToolTip = _currentPath;
@@ -2837,14 +3572,38 @@ namespace AdbTools.FileBrowser
             ctxUploadFolderMenuItem.IsEnabled = idle;
             ctxNewFolderMenuItem.IsEnabled = idle;
 
-            // 选中项组：重命名只支持单选，删除支持多选
+            bool clipboardValid = _clipboardItems != null && _clipboardItems.Count > 0
+                && string.Equals(_clipboardSerial, _serial, StringComparison.Ordinal);
+            ctxPasteMenuItem.Visibility = uploadVisibility;
+            ctxPasteMenuItem.IsEnabled = idle && clipboardValid;
+            ctxPasteMenuItem.Header = clipboardValid
+                ? "粘贴（" + _clipboardItems.Count + " 项）"
+                : "粘贴";
+            ctxPasteMenuItem.ToolTip = clipboardValid
+                ? (_clipboardCut ? "把剪切的 " : "把复制的 ") + _clipboardItems.Count
+                    + " 个项目粘贴到 " + PasteTargetFolder()
+                : "剪贴板里没有可粘贴的项目";
+
+            // 选中项组：重命名只支持单选，删除、复制、剪切支持多选
             bool selectionGroup = fileMode && hasTarget;
-            ctxSepEdit.Visibility = selectionGroup ? Visibility.Visible : Visibility.Collapsed;
-            ctxSelectionGroupMenuItem.Visibility = selectionGroup ? Visibility.Visible : Visibility.Collapsed;
+            // 应用列表里的应用行同样可以复制 / 剪切单个应用的数据目录
+            bool clipboardGroup = hasTarget && (fileMode || isAppRow);
+            ctxSepEdit.Visibility = clipboardGroup ? Visibility.Visible : Visibility.Collapsed;
+            ctxSelectionGroupMenuItem.Visibility = clipboardGroup ? Visibility.Visible : Visibility.Collapsed;
             ctxRenameMenuItem.Visibility = uploadVisibility;
             ctxDeleteMenuItem.Visibility = uploadVisibility;
             ctxRenameMenuItem.IsEnabled = idle && singleSelection;
             ctxDeleteMenuItem.IsEnabled = idle;
+
+            // 符号链接按链接本身复制，不跟随目标；从应用私有目录进入的应用列表只允许单选后复制或剪切
+            ctxCopyItemsMenuItem.Visibility = clipboardGroup ? Visibility.Visible : Visibility.Collapsed;
+            ctxCutItemsMenuItem.Visibility = ctxCopyItemsMenuItem.Visibility;
+            List<DeviceFileEntry> clipboardSelection = hasTarget
+                ? fileList.SelectedItems.Cast<DeviceFileEntry>().ToList()
+                : new List<DeviceFileEntry>();
+            bool canClipSelection = idle && CanClipboardSelection(clipboardSelection);
+            ctxCopyItemsMenuItem.IsEnabled = canClipSelection;
+            ctxCutItemsMenuItem.IsEnabled = canClipSelection;
 
             // 复制：只作用于选中项，提供条目名与含文件名的完整路径，多选时无法确定复制哪一个
             ctxCopyNameMenuItem.Visibility = selectionGroup ? Visibility.Visible : Visibility.Collapsed;
@@ -2852,14 +3611,14 @@ namespace AdbTools.FileBrowser
             ctxCopyNameMenuItem.IsEnabled = idle && singleSelection;
             ctxCopyPathMenuItem.IsEnabled = idle && singleSelection;
 
-            if (selectionGroup)
+            if (clipboardGroup)
             {
                 ctxSelectionGroupText.Text = selectedCount > 1
                     ? "选中项 · " + selectedCount + " 项"
                     : "选中项 · " + target.Name;
                 ctxSelectionGroupMenuItem.ToolTip = selectedCount > 1
                     ? "已选 " + selectedCount + " 项"
-                    : target.FullPath;
+                    : (isAppRow ? "/data/data/" + target.Package : target.FullPath);
             }
 
             ctxSepPackage.Visibility = fileMode || hasTarget ? Visibility.Visible : Visibility.Collapsed;
@@ -3089,9 +3848,26 @@ namespace AdbTools.FileBrowser
         /// <summary>把服务层返回的原因归纳成一句话标题。</summary>
         private static string MapErrorTitle(string error)
         {
-            if (error.IndexOf("run-as", StringComparison.OrdinalIgnoreCase) >= 0) return "应用数据不可访问";
+            if (error.IndexOf("run-as", StringComparison.OrdinalIgnoreCase) >= 0
+                || error.IndexOf("调试包", StringComparison.Ordinal) >= 0
+                || error.IndexOf("应用不存在", StringComparison.Ordinal) >= 0)
+            {
+                return "应用数据不可访问";
+            }
+            if (error.IndexOf("设备已断开", StringComparison.Ordinal) >= 0
+                || error.IndexOf("设备已离线", StringComparison.Ordinal) >= 0
+                || error.IndexOf("设备未连接", StringComparison.Ordinal) >= 0
+                || error.IndexOf("未授权调试", StringComparison.Ordinal) >= 0
+                || error.IndexOf("连接已断开", StringComparison.Ordinal) >= 0)
+            {
+                return "设备已断开";
+            }
             if (error.IndexOf("权限", StringComparison.Ordinal) >= 0) return "没有访问权限";
+            if (error.IndexOf("只读", StringComparison.Ordinal) >= 0) return "该分区只读";
+            if (error.IndexOf("空间不足", StringComparison.Ordinal) >= 0) return "设备存储空间不足";
+            if (error.IndexOf("缺少所需命令", StringComparison.Ordinal) >= 0) return "设备缺少所需命令";
             if (error.IndexOf("不存在", StringComparison.Ordinal) >= 0) return "目录不存在或已被删除";
+            if (error.IndexOf("不是文件夹", StringComparison.Ordinal) >= 0) return "目标不是文件夹";
             if (error.IndexOf("超时", StringComparison.Ordinal) >= 0) return "设备响应超时";
             if (error.IndexOf("device", StringComparison.OrdinalIgnoreCase) >= 0
                 && error.IndexOf("not found", StringComparison.OrdinalIgnoreCase) >= 0)
@@ -3166,6 +3942,65 @@ namespace AdbTools.FileBrowser
             downloadButton.IsEnabled = enabled;
             renameButton.IsEnabled = enabled;
             deleteButton.IsEnabled = enabled;
+            UpdateClipboardButtons();
+        }
+
+        /// <summary>
+        /// 工具栏剪切 / 复制 / 粘贴的可用状态：复制与剪切要求选中了可操作的文件条目，
+        /// 粘贴要求剪贴板里有本机的内容；应用列表里与传输进行中一律禁用。
+        /// </summary>
+        private void UpdateClipboardButtons()
+        {
+            if (copyButton == null || cutButton == null || pasteButton == null) return;
+
+            bool fileMode = !_busy;
+            List<DeviceFileEntry> selected = fileMode ? SelectedEntries() : new List<DeviceFileEntry>();
+            bool canClip = fileMode && CanClipboardSelection(selected);
+            copyButton.IsEnabled = canClip;
+            cutButton.IsEnabled = canClip;
+
+            bool clipboardValid = _clipboardItems != null && _clipboardItems.Count > 0
+                && string.Equals(_clipboardSerial, _serial, StringComparison.Ordinal);
+            pasteButton.IsEnabled = fileMode && !_inPackageList && clipboardValid;
+            pasteButton.ToolTip = clipboardValid
+                ? (_clipboardCut ? "把剪切的 " : "把复制的 ") + _clipboardItems.Count
+                    + " 个项目粘贴到 " + PasteTargetFolder() + "（Ctrl+V）"
+                : "粘贴剪贴板里的项目到当前文件夹或选中的文件夹（Ctrl+V）";
+
+            string copyTip = "复制选中的文件或文件夹（Ctrl+C）";
+            string cutTip = "剪切选中的文件或文件夹（Ctrl+X）";
+            if (_inPackageList)
+            {
+                if (selected.Count > 1)
+                {
+                    copyTip = "应用列表一次只能复制一个应用，请单选后再复制";
+                    cutTip = "应用列表一次只能剪切一个应用，请单选后再剪切";
+                }
+                else if (selected.Count == 1 && !selected[0].CanOpen)
+                {
+                    copyTip = "该应用不可访问，无法复制其私有数据";
+                    cutTip = "该应用不可访问，无法剪切其私有数据";
+                }
+            }
+            copyButton.ToolTip = copyTip;
+            cutButton.ToolTip = cutTip;
+        }
+
+        /// <summary>
+        /// 选中项能否放入设备内剪贴板：仅从应用私有目录跳转得到的应用列表受限，
+        /// 不管是否 root 都只能单选可访问的应用；通过浏览目录进入的任意真实路径，
+        /// 包括 root 下的 /data/data 与包目录，均不受限。
+        /// </summary>
+        private bool CanClipboardSelection(List<DeviceFileEntry> selected)
+        {
+            if (selected == null || selected.Count == 0) return false;
+            if (_inPackageList)
+            {
+                return selected.Count == 1
+                    && selected[0].Package != null
+                    && selected[0].CanOpen;
+            }
+            return !selected.Any(o => o.Package != null);
         }
 
         private void SetBusyUi(bool busy, string text)
@@ -3174,6 +4009,7 @@ namespace AdbTools.FileBrowser
             cancelButton.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
             if (!busy) transferProgressText.Text = string.Empty;
             if (text != null) SetStatus(text);
+            UpdateClipboardButtons();
         }
 
         private void SetStatus(string text)
@@ -3225,6 +4061,7 @@ namespace AdbTools.FileBrowser
         {
             if (_closed) return;
             UpdateCountStatus();
+            UpdateClipboardButtons();
         }
 
         /// <summary>传输过程中频繁刷新状态文本，避免跨线程操作控件。</summary>
@@ -3289,6 +4126,17 @@ namespace AdbTools.FileBrowser
                 RunAsPackage = runAsPackage;
                 TreeTransfer = treeTransfer;
             }
+        }
+
+        /// <summary>设备内剪贴板里的一个条目，记录复制或剪切时所在的身份。</summary>
+        private sealed class ClipboardItem
+        {
+            public string FullPath { get; set; }
+            public string Name { get; set; }
+            public bool IsDirectory { get; set; }
+            public bool IsLink { get; set; }
+            public string LinkTarget { get; set; }
+            public string RunAsPackage { get; set; }
         }
 
         #endregion
