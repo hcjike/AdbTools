@@ -136,6 +136,11 @@ namespace AdbTools.FileBrowser
     /// <summary>文件夹递归统计结果，大小按逻辑字节与磁盘占用分别记录。</summary>
     public sealed class DeviceTreeStats
     {
+        public DeviceTreeStats()
+        {
+            InaccessiblePaths = new List<string>();
+        }
+
         public long LogicalBytes { get; set; }
         public long DiskBytes { get; set; }
         public int FileCount { get; set; }
@@ -150,6 +155,9 @@ namespace AdbTools.FileBrowser
 
         /// <summary>统计成功但存在无法访问的子项时的提示。</summary>
         public string Warning { get; set; }
+
+        /// <summary>无权限访问的具体路径，供界面悬停展示。</summary>
+        public List<string> InaccessiblePaths { get; set; }
     }
 
     /// <summary>路径所在分区的容量信息，字节为单位。</summary>
@@ -283,6 +291,26 @@ namespace AdbTools.FileBrowser
             string text = (output ?? string.Empty) + "\n" + (error ?? string.Empty);
             return text.IndexOf("permission denied", StringComparison.OrdinalIgnoreCase) >= 0
                 || text.IndexOf("operation not permitted", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        /// <summary>从 du/find 的英文报错里尽量取出具体路径，取不到返回 null。</summary>
+        private static string ExtractInaccessiblePath(string line)
+        {
+            if (string.IsNullOrEmpty(line)) return null;
+
+            int firstQuote = line.IndexOf('\'');
+            int lastQuote = line.LastIndexOf('\'');
+            if (firstQuote >= 0 && lastQuote > firstQuote)
+                return line.Substring(firstQuote + 1, lastQuote - firstQuote - 1);
+
+            int du = line.IndexOf("du:", StringComparison.OrdinalIgnoreCase);
+            string rest = du >= 0 ? line.Substring(du + 3).Trim() : line;
+            int marker = rest.IndexOf("cannot access ", StringComparison.OrdinalIgnoreCase);
+            if (marker >= 0) rest = rest.Substring(marker + "cannot access ".Length).Trim();
+
+            int colon = rest.LastIndexOf(':');
+            if (colon > 0) rest = rest.Substring(0, colon).Trim();
+            return string.IsNullOrEmpty(rest) ? null : rest;
         }
 
         private static List<DeviceFileEntry> ParseListing(string parent, string output)
@@ -3006,6 +3034,11 @@ namespace AdbTools.FileBrowser
         /// </summary>
         public DeviceTreeStats ScanTree(string path, string package, Func<bool> cancelled, out string error)
         {
+            return ScanTree(path, package, cancelled, false, out error);
+        }
+
+        private DeviceTreeStats ScanTree(string path, string package, Func<bool> cancelled, bool elevated, out string error)
+        {
             error = null;
             string target = Quote(Normalize(path));
 
@@ -3019,7 +3052,9 @@ namespace AdbTools.FileBrowser
                 + "echo @@END";
 
             string shellError;
-            string output = RunShellIsolatedForPath(AsPackageScript(script, package), path, package, 300000, cancelled, out shellError);
+            string output = elevated
+                ? RunElevatedShellIsolated(AsPackageScript(script, package), 300000, cancelled, out shellError)
+                : RunShellIsolatedForPath(AsPackageScript(script, package), path, package, 300000, cancelled, out shellError);
             var stats = new DeviceTreeStats();
             if (output == null)
             {
@@ -3071,13 +3106,26 @@ namespace AdbTools.FileBrowser
                                 hasDisk = true;
                             }
                         }
-                        else if (section == "@@SB" && logicalProblem == null)
+                        else
                         {
-                            logicalProblem = line;
-                        }
-                        else if (section == "@@SK" && firstProblem == null)
-                        {
-                            firstProblem = line;
+                            string inaccessiblePath = ExtractInaccessiblePath(line);
+                            if (!string.IsNullOrEmpty(inaccessiblePath)
+                                && !stats.InaccessiblePaths.Contains(inaccessiblePath))
+                            {
+                                stats.InaccessiblePaths.Add(inaccessiblePath);
+                            }
+                            if (LooksLikePermissionFailure(line, null))
+                            {
+                                if (section == "@@SB")
+                                {
+                                    if (logicalProblem == null) logicalProblem = line;
+                                    if (firstProblem == null) firstProblem = line;
+                                }
+                                else if (section == "@@SK" && firstProblem == null)
+                                {
+                                    firstProblem = line;
+                                }
+                            }
                         }
                         break;
                     }
@@ -3159,6 +3207,15 @@ namespace AdbTools.FileBrowser
             }
             if (firstProblem != null)
             {
+                // 只有普通身份真的撞到权限错误才重试提权；root shell 或普通目录不付这次成本。
+                if (!elevated && LooksLikePermissionFailure(firstProblem, null))
+                {
+                    string elevatedError;
+                    DeviceTreeStats elevatedStats = ScanTree(path, package, cancelled, true, out elevatedError);
+                    if (elevatedStats != null && elevatedStats.Error == null && !elevatedStats.Incomplete)
+                        return elevatedStats;
+                }
+
                 stats.Incomplete = true;
                 stats.Warning = ErrorText.Describe(firstProblem, "部分子目录无法访问");
             }

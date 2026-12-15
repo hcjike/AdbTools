@@ -7,7 +7,8 @@
         WindowStartupLocation="CenterScreen" Background="Transparent" FontSize="13"
         WindowStyle="None" AllowsTransparency="True" ResizeMode="CanResize"
         Loaded="Window_Loaded" Closing="Window_Closing" Closed="Window_Closed"
-        PreviewKeyDown="Window_PreviewKeyDown">
+        PreviewKeyDown="Window_PreviewKeyDown"
+        PreviewMouseDown="Window_PreviewMouseDown">
     <Window.Resources>
         <!-- 工具栏按钮：全局蓝底白字圆角风格，统一字体大小 -->
         <Style TargetType="{x:Type Button}" BasedOn="{StaticResource UserButtonStyle}">

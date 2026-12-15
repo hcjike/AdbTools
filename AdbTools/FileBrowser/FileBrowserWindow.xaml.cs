@@ -166,6 +166,25 @@ namespace AdbTools.FileBrowser
         /// </summary>
         private string _appListEntryPackage;
 
+        /// <summary>历史返回条目：普通路径需要连同身份一起还原，应用列表用单独标记。</summary>
+        private sealed class NavHistoryEntry
+        {
+            public string Path;
+            public bool FromPackageList;
+            public string RunAsPackage;
+            public string AppListEntryPackage;
+            public double ScrollOffset;
+        }
+
+        /// <summary>双击进入新目录时记录的上层位置；切换位置根目录时清空。</summary>
+        private readonly Stack<NavHistoryEntry> _navHistory = new Stack<NavHistoryEntry>();
+
+        /// <summary>双击导航在途标记：避免列表尚未更新时再次压栈或后退。</summary>
+        private bool _navInFlight;
+
+        /// <summary>后退时待恢复的列表滚动位置； Navigate 完成后消费。</summary>
+        private double? _pendingScrollRestore;
+
         /// <summary>
         /// 当前设备的 adb shell 是否已经是 root（adb root 过的设备、部分模拟器）。
         /// 这种设备所有应用目录都能直接读，不必用 run-as，也不需要提示需要 root。
@@ -418,12 +437,16 @@ namespace AdbTools.FileBrowser
                     if (_closed) return;
 
                     _currentPath = target;
+                    _navInFlight = false;
                     _currentPathInaccessible = !string.IsNullOrEmpty(error);
                     pathBox.Text = target;
                     UpdateUpButton();
                     UpdateLocationButton();
                     _baseEntries = entries;
                     SortAndBind();
+                    double? restoreScroll = _pendingScrollRestore;
+                    _pendingScrollRestore = null;
+                    if (restoreScroll.HasValue) RestoreListScroll(restoreScroll.Value);
                     // 首屏已经渲染，此时再后台探测存储卷，不再和列目录抢设备资源
                     if (!_initialStorageProbeDone)
                     {
@@ -645,6 +668,8 @@ namespace AdbTools.FileBrowser
                 {
                     locationPopup.IsOpen = false;
                     if (_busy) return;
+                    // 切换位置根目录等于重新开始浏览，之前的上层记录不再适用
+                    _navHistory.Clear();
                     if (target.OpensAppData)
                     {
                         OpenAppDataList();
@@ -806,7 +831,98 @@ namespace AdbTools.FileBrowser
 
         private void up_Click(object sender, RoutedEventArgs e)
         {
-            GoUp();
+            GoBack();
+        }
+
+        private static ScrollViewer FindScrollViewer(DependencyObject root)
+        {
+            if (root == null) return null;
+            int count = VisualTreeHelper.GetChildrenCount(root);
+            for (int i = 0; i < count; i++)
+            {
+                DependencyObject child = VisualTreeHelper.GetChild(root, i);
+                ScrollViewer viewer = child as ScrollViewer;
+                if (viewer != null) return viewer;
+                viewer = FindScrollViewer(child);
+                if (viewer != null) return viewer;
+            }
+            return null;
+        }
+
+        private double CurrentListScrollOffset()
+        {
+            ScrollViewer viewer = FindScrollViewer(fileList);
+            return viewer == null ? 0 : viewer.VerticalOffset;
+        }
+
+        private void RestoreListScroll(double offset)
+        {
+            // 立即布局并定位，不排队到后台优先级；ScrollToVerticalOffset 本身无动画，
+            // 在同一帧里完成就不会让用户看到滚动过程。数据仍照常重新请求。
+            fileList.UpdateLayout();
+            ScrollViewer viewer = FindScrollViewer(fileList);
+            if (viewer == null) return;
+            viewer.UpdateLayout();
+            viewer.ScrollToVerticalOffset(offset);
+        }
+
+        /// <summary>记录跳转前的位置；只用于双击进入目录，不用在刷新和原地操作上。</summary>
+        private NavHistoryEntry CaptureNavEntry()
+        {
+            if (_inPackageList)
+            {
+                return new NavHistoryEntry
+                {
+                    Path = _packageListReturnPath,
+                    FromPackageList = true,
+                    RunAsPackage = _runAsPackage,
+                    AppListEntryPackage = _appListEntryPackage,
+                    ScrollOffset = CurrentListScrollOffset()
+                };
+            }
+            return new NavHistoryEntry
+            {
+                Path = _currentPath,
+                RunAsPackage = _runAsPackage,
+                AppListEntryPackage = _appListEntryPackage,
+                ScrollOffset = CurrentListScrollOffset()
+            };
+        }
+
+        private void PushNavHistory()
+        {
+            if (_busy || _navInFlight) return;
+            _navHistory.Push(CaptureNavEntry());
+            _navInFlight = true;
+        }
+
+        /// <summary>优先回到历史位置；没有历史时保持原来的“返回上一级”行为。</summary>
+        private void GoBack()
+        {
+            if (_busy || _navInFlight) return;
+            if (_navHistory.Count == 0)
+            {
+                GoUp();
+                return;
+            }
+
+            NavHistoryEntry entry = _navHistory.Pop();
+            if (entry.FromPackageList)
+            {
+                ShowPackageList(false);
+                RestoreListScroll(entry.ScrollOffset);
+                return;
+            }
+
+            if (string.IsNullOrEmpty(entry.RunAsPackage)) ExitAppData();
+            else
+            {
+                _runAsPackage = entry.RunAsPackage;
+                _service.RunAsPackage = entry.RunAsPackage;
+            }
+            _appListEntryPackage = entry.AppListEntryPackage;
+            _pendingScrollRestore = entry.ScrollOffset;
+            Navigate(entry.Path);
         }
 
         /// <summary>
@@ -875,10 +991,13 @@ namespace AdbTools.FileBrowser
 
             bool atRoot = !_inPackageList
                 && string.Equals(DeviceFileService.Normalize(_currentPath), "/", StringComparison.Ordinal);
-            upButton.IsEnabled = !atRoot;
-            upButton.ToolTip = atRoot
-                ? "已在根目录 /，没有上级目录"
-                : "返回上一级目录";
+            bool hasHistory = _navHistory.Count > 0;
+            upButton.IsEnabled = hasHistory || !atRoot;
+            upButton.ToolTip = hasHistory
+                ? "返回上一次位置"
+                : atRoot
+                    ? "已在根目录 /，没有上级目录"
+                    : "返回上一级目录";
         }
 
         private void go_Click(object sender, RoutedEventArgs e)
@@ -934,6 +1053,7 @@ namespace AdbTools.FileBrowser
 
             if (entry.IsDirectory)
             {
+                PushNavHistory();
                 Navigate(entry.FullPath);
                 return;
             }
@@ -944,6 +1064,7 @@ namespace AdbTools.FileBrowser
             {
                 if (entry.LinkTargetIsDirectory == true)
                 {
+                    PushNavHistory();
                     Navigate(entry.FullPath);
                 }
                 else if (entry.LinkTargetIsDirectory == false)
@@ -980,6 +1101,7 @@ namespace AdbTools.FileBrowser
 
                     if (isDirectory)
                     {
+                        PushNavHistory();
                         Navigate(entry.FullPath);
                     }
                     else
@@ -1012,6 +1134,15 @@ namespace AdbTools.FileBrowser
                 _runAsPackage, root, _deviceName);
             window.Owner = this;
             window.ShowDialog();
+        }
+
+        /// <summary>鼠标侧键下键（XButton1）作为后退快捷键，和工具栏后退按钮同一语义。</summary>
+        private void Window_PreviewMouseDown(object sender, MouseButtonEventArgs e)
+        {
+            if (e.ChangedButton != MouseButton.XButton1 || e.ButtonState != MouseButtonState.Pressed) return;
+
+            GoBack();
+            e.Handled = true;
         }
 
         /// <summary>
@@ -1072,7 +1203,7 @@ namespace AdbTools.FileBrowser
             }
             else if (e.Key == Key.Back)
             {
-                GoUp();
+                GoBack();
                 e.Handled = true;
             }
             else if (e.Key == Key.Delete)
@@ -3086,6 +3217,7 @@ namespace AdbTools.FileBrowser
         {
             if (string.IsNullOrEmpty(package) || _busy) return;
 
+            PushNavHistory();
             _inPackageList = false;
             _appListEntryPackage = package;
 

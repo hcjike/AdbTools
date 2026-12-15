@@ -740,8 +740,31 @@ namespace AdbTools.FileBrowser
             return _scanning ? "统计中…" : "未统计或已取消";
         }
 
+        /// <summary>“部分统计”徽标的悬停内容：列出探测到的无权限路径，最多 12 条。</summary>
+        private static string BuildInaccessibleTooltip(IEnumerable<DeviceTreeStats> statsList)
+        {
+            var paths = new List<string>();
+            foreach (DeviceTreeStats stats in statsList)
+            {
+                if (stats == null || stats.InaccessiblePaths == null) continue;
+                foreach (string path in stats.InaccessiblePaths)
+                {
+                    if (!string.IsNullOrEmpty(path) && !paths.Contains(path)) paths.Add(path);
+                }
+            }
+            if (paths.Count == 0) return null;
+
+            var builder = new StringBuilder();
+            builder.Append("无权限访问的路径：");
+            int limit = Math.Min(paths.Count, 12);
+            for (int i = 0; i < limit; i++) builder.AppendLine().Append("• ").Append(paths[i]);
+            if (paths.Count > limit) builder.AppendLine().Append("… 还有 ").Append(paths.Count - limit).Append(" 个");
+            return builder.ToString();
+        }
+
         private void UpdateStatsUi()
         {
+            statsStateText.ToolTip = null;
             if (_targets.Count == 0)
             {
                 statsCard.Visibility = Visibility.Collapsed;
@@ -784,6 +807,9 @@ namespace AdbTools.FileBrowser
                         bool empty = stats.FileCount == 0 && stats.DirCount == 0 && stats.LinkCount == 0;
                         statsStateText.Text = stats.Incomplete ? "部分已统计" : "统计完成";
                         statsStateText.Foreground = stats.Incomplete ? TextRead : TextWrite;
+                        statsStateText.ToolTip = stats.Incomplete
+                            ? BuildInaccessibleTooltip(new[] { stats })
+                            : null;
                         _statFields.Add(new PropertyField
                         {
                             Label = "逻辑大小",
@@ -876,6 +902,11 @@ namespace AdbTools.FileBrowser
                 {
                     statsStateText.Text = (incomplete || canceled) ? "部分完成" : "统计完成";
                     statsStateText.Foreground = (incomplete || canceled) ? TextRead : TextWrite;
+                    if (incomplete)
+                    {
+                        statsStateText.ToolTip = BuildInaccessibleTooltip(
+                            _statCandidates.Where(t => t.Stats != null).Select(t => t.Stats));
+                    }
                 }
             }
 
