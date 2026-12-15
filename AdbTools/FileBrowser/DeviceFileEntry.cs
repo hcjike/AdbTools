@@ -38,6 +38,15 @@ namespace AdbTools.FileBrowser
 
         public string Permissions { get; set; }
 
+        /// <summary>所有者，例如 root 或 u0_a123；未知时为空。</summary>
+        public string Owner { get; set; }
+
+        /// <summary>所属组，例如 root 或 sdcard_rw；未知时为空。</summary>
+        public string Group { get; set; }
+
+        /// <summary>硬链接数量；未知时为 0。</summary>
+        public int LinkCount { get; set; }
+
         /// <summary>
         /// 是否是可悬停预览的图片文件：按扩展名归类，目录与符号链接都不参与。
         /// </summary>

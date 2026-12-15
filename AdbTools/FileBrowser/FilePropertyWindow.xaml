@@ -1,0 +1,451 @@
+<Window x:Class="AdbTools.FileBrowser.FilePropertyWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        mc:Ignorable="d"
+        Title="属性" FontSize="13" Width="900" Height="690" MinWidth="780" MinHeight="580"
+        WindowStyle="None" AllowsTransparency="True" Background="Transparent"
+        ResizeMode="CanResize" WindowStartupLocation="CenterOwner"
+        ShowInTaskbar="False" UseLayoutRounding="True" SnapsToDevicePixels="True"
+        Loaded="Window_Loaded" Closed="Window_Closed" PreviewKeyDown="Window_PreviewKeyDown">
+
+    <Window.Resources>
+        <!-- 底部按钮：每个动作一种深色配色，视觉分量更清晰 -->
+        <Style x:Key="RefreshButtonStyle" TargetType="{x:Type Button}" BasedOn="{StaticResource UserButtonStyle}">
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="Background" Value="#FF1D4ED8"/>
+            <Setter Property="BorderBrush" Value="#FF1E3A8A"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Height" Value="36"/>
+            <Setter Property="Padding" Value="15,3"/>
+            <Setter Property="Margin" Value="0,0,8,0"/>
+        </Style>
+
+        <Style x:Key="CopyPropertyButtonStyle" TargetType="{x:Type Button}" BasedOn="{StaticResource UserButtonStyle}">
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="Background" Value="#FF6D28D9"/>
+            <Setter Property="BorderBrush" Value="#FF5B21B6"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Height" Value="36"/>
+            <Setter Property="Padding" Value="15,3"/>
+            <Setter Property="Margin" Value="0,0,8,0"/>
+        </Style>
+
+        <Style x:Key="CopyPathButtonStyle" TargetType="{x:Type Button}" BasedOn="{StaticResource UserButtonStyle}">
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="Background" Value="#FF047857"/>
+            <Setter Property="BorderBrush" Value="#FF065F46"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Height" Value="36"/>
+            <Setter Property="Padding" Value="15,3"/>
+            <Setter Property="Margin" Value="0,0,8,0"/>
+        </Style>
+
+        <Style x:Key="CloseActionButtonStyle" TargetType="{x:Type Button}" BasedOn="{StaticResource UserButtonStyle}">
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="Background" Value="#FF475569"/>
+            <Setter Property="BorderBrush" Value="#FF334155"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Height" Value="36"/>
+            <Setter Property="Padding" Value="18,3"/>
+        </Style>
+
+        <Style x:Key="CancelScanButtonStyle" TargetType="{x:Type Button}" BasedOn="{StaticResource UserButtonStyle}">
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="Background" Value="#FFEA580C"/>
+            <Setter Property="BorderBrush" Value="#FFC2410C"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Height" Value="26"/>
+            <Setter Property="Padding" Value="11,1"/>
+        </Style>
+
+        <Style x:Key="DetailItemStyle" TargetType="{x:Type ListViewItem}">
+            <Setter Property="Padding" Value="9,7"/>
+            <Setter Property="Margin" Value="0,0,0,6"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="Background" Value="#FFFFFFFF"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="{x:Type ListViewItem}">
+                        <Border x:Name="row" Background="{TemplateBinding Background}"
+                                BorderBrush="#FFD5E0F0" BorderThickness="1" CornerRadius="8"
+                                Padding="{TemplateBinding Padding}" SnapsToDevicePixels="True">
+                            <ContentPresenter/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="row" Property="Background" Value="#FFEFF6FF"/>
+                                <Setter TargetName="row" Property="BorderBrush" Value="#FF93C5FD"/>
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="row" Property="Background" Value="#FFDBEAFE"/>
+                                <Setter TargetName="row" Property="BorderBrush" Value="#FF60A5FA"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="CardBorderStyle" TargetType="{x:Type Border}">
+            <Setter Property="Background" Value="White"/>
+            <Setter Property="BorderBrush" Value="#FFC5D3E6"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="12"/>
+            <Setter Property="Padding" Value="18,15"/>
+        </Style>
+
+        <Style x:Key="FieldLabelStyle" TargetType="{x:Type TextBlock}">
+            <Setter Property="Foreground" Value="#FF475569"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="VerticalAlignment" Value="Top"/>
+        </Style>
+
+        <Style x:Key="FieldValueStyle" TargetType="{x:Type TextBlock}">
+            <Setter Property="Foreground" Value="#FF0B1220"/>
+            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="VerticalAlignment" Value="Top"/>
+        </Style>
+
+        <Style x:Key="SectionTitleStyle" TargetType="{x:Type TextBlock}">
+            <Setter Property="FontSize" Value="13.5"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="Foreground" Value="#FF0B1220"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+    </Window.Resources>
+
+    <Grid x:Name="chromeRoot" Margin="16">
+        <Border x:Name="chromeContent" Background="#FFE3EBF7" CornerRadius="10"
+                BorderBrush="#FF9FB3CE" BorderThickness="1" SnapsToDevicePixels="True">
+            <Border.Effect>
+                <DropShadowEffect BlurRadius="24" ShadowDepth="0" Color="#FF0F172A" Opacity="0.32"/>
+            </Border.Effect>
+            <Grid ClipToBounds="True">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+
+                <!-- 标题栏 -->
+                <Border x:Name="titleBar" Grid.Row="0" Background="{StaticResource TitleBarBackground}"
+                        CornerRadius="9,9,0,0" BorderBrush="{StaticResource TitleBarDivider}"
+                        BorderThickness="0,0,0,1" Padding="14,0" SnapsToDevicePixels="True">
+                    <Grid Height="42">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,110,0">
+                            <Border Width="3" Height="18" CornerRadius="1.5" Background="#FF1D4ED8"
+                                    VerticalAlignment="Center" Margin="0,0,8,0"/>
+                            <TextBlock x:Name="titleText" Text="属性" FontSize="14.5" FontWeight="Bold"
+                                       Foreground="#FF0B1220" VerticalAlignment="Center"
+                                       TextTrimming="CharacterEllipsis"/>
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                            <Button x:Name="windowMinButton" Style="{StaticResource WindowMinButton}" ToolTip="最小化">
+                                <Path Style="{StaticResource WindowIconMinimize}"/>
+                            </Button>
+                            <Button x:Name="windowMaxButton" Style="{StaticResource WindowMaxButton}"
+                                    Margin="2,0,0,0" ToolTip="最大化">
+                                <Grid Width="12" Height="12">
+                                    <Path x:Name="maximizeIcon" Style="{StaticResource WindowIconMaximize}"/>
+                                    <Path x:Name="restoreIcon" Style="{StaticResource WindowIconRestore}" Visibility="Collapsed"/>
+                                </Grid>
+                            </Button>
+                            <Button Style="{StaticResource WindowCloseButton}" Margin="2,0,0,0"
+                                    ToolTip="关闭（Esc）" Click="closeButton_Click">
+                                <Path Style="{StaticResource WindowIconClose}"/>
+                            </Button>
+                        </StackPanel>
+                    </Grid>
+                </Border>
+
+                <!-- 顶部身份区：低饱和深灰蓝渐变，和白底内容区、淡色标题栏拉开层次又不刺眼 -->
+                <Border Grid.Row="1" BorderBrush="#FF1E2A3A" BorderThickness="0,0,0,1" Padding="20,15,20,13">
+                    <Border.Background>
+                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                            <GradientStop Color="#FF36465E" Offset="0"/>
+                            <GradientStop Color="#FF27354A" Offset="1"/>
+                        </LinearGradientBrush>
+                    </Border.Background>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <Grid Width="54" Height="54" VerticalAlignment="Top" Margin="0,0,14,0">
+                            <Border Background="#FFFFFFFF" BorderBrush="#FFC7D4E6" BorderThickness="1" CornerRadius="13"/>
+                            <Image x:Name="heroIcon" Width="32" Height="32" Stretch="Uniform"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            <Border x:Name="heroCountBadge" Background="#FFFB923C" BorderBrush="#FFFFFFFF"
+                                    BorderThickness="1.5" CornerRadius="9" MinWidth="18" Height="18" Padding="4,0"
+                                    HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,-4,-4"
+                                    Visibility="Collapsed">
+                                <TextBlock x:Name="heroCountText" Foreground="White" FontSize="10"
+                                           FontWeight="Bold" HorizontalAlignment="Center"
+                                           VerticalAlignment="Center"/>
+                            </Border>
+                        </Grid>
+                        <StackPanel Grid.Column="1">
+                            <TextBlock x:Name="heroName" FontSize="15.5" FontWeight="Bold"
+                                       Foreground="White" TextTrimming="CharacterEllipsis" MaxWidth="640"
+                                       HorizontalAlignment="Left" Margin="0,0,0,3"/>
+                            <TextBlock x:Name="heroPath" FontSize="12" Foreground="#FFC7D4E6"
+                                       TextTrimming="CharacterEllipsis" MaxWidth="660"
+                                       HorizontalAlignment="Left" Margin="0,0,0,9"/>
+                            <WrapPanel Orientation="Horizontal">
+                                <Border x:Name="typeBadge" Background="#26FFFFFF" BorderBrush="#59FFFFFF"
+                                        BorderThickness="1" CornerRadius="6" Padding="8,2" Margin="0,0,6,0">
+                                    <TextBlock x:Name="typeBadgeText" Foreground="White" FontSize="11.5"
+                                               FontWeight="SemiBold"/>
+                                </Border>
+                                <Border x:Name="writeBadge" Background="#FFD1FAE5" BorderBrush="#FF34D399"
+                                        BorderThickness="1" CornerRadius="6" Padding="9,3" Margin="0,0,6,0">
+                                    <TextBlock x:Name="writeBadgeText" Foreground="#FF065F46" FontSize="12"
+                                               FontWeight="Bold"/>
+                                </Border>
+                                <Border x:Name="appBadge" Background="#FFEDE9FE" BorderBrush="#FFC4B5FD"
+                                        BorderThickness="1" CornerRadius="6" Padding="9,3" Margin="0,0,6,0"
+                                        Visibility="Collapsed">
+                                    <TextBlock x:Name="appBadgeText" Foreground="#FF4C1D95" FontSize="12"
+                                               FontWeight="SemiBold"/>
+                                </Border>
+                                <Border x:Name="countBadge" Background="#FFE0E7FF" BorderBrush="#FFA5B4FC"
+                                        BorderThickness="1" CornerRadius="6" Padding="9,3" Margin="0,0,6,0"
+                                        Visibility="Collapsed">
+                                    <TextBlock x:Name="countBadgeText" Foreground="#FF1E1B4B" FontSize="12"
+                                               FontWeight="SemiBold"/>
+                                </Border>
+                            </WrapPanel>
+                        </StackPanel>
+                    </Grid>
+                </Border>
+
+                <!-- 内容区 -->
+                <Grid Grid.Row="2">
+                    <Grid.Background>
+                        <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                            <GradientStop Color="#FFE8EFF9" Offset="0"/>
+                            <GradientStop Color="#FFD9E4F4" Offset="1"/>
+                        </LinearGradientBrush>
+                    </Grid.Background>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition x:Name="detailColumn" Width="0"/>
+                    </Grid.ColumnDefinitions>
+
+                    <ScrollViewer Grid.Column="0" VerticalScrollBarVisibility="Auto"
+                                  HorizontalScrollBarVisibility="Disabled" Padding="16,14,16,14">
+                        <StackPanel>
+                            <!-- 基本信息 -->
+                            <Border Style="{StaticResource CardBorderStyle}">
+                                <StackPanel>
+                                    <Grid Margin="0,0,0,11">
+                                        <StackPanel Orientation="Horizontal">
+                                            <Border Width="26" Height="26" CornerRadius="7" Background="#FF2563EB"
+                                                    VerticalAlignment="Center" Margin="0,0,9,0">
+                                                <Path Data="{StaticResource IconInfo}" Stroke="White" StrokeThickness="1.6"
+                                                      Stretch="Uniform" Width="14" Height="14"/>
+                                            </Border>
+                                            <TextBlock Text="基本信息" Style="{StaticResource SectionTitleStyle}"/>
+                                        </StackPanel>
+                                    </Grid>
+                                    <Border Height="1" Background="#FFE2E8F0" Margin="0,0,0,8"/>
+                                    <ItemsControl x:Name="basicFields">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border BorderBrush="#FFF1F5F9" BorderThickness="0,0,0,1" Padding="2,6,2,6">
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="116"/>
+                                                            <ColumnDefinition Width="*"/>
+                                                        </Grid.ColumnDefinitions>
+                                                        <TextBlock Grid.Column="0" Text="{Binding Label}"
+                                                                   Style="{StaticResource FieldLabelStyle}"/>
+                                                        <TextBlock Grid.Column="1" Text="{Binding Value}"
+                                                                   Style="{StaticResource FieldValueStyle}"
+                                                                   ToolTip="{Binding Value}"/>
+                                                    </Grid>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- 文件夹 / 多选统计 -->
+                            <Border x:Name="statsCard" Style="{StaticResource CardBorderStyle}" Margin="0,12,0,0"
+                                    BorderBrush="#FFC4B5FD" Visibility="Collapsed">
+                                <Border.Background>
+                                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                        <GradientStop Color="#FFFAF5FF" Offset="0"/>
+                                        <GradientStop Color="#FFFFFFFF" Offset="0.55"/>
+                                    </LinearGradientBrush>
+                                </Border.Background>
+                                <StackPanel>
+                                    <Grid Margin="0,0,0,10">
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Border Width="26" Height="26" CornerRadius="7" Background="#FF7C3AED"
+                                                    VerticalAlignment="Center" Margin="0,0,9,0">
+                                                <Path Data="{StaticResource IconPercent}" Stroke="White" StrokeThickness="1.6"
+                                                      Stretch="Uniform" Width="14" Height="14"/>
+                                            </Border>
+                                            <TextBlock x:Name="statsTitleText" Text="文件夹统计"
+                                                       Style="{StaticResource SectionTitleStyle}"/>
+                                        </StackPanel>
+                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right"
+                                                    VerticalAlignment="Center">
+                                            <Border Background="#FFEDE9FE" BorderBrush="#FFD6C4F7" BorderThickness="1"
+                                                    CornerRadius="6" Padding="8,2" Margin="0,0,8,0">
+                                                <TextBlock x:Name="statsStateText" Foreground="#FF5B21B6" FontSize="12"
+                                                           FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                            </Border>
+                                            <Button x:Name="cancelScanButton" Content="取消统计"
+                                                    Style="{StaticResource CancelScanButtonStyle}"
+                                                    Visibility="Collapsed" Click="cancelScanButton_Click"/>
+                                        </StackPanel>
+                                    </Grid>
+                                    <Border Height="1" Background="#FFE6DCFF" Margin="0,0,0,8"/>
+                                    <ProgressBar x:Name="scanProgress" Height="4" Margin="0,0,0,11"
+                                                 IsIndeterminate="True" Visibility="Collapsed"
+                                                 Foreground="#FF7C3AED" Background="#FFE6DCFF" BorderThickness="0"/>
+                                    <ItemsControl x:Name="statFields">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border BorderBrush="#FFF0E9FF" BorderThickness="0,0,0,1" Padding="2,6,2,6">
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="116"/>
+                                                            <ColumnDefinition Width="*"/>
+                                                        </Grid.ColumnDefinitions>
+                                                        <TextBlock Grid.Column="0" Text="{Binding Label}"
+                                                                   Foreground="#FF5B4B8A" FontSize="12"
+                                                                   FontWeight="SemiBold" VerticalAlignment="Top"/>
+                                                        <TextBlock Grid.Column="1" Text="{Binding Value}"
+                                                                   Foreground="#FF2E1065" FontSize="12.5"
+                                                                   FontWeight="SemiBold" TextWrapping="Wrap"
+                                                                   VerticalAlignment="Top" ToolTip="{Binding Value}"/>
+                                                    </Grid>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </Border>
+
+                            <Border x:Name="emptyFolderCard" Style="{StaticResource CardBorderStyle}" Margin="0,12,0,0"
+                                    BorderBrush="#FFC4B5FD" Background="#FFFAF5FF" Visibility="Collapsed">
+                                <StackPanel Orientation="Horizontal">
+                                    <Border Width="26" Height="26" CornerRadius="7" Background="#FF7C3AED"
+                                            VerticalAlignment="Center" Margin="0,0,9,0">
+                                        <Path Data="{StaticResource IconInfo}" Stroke="White" StrokeThickness="1.6"
+                                              Stretch="Uniform" Width="14" Height="14"/>
+                                    </Border>
+                                    <TextBlock x:Name="emptyFolderText" Foreground="#FF4C1D95" FontSize="13"
+                                               FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </ScrollViewer>
+
+                    <!-- 多选明细 -->
+                    <Border x:Name="detailPanel" Grid.Column="1" Background="#FFF4F8FF"
+                            BorderBrush="#FFC5D3E6" BorderThickness="1,0,0,0" Visibility="Collapsed">
+                        <DockPanel Margin="0">
+                            <Border DockPanel.Dock="Top" Background="#FFE4ECFF" Padding="14,12,14,11"
+                                    BorderBrush="#FFC5D3E6" BorderThickness="0,0,0,1">
+                                <Grid>
+                                    <StackPanel Orientation="Horizontal">
+                                        <Border Width="24" Height="24" CornerRadius="6" Background="#FF0F766E"
+                                                VerticalAlignment="Center" Margin="0,0,8,0">
+                                            <Path Data="{StaticResource IconList}" Stroke="White" StrokeThickness="1.6"
+                                                  Stretch="Uniform" Width="13" Height="13"/>
+                                        </Border>
+                                        <TextBlock x:Name="detailTitleText" Text="选中项目" FontSize="13.5"
+                                                   FontWeight="Bold" Foreground="#FF0F172A" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                    <TextBlock Text="只读一览" FontSize="11.5" Foreground="#FF64748B"
+                                               HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                </Grid>
+                            </Border>
+                            <ListView x:Name="detailList" BorderThickness="0" Background="Transparent"
+                                      ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                      ItemContainerStyle="{StaticResource DetailItemStyle}"
+                                      SelectionMode="Single" Padding="10,10,10,10">
+                                <ListView.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <Image Grid.Column="0" Source="{Binding Icon}" Width="22" Height="22"
+                                                   VerticalAlignment="Top" Margin="0,1,9,0"/>
+                                            <StackPanel Grid.Column="1">
+                                                <TextBlock Text="{Binding Name}" FontSize="13"
+                                                           FontWeight="SemiBold" Foreground="#FF0B1220"
+                                                           TextTrimming="CharacterEllipsis"
+                                                           ToolTip="{Binding FullPath}"/>
+                                                <TextBlock Text="{Binding TypeText}" FontSize="11.5"
+                                                           Foreground="#FF64748B" TextTrimming="CharacterEllipsis"
+                                                           Margin="0,2,0,0"/>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="2" HorizontalAlignment="Right"
+                                                        VerticalAlignment="Top" Margin="8,0,0,0">
+                                                <TextBlock Text="{Binding SizeText}" FontSize="12.5"
+                                                           FontWeight="SemiBold" Foreground="#FF0F172A"
+                                                           HorizontalAlignment="Right"/>
+                                                <TextBlock Text="{Binding StateText}" FontSize="11.5"
+                                                           FontWeight="SemiBold" Foreground="{Binding StateBrush}"
+                                                           HorizontalAlignment="Right" Margin="0,2,0,0"/>
+                                            </StackPanel>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ListView.ItemTemplate>
+                            </ListView>
+                        </DockPanel>
+                    </Border>
+                </Grid>
+
+                <!-- 底部操作栏 -->
+                <Border Grid.Row="3" Background="White" BorderBrush="#FFB8C7DC" BorderThickness="0,1,0,0"
+                        CornerRadius="0,0,9,9" Padding="16,11">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,0">
+                            <Ellipse Width="8" Height="8" Fill="#FF2563EB" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                            <TextBlock x:Name="footerStatus" Foreground="#FF334155" FontSize="12.5"
+                                       FontWeight="SemiBold" VerticalAlignment="Center"
+                                       TextTrimming="CharacterEllipsis"
+                                       ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal">
+                            <Button x:Name="refreshButton" Content="刷新统计" Style="{StaticResource RefreshButtonStyle}"
+                                    ToolTip="重新读取属性并统计文件夹大小（F5）" Click="refreshButton_Click"/>
+                            <Button x:Name="copyPropertiesButton" Content="复制属性"
+                                    Style="{StaticResource CopyPropertyButtonStyle}"
+                                    ToolTip="把当前全部属性与统计结果复制为文本" Click="copyProperties_Click"/>
+                            <Button x:Name="copyPathButton" Content="复制路径"
+                                    Style="{StaticResource CopyPathButtonStyle}"
+                                    ToolTip="复制选中项的完整路径，多选时每行一个" Click="copyPath_Click"/>
+                            <Button x:Name="closeButton" Content="关闭" IsCancel="True"
+                                    Style="{StaticResource CloseActionButtonStyle}" Click="closeButton_Click"/>
+                        </StackPanel>
+                    </Grid>
+                </Border>
+            </Grid>
+        </Border>
+    </Grid>
+</Window>

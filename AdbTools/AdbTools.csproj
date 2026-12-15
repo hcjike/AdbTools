@@ -159,6 +159,10 @@
       <Generator>MSBuild:Compile</Generator>
       <SubType>Designer</SubType>
     </Page>
+    <Page Include="FileBrowser\FilePropertyWindow.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
     <Page Include="FileBrowser\ConflictDialog.xaml">
       <SubType>Designer</SubType>
       <Generator>MSBuild:Compile</Generator>
@@ -233,6 +237,10 @@
     </Compile>
     <Compile Include="FileBrowser\FileSearchWindow.xaml.cs">
       <DependentUpon>FileSearchWindow.xaml</DependentUpon>
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="FileBrowser\FilePropertyWindow.xaml.cs">
+      <DependentUpon>FilePropertyWindow.xaml</DependentUpon>
       <SubType>Code</SubType>
     </Compile>
     <Compile Include="FileBrowser\ConflictDialog.xaml.cs">

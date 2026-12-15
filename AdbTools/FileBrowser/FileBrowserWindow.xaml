@@ -203,12 +203,14 @@
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
-        <!-- 顶部工具栏：导航 | 地址 | 文件操作 | 修改与删除，用竖线分组 -->
+        <!-- 顶部工具栏：导航 | 地址 | 文件操作 | 剪贴板 | 修改与删除 | 属性，用竖线分组 -->
         <Grid Grid.Row="0">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto"/>
                 <ColumnDefinition Width="Auto"/>
                 <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
                 <ColumnDefinition Width="Auto"/>
                 <ColumnDefinition Width="Auto"/>
                 <ColumnDefinition Width="Auto"/>
@@ -397,6 +399,19 @@
                     </Viewbox>
                 </Button>
             </StackPanel>
+
+            <Border Grid.Column="9" Width="1" Background="#FFE5E7EB" Margin="8,4"/>
+
+            <!-- 属性：只读查看，单独成组 -->
+            <StackPanel Grid.Column="10" Orientation="Horizontal" VerticalAlignment="Center">
+                <Button x:Name="propertiesButton" Style="{StaticResource IconButtonStyle}" Margin="0" Background="#FF64748B" Click="properties_Click" IsEnabled="False" ToolTip="查看选中项的属性，并统计文件夹大小（Alt+Enter）">
+                    <Viewbox Width="21" Height="21">
+                        <Canvas Width="16" Height="16">
+                            <Path Style="{StaticResource ToolbarIconStrokeStyle}" Data="{StaticResource IconInfo}"/>
+                        </Canvas>
+                    </Viewbox>
+                </Button>
+            </StackPanel>
         </Grid>
 
         <!-- 文件列表 -->
@@ -469,6 +484,9 @@
                                   common:MenuIcon.Data="{StaticResource IconPencil}"/>
                         <MenuItem x:Name="ctxDeleteMenuItem" Header="删除" Click="delete_Click"
                                   common:MenuIcon.Data="{StaticResource IconTrash}"/>
+                        <MenuItem x:Name="ctxPropertiesMenuItem" Header="属性" Click="properties_Click"
+                                  ToolTip="查看类型、大小、权限、所有者、分区容量等信息，并统计文件夹大小（Alt+Enter）"
+                                  common:MenuIcon.Data="{StaticResource IconInfo}"/>
                         <Separator x:Name="ctxSepPackage"/>
                         <MenuItem x:Name="ctxResolveAppMenuItem" Header="解析应用"
                                   ToolTip="从设备重新获取并更新该应用的应用名与图标，不删除已有缓存"

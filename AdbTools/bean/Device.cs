@@ -60,6 +60,9 @@ namespace AdbTools.bean
         /// <summary>设备形态是否已尝试判定过：判定不出时不再重复查询。</summary>
         private bool _kindQueried;
 
+        /// <summary>root 状态是否已尝试检测过：查不到 su 时不再重复查询。</summary>
+        private bool _rootQueried;
+
         private DeviceKind _kind = DeviceKind.Phone;
 
         /// <summary>
@@ -92,6 +95,23 @@ namespace AdbTools.bean
             }
         }
 
+        private bool _isRooted;
+
+        /// <summary>
+        /// 设备是否已 root：系统里能查到 su 即视为已 root，只读检测、不触发授权弹窗。
+        /// 随品牌型号一起读取，主界面列表在设备名后显示 ROOT 徽标。
+        /// </summary>
+        public bool IsRooted
+        {
+            get { return _isRooted; }
+            private set
+            {
+                if (_isRooted == value) return;
+                _isRooted = value;
+                OnPropertyChanged(nameof(IsRooted));
+            }
+        }
+
         public bool IsWifiConnect { get; set; }
 
         public string ShowDeviceName { get; set; }
@@ -112,7 +132,7 @@ namespace AdbTools.bean
 
 
         /// <summary>
-        /// 刷新设备信息（品牌、型号、硬件序列号、系统版本与设备形态缺失时才查询，
+        /// 刷新设备信息（品牌、型号、硬件序列号、系统版本、设备形态与 root 状态缺失时才查询，
         /// 查询为异步，完成后自动更新界面）
         /// </summary>
         public void Refresh()
@@ -125,19 +145,20 @@ namespace AdbTools.bean
             bool needKey = string.IsNullOrWhiteSpace(HardwareKey) && !_keyQueried;
             bool needSdk = SdkVersion <= 0;
             bool needKind = !_kindQueried;
+            bool needRoot = !_rootQueried;
 
-            if (needBrand || needModel || needKey || needSdk || needKind)
+            if (needBrand || needModel || needKey || needSdk || needKind || needRoot)
             {
-                QueryDeviceProps(needBrand, needModel, needKey, needSdk, needKind);
+                QueryDeviceProps(needBrand, needModel, needKey, needSdk, needKind, needRoot);
             }
         }
 
         /// <summary>
-        /// 一次取回品牌、型号、硬件序列号、系统 SDK 与设备形态：都合并在同一条 shell 命令里，
-        /// 比分开查省几次 adb 往返。输出用 @@B / @@M / @@S / @@K / @@V / @@C / @@Z / @@W 分段，
+        /// 一次取回品牌、型号、硬件序列号、系统 SDK、设备形态与 root 状态：都合并在同一条 shell 命令里，
+        /// 比分开查省几次 adb 往返。输出用 @@B / @@M / @@S / @@K / @@V / @@C / @@Z / @@W / @@R 分段，
         /// 某个属性为空时也不会张冠李戴。
         /// </summary>
-        private void QueryDeviceProps(bool needBrand, bool needModel, bool needKey, bool needSdk, bool needKind)
+        private void QueryDeviceProps(bool needBrand, bool needModel, bool needKey, bool needSdk, bool needKind, bool needRoot)
         {
             if (needKey)
             {
@@ -147,15 +168,21 @@ namespace AdbTools.bean
             {
                 _kindQueried = true;
             }
+            if (needRoot)
+            {
+                _rootQueried = true;
+            }
 
             // 形态判定：先取系统自报的 characteristics（tv / tablet），
             // 再取 wm size 与 wm density 作为平板判定的兜底，都不额外增加 adb 往返
+            // root 检测用 sh 内建的 command -v：老设备没有 which 命令也能用，且不触发 su 授权弹窗
             string command = MainWindow.adbPath + " -s " + SerialArg
                 + " shell \"echo @@B; getprop ro.product.brand; echo @@M; getprop ro.product.model"
                 + "; echo @@S; getprop ro.serialno; echo @@K; getprop ro.boot.serialno"
                 + "; echo @@V; getprop ro.build.version.sdk"
                 + "; echo @@C; getprop ro.build.characteristics"
-                + "; echo @@Z; wm size; echo @@W; wm density\"";
+                + "; echo @@Z; wm size; echo @@W; wm density"
+                + "; echo @@R; command -v su\"";
 
             CmdExecutor.ExecuteCommandAndReturnAsync(new[] { command }, result =>
             {
@@ -195,12 +222,25 @@ namespace AdbTools.bean
                     changed = true;
                 }
 
+                if (needRoot && props.HasSu)
+                {
+                    IsRooted = true;
+                }
+
                 if (changed)
                 {
                     UpdateShow();
                 }
             },
-            err => true, 15);
+            err =>
+            {
+                // 命令没能执行时（设备刚上线、adb 报错或超时）把一次性的检测标记退回，
+                // 让下一次刷重新读取，否则 root 徽标与设备形态会一直停在默认值
+                if (needKey) _keyQueried = false;
+                if (needKind) _kindQueried = false;
+                if (needRoot) _rootQueried = false;
+                return true;
+            }, 15);
         }
 
         /// <summary>硬件序列号优先取 ro.serialno，其次 ro.boot.serialno；占位值与错误文本都跳过。</summary>
@@ -229,6 +269,7 @@ namespace AdbTools.bean
             public int ScreenWidth;
             public int ScreenHeight;
             public int Density;
+            public bool HasSu;
         }
 
         /// <summary>
@@ -263,6 +304,7 @@ namespace AdbTools.bean
                 if (line == "@@C") { section = "c"; continue; }
                 if (line == "@@Z") { section = "z"; continue; }
                 if (line == "@@W") { section = "w"; continue; }
+                if (line == "@@R") { section = "r"; continue; }
 
                 // 提示符行与 adb 错误信息都不是属性值
                 if (line.Contains(">") || LooksLikeError(line)) continue;
@@ -292,7 +334,22 @@ namespace AdbTools.bean
                 {
                     if (props.Density == 0) props.Density = ParseDensity(line);
                 }
+                else if (section == "r")
+                {
+                    // 命中一次 su 路径即算已 root，后续行不再覆盖
+                    if (IsSuPath(line)) props.HasSu = true;
+                }
             }
+        }
+
+        /// <summary>
+        /// command -v su 的输出是 su 的绝对路径，如 /system/bin/su、/su/bin/su、/sbin/su；
+        /// 找不到时没有输出或输出错误信息，错误行在解析前已被 LooksLikeError 过滤掉。
+        /// </summary>
+        private static bool IsSuPath(string value)
+        {
+            return !string.IsNullOrEmpty(value)
+                && value.EndsWith("/su", StringComparison.OrdinalIgnoreCase);
         }
 
         /// <summary>

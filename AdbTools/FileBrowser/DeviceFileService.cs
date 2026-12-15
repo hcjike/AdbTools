@@ -133,6 +133,35 @@ namespace AdbTools.FileBrowser
     /// 设备端文件操作：列目录（解析 <c>ls -al</c>）、上传、下载、新建目录、重命名、删除。
     /// 所有方法都是阻塞调用，必须放在后台线程执行；传输过程可通过 <see cref="Cancel"/> 中断。
     /// </summary>
+    /// <summary>文件夹递归统计结果，大小按逻辑字节与磁盘占用分别记录。</summary>
+    public sealed class DeviceTreeStats
+    {
+        public long LogicalBytes { get; set; }
+        public long DiskBytes { get; set; }
+        public int FileCount { get; set; }
+        public int DirCount { get; set; }
+        public int LinkCount { get; set; }
+
+        /// <summary>统计过程中遇到过无法访问的子项，结果只是可访问部分。</summary>
+        public bool Incomplete { get; set; }
+
+        /// <summary>统计失败时的原因；有值时统计值不可用。</summary>
+        public string Error { get; set; }
+
+        /// <summary>统计成功但存在无法访问的子项时的提示。</summary>
+        public string Warning { get; set; }
+    }
+
+    /// <summary>路径所在分区的容量信息，字节为单位。</summary>
+    public sealed class DeviceVolumeInfo
+    {
+        public string Filesystem { get; set; }
+        public long TotalBytes { get; set; }
+        public long UsedBytes { get; set; }
+        public long AvailableBytes { get; set; }
+        public string MountPoint { get; set; }
+    }
+
     internal sealed class DeviceFileService
     {
         private readonly string _adbPath;
@@ -148,6 +177,16 @@ namespace AdbTools.FileBrowser
 
         /// <summary>当前正在执行的预览读取进程；与传输进程分开，互不打断。</summary>
         private Process _previewProcess;
+
+        private const int RootModeUnknown = -1;
+        private const int RootModeNone = 0;
+        private const int RootModeShell = 1;
+        private const int RootModeSuCommand = 2;
+        private const int RootModeSuUser = 3;
+
+        /// <summary>探测当前可用提权方式的结果缓存：未知先探测，之后全程沿用。</summary>
+        private volatile int _rootMode = RootModeUnknown;
+        private readonly object _rootModeLock = new object();
 
         /// <summary>
         /// 以某个应用的身份访问其私有目录（run-as）。为空表示普通 shell。
@@ -257,6 +296,9 @@ namespace AdbTools.FileBrowser
                     long.TryParse(sizeText, NumberStyles.Integer, CultureInfo.InvariantCulture, out size);
                 }
 
+                int linkCount = 0;
+                int.TryParse(match.Groups["links"].Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out linkCount);
+
                 entries.Add(new DeviceFileEntry
                 {
                     Name = name,
@@ -266,7 +308,10 @@ namespace AdbTools.FileBrowser
                     LinkTarget = linkTarget,
                     Size = size,
                     Modified = ParseTime(match.Groups["date"].Value, match.Groups["time"].Value),
-                    Permissions = match.Groups["perm"].Value
+                    Permissions = match.Groups["perm"].Value,
+                    Owner = match.Groups["owner"].Value,
+                    Group = match.Groups["group"].Value,
+                    LinkCount = linkCount
                 });
             }
 
@@ -603,9 +648,9 @@ namespace AdbTools.FileBrowser
             var paths = new List<string>();
             foreach (StorageRoot root in candidates) paths.Add(Quote(root.Path));
 
-            // 路径均来自卷 UUID 解析，不含空格，$d 不加引号即可安全展开
+            // 卷路径同样可能含空格，统一加引号防止 test 按空白拆参数
             string command = "for d in " + string.Join(" ", paths)
-                + "; do if [ -r $d ] && [ -x $d ]; then echo ok:$d; fi; done";
+                + "; do if [ -r \"$d\" ] && [ -x \"$d\" ]; then echo \"ok:$d\"; fi; done";
             string shellError;
             string output = RunShell(command, 15000, out shellError);
             if (output == null)
@@ -632,38 +677,47 @@ namespace AdbTools.FileBrowser
         }
 
         /// <summary>
-        /// 逐个探测目录当前能否写入，返回 路径 → 可写。用真实写权限测试判断，
-        /// 只读挂载的分区与 shell 没有写权限的目录都返回 false；命令失败时返回空字典，调用方按未知处理。
+        /// 逐个探测目录当前能否写入，返回 路径 → 可写。目录用真实写入探测：
+        /// 创建探针文件后立即删除，只读挂载分区、SELinux 受限目录与无写权限目录都判为只读，
+        /// root 身份同样不例外；命令失败时返回空字典，调用方按未知处理。
         /// </summary>
         public Dictionary<string, bool> ProbeWritablePaths(IList<string> paths, out string error)
+        {
+            return ProbeWritablePaths(paths, null, null, out error);
+        }
+
+        /// <summary>按指定身份（run-as 包名）批量探测写权限，供属性窗口等只读查询使用。</summary>
+        public Dictionary<string, bool> ProbeWritablePaths(IList<string> paths, string package, Func<bool> cancelled, out string error)
         {
             error = null;
             var result = new Dictionary<string, bool>(StringComparer.Ordinal);
             if (paths == null || paths.Count == 0) return result;
 
             var quoted = new List<string>();
+            var accepted = new List<string>();
             foreach (string path in paths)
             {
                 if (string.IsNullOrEmpty(path)) continue;
-                if (quoted.Contains(Quote(path))) continue;
+                if (accepted.Contains(path)) continue;
+                accepted.Add(path);
                 quoted.Add(Quote(path));
             }
             if (quoted.Count == 0) return result;
 
-            // 位置路径都是固定的根目录，不含空格，$d 不加引号即可安全展开
-            string command = "for d in " + string.Join(" ", quoted)
-                + "; do if [ -w $d ]; then echo w:$d; else echo r:$d; fi; done";
+            // 不再按 uid=0 直接放行：root 身份下 [ -w ] 对只读挂载分区与 SELinux 受限目录并不代表真能写入，
+            // 目录改为真正创建并删除探针文件，失败即判只读
+            string raw = BuildWritableProbeScript(quoted);
             string shellError;
-            string output = RunShell(command, 15000, out shellError);
+            string output = RunShellIsolated(AsPackageScript(raw, package), 20000, cancelled, out shellError);
             if (output == null)
             {
                 if (!string.IsNullOrEmpty(shellError)) error = shellError;
                 return result;
             }
 
-            foreach (string raw in output.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+            foreach (string rawLine in output.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
             {
-                string line = raw.Trim();
+                string line = rawLine.Trim();
                 if (line.StartsWith("w:", StringComparison.Ordinal))
                 {
                     result[line.Substring(2)] = true;
@@ -773,9 +827,9 @@ namespace AdbTools.FileBrowser
                 return false;
             }
 
-            // 应用私有目录不能走 adb push/pull（那是 adbd 的身份）：
-            // 读用 exec-out 以应用身份 cat，写先 push 到 /data/local/tmp 再 run-as cp 进目录。
-            if (!string.IsNullOrEmpty(RunAsPackage))
+            // 应用私有目录与 su 提权后的受保护目录不能走 adb push/pull（那是 adbd 的身份）：
+            // 读用 exec-out 以对应身份 cat，写先 push 到 /data/local/tmp 再以对应身份 cp 进目录。
+            if (!string.IsNullOrEmpty(RunAsPackage) || UsesSu())
             {
                 return upload
                     ? UploadAsRunAs(localPath, devicePath, out message)
@@ -1205,7 +1259,9 @@ namespace AdbTools.FileBrowser
         private bool DownloadFileAsRunAs(string devicePath, string localPath, out string message)
         {
             message = null;
-            string command = "run-as " + RunAsPackage + " cat " + Quote(devicePath);
+            string command = !string.IsNullOrEmpty(RunAsPackage)
+                ? "run-as " + RunAsPackage + " cat " + Quote(devicePath)
+                : Elevate("cat " + Quote(devicePath));
 
             try
             {
@@ -1388,6 +1444,17 @@ namespace AdbTools.FileBrowser
         }
 
         /// <summary>
+        /// 按指定身份拼接复合 shell 脚本。带 ;、|、&& 等多段命令必须用 sh -c 包成一段，
+        /// 否则只有第一段以应用身份执行，其余段落回落到普通 shell。
+        /// </summary>
+        private static string AsPackageScript(string command, string package)
+        {
+            if (string.IsNullOrEmpty(package)) return command;
+            string quoted = (command ?? string.Empty).Replace("'", "'\\''");
+            return "run-as " + package + " sh -c '" + quoted + "'";
+        }
+
+        /// <summary>
         /// 列出第三方（用户安装）应用包名。<c>pm list packages -3</c> 只返回用户安装的应用，
         /// 系统预装应用（/system、/product 等）不在结果里；界面上要把这一点明确告诉用户。
         /// </summary>
@@ -1414,14 +1481,88 @@ namespace AdbTools.FileBrowser
         }
 
         /// <summary>
-        /// 当前 adb shell 是否已经是 root 身份（adb root 过的设备、部分模拟器）。
-        /// 这种设备上所有应用目录都能直接读，不需要 run-as。
+        /// 当前文件操作是否具备 root 身份：adb shell 自身已是 root，或设备可用 su 提权。
+        /// 这种情况下所有应用目录都能直接读，不需要 run-as。
         /// </summary>
         public bool IsShellRoot()
         {
-            string error;
-            string output = RunShell("id", 5000, out error);
-            return output != null && output.IndexOf("uid=0(", StringComparison.Ordinal) >= 0;
+            return ResolveRootMode() != RootModeNone;
+        }
+
+        /// <summary>
+        /// 探测当前可用的提权方式：shell 自身已是 root 时直接用普通 shell；
+        /// 否则依次尝试现代 su -c 与旧版 su 0，结果缓存，整个窗口期间不重复触发授权弹窗。
+        /// 探测失败或无 su 时按普通 shell 处理。
+        /// </summary>
+        private int ResolveRootMode()
+        {
+            int mode = _rootMode;
+            if (mode != RootModeUnknown) return mode;
+
+            lock (_rootModeLock)
+            {
+                if (_rootMode != RootModeUnknown) return _rootMode;
+
+                const string probe = "echo @@ID; id"
+                    + "; echo @@SUC; su -c id 2>/dev/null"
+                    + "; echo @@SU0; su 0 id 2>/dev/null"
+                    + "; :";
+                string error;
+                string output = RunShellRaw(probe, 10000, out error);
+
+                bool shellRoot = false;
+                bool suCommand = false;
+                bool suUser = false;
+                if (!string.IsNullOrEmpty(output))
+                {
+                    string section = null;
+                    foreach (string raw in output.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+                    {
+                        string line = raw.Trim();
+                        if (line.Length == 0) continue;
+
+                        // 命令回显行里同时含 shell 与标记，不能当成分段标记
+                        if (line.StartsWith("@@", StringComparison.Ordinal)
+                            && line.IndexOf("shell", StringComparison.OrdinalIgnoreCase) < 0)
+                        {
+                            section = line.Substring(2).Trim();
+                            continue;
+                        }
+
+                        if (line.IndexOf("uid=0(", StringComparison.Ordinal) < 0) continue;
+
+                        if (string.Equals(section, "ID", StringComparison.OrdinalIgnoreCase)) shellRoot = true;
+                        else if (string.Equals(section, "SUC", StringComparison.OrdinalIgnoreCase)) suCommand = true;
+                        else if (string.Equals(section, "SU0", StringComparison.OrdinalIgnoreCase)) suUser = true;
+                    }
+                }
+
+                int resolved = shellRoot ? RootModeShell
+                    : suCommand ? RootModeSuCommand
+                        : suUser ? RootModeSuUser
+                            : RootModeNone;
+                _rootMode = resolved;
+                return resolved;
+            }
+        }
+
+        /// <summary>是否需要经由 su 包裹命令提权；shell 自身已是 root 时 adb 通道本身就是 root。</summary>
+        private bool UsesSu()
+        {
+            int mode = ResolveRootMode();
+            return mode == RootModeSuCommand || mode == RootModeSuUser;
+        }
+
+        /// <summary>按探测到的 su 形式包裹命令；shell 自身已是 root 或普通权限时原样返回。</summary>
+        private string Elevate(string command)
+        {
+            int mode = ResolveRootMode();
+            if (mode != RootModeSuCommand && mode != RootModeSuUser) return command;
+
+            string quoted = (command ?? string.Empty).Replace("'", "'\\''");
+            return mode == RootModeSuUser
+                ? "su 0 sh -c '" + quoted + "'"
+                : "su -c '" + quoted + "'";
         }
 
         /// <summary>
@@ -1542,8 +1683,14 @@ namespace AdbTools.FileBrowser
             return true;
         }
 
-        /// <summary>执行一条设备端 shell 命令（自动包成 adb shell "..."）。</summary>
+        /// <summary>执行一条设备端 shell 命令：设备可提权时先按 su 形式包裹，再自动包成 adb shell "..."。</summary>
         private string RunShell(string command, int timeoutMs, out string error)
+        {
+            return RunShellRaw(Elevate(command), timeoutMs, out error);
+        }
+
+        /// <summary>以原始身份执行设备端 shell 命令，不做提权包裹，供提权探测本身使用。</summary>
+        private string RunShellRaw(string command, int timeoutMs, out string error)
         {
             error = null;
             try
@@ -1580,6 +1727,66 @@ namespace AdbTools.FileBrowser
             {
                 error = ex.Message;
                 return null;
+            }
+        }
+
+        /// <summary>
+        /// 执行一条独立的设备端 shell 命令，不占用传输或预览进程，也不改写共享进程字段；
+        /// 用于属性窗口这类只读查询。可轮询取消，超时或取消时结束 adb 进程并尽快返回。
+        /// </summary>
+        private string RunShellIsolated(string command, int timeoutMs, Func<bool> cancelled, out string error)
+        {
+            error = null;
+            try
+            {
+                string elevated = Elevate(command ?? string.Empty);
+                string args = "shell \"" + elevated.Replace("\"", "\\\"") + "\"";
+                using (Process process = new Process { StartInfo = CreateInfo(args) })
+                {
+                    process.Start();
+                    Task<string> outputTask = process.StandardOutput.ReadToEndAsync();
+                    Task<string> errorTask = process.StandardError.ReadToEndAsync();
+
+                    Stopwatch watch = Stopwatch.StartNew();
+                    while (!process.WaitForExit(50))
+                    {
+                        if (cancelled != null && cancelled())
+                        {
+                            try { process.Kill(); } catch { }
+                            error = "已取消";
+                            return null;
+                        }
+                        if (watch.ElapsedMilliseconds > timeoutMs)
+                        {
+                            try { process.Kill(); } catch { }
+                            error = "命令执行超时";
+                            return null;
+                        }
+                    }
+                    process.WaitForExit();
+
+                    string output = WaitText(outputTask);
+                    string errorText = WaitText(errorTask);
+                    if (!string.IsNullOrWhiteSpace(errorText)) error = errorText.Trim();
+                    return output + errorText;
+                }
+            }
+            catch (Exception ex)
+            {
+                error = ex.Message;
+                return null;
+            }
+        }
+
+        private static string WaitText(Task<string> task)
+        {
+            try
+            {
+                return task.Wait(1000) ? task.Result : string.Empty;
+            }
+            catch
+            {
+                return string.Empty;
             }
         }
 
@@ -1649,10 +1856,11 @@ namespace AdbTools.FileBrowser
             error = null;
             if (maxBytes <= 0) return null;
 
-            // cat 是设备上必然存在的命令；需要应用身份时加 run-as 前缀。
+            // cat 是设备上必然存在的命令；需要应用身份时加 run-as 前缀，su 提权时按 su 包装。
             // 读够字节后由本机主动结束进程，不依赖设备端有没有 head / dd。
-            string command = (string.IsNullOrEmpty(RunAsPackage) ? string.Empty : "run-as " + RunAsPackage + " ")
-                + "cat " + Quote(devicePath);
+            string command = string.IsNullOrEmpty(RunAsPackage)
+                ? Elevate("cat " + Quote(devicePath))
+                : "run-as " + RunAsPackage + " cat " + Quote(devicePath);
 
             try
             {
@@ -2624,6 +2832,19 @@ namespace AdbTools.FileBrowser
             return (int)total;
         }
 
+        /// <summary>
+        /// 生成逐个路径的写权限探测脚本：目录真正创建再删除探针文件，非目录条目用 [ -w ] 判定。
+        /// 每个路径结果输出 w:路径 或 r:路径，路径展开与回显都加引号以兼容空格与特殊字符。
+        /// </summary>
+        private static string BuildWritableProbeScript(IList<string> quotedPaths)
+        {
+            // 探测放在子 shell 里执行，避免个别 shell 把重定向失败当成特殊内建错误直接结束整段脚本
+            return "for d in " + string.Join(" ", quotedPaths)
+                + "; do if [ -d \"$d\" ]; then t=\"$d/.adbtools_wprobe.$$\"; "
+                + "if ( : > \"$t\" ) 2>/dev/null; then rm -f \"$t\"; echo \"w:$d\"; else echo \"r:$d\"; fi; "
+                + "else if [ -w \"$d\" ]; then echo \"w:$d\"; else echo \"r:$d\"; fi; fi; done";
+        }
+
         /// <summary>按指定身份执行写命令并统一归纳错误；与 <see cref="RunShellOk"/> 判据一致。</summary>
         private bool RunShellAsOk(string command, string package, int timeoutMs, out string message)
         {
@@ -2649,13 +2870,189 @@ namespace AdbTools.FileBrowser
             return RunShellAsOk("rm -rf " + Quote(path), package, 30000, out message);
         }
 
-        /// <summary>目标目录是否可写，用于粘贴前的预判。</summary>
+        /// <summary>
+        /// 目标目录是否可写，用于粘贴前的预判。判定与位置下拉的可写状态一致：
+        /// 目录用真实写入探针测试，root 身份下也只读挂载分区与 SELinux 受限目录同样判为不可写。
+        /// </summary>
         public bool CanWritePath(string path, string package)
         {
             string error;
-            string command = AsPackage("test -w " + Quote(path), package) + " && echo adbtools_writable || echo adbtools_locked";
+            string command = AsPackageScript(
+                BuildWritableProbeScript(new List<string> { Quote(path) }), package);
             string output = RunShell(command, 10000, out error);
-            return output != null && output.IndexOf("adbtools_writable", StringComparison.Ordinal) >= 0;
+            if (output == null) return false;
+            foreach (string rawLine in output.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                if (rawLine.TrimStart().StartsWith("w:", StringComparison.Ordinal)) return true;
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// 递归统计文件夹：逻辑大小、磁盘占用、文件数、子文件夹数、符号链接数。
+        /// 按指定身份执行，支持取消；统计过程中遇到无权限子项会标记 Incomplete 并给出 Warning，
+        /// 读取根目录本身失败时返回的对象带 Error，error 同步给出原因。
+        /// </summary>
+        public DeviceTreeStats ScanTree(string path, string package, Func<bool> cancelled, out string error)
+        {
+            error = null;
+            string target = Quote(Normalize(path));
+            string script = "echo @@SB; du -sb " + target + " 2>&1; "
+                + "echo @@SK; du -sk " + target + " 2>&1; "
+                + "echo @@NF; find " + target + " -mindepth 1 -type f 2>/dev/null | wc -l; "
+                + "echo @@ND; find " + target + " -mindepth 1 -type d 2>/dev/null | wc -l; "
+                + "echo @@NL; find " + target + " -mindepth 1 -type l 2>/dev/null | wc -l; "
+                + "echo @@END";
+
+            string shellError;
+            string output = RunShellIsolated(AsPackageScript(script, package), 300000, cancelled, out shellError);
+            var stats = new DeviceTreeStats();
+            if (output == null)
+            {
+                stats.Error = string.IsNullOrEmpty(shellError) ? "统计命令执行失败" : shellError;
+                error = stats.Error;
+                return stats;
+            }
+
+            bool hasLogical = false;
+            bool hasDisk = false;
+            string firstProblem = null;
+            string section = null;
+            foreach (string raw in output.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                string line = raw.Trim();
+                if (line.Length == 0) continue;
+                if (line.StartsWith("@@", StringComparison.Ordinal))
+                {
+                    section = line;
+                    continue;
+                }
+
+                switch (section)
+                {
+                    case "@@SB":
+                    case "@@SK":
+                    {
+                        string token = line.Split(new[] { ' ', '\t' }, 2, StringSplitOptions.RemoveEmptyEntries)[0];
+                        long blocks;
+                        if (long.TryParse(token, NumberStyles.Integer, CultureInfo.InvariantCulture, out blocks))
+                        {
+                            if (section == "@@SB")
+                            {
+                                stats.LogicalBytes = blocks;
+                                hasLogical = true;
+                            }
+                            else
+                            {
+                                stats.DiskBytes = checked(blocks * 1024);
+                                hasDisk = true;
+                            }
+                        }
+                        else if (firstProblem == null)
+                        {
+                            firstProblem = line;
+                        }
+                        break;
+                    }
+                    case "@@NF":
+                    {
+                        int count;
+                        if (int.TryParse(line, NumberStyles.Integer, CultureInfo.InvariantCulture, out count)) stats.FileCount = count;
+                        break;
+                    }
+                    case "@@ND":
+                    {
+                        int count;
+                        if (int.TryParse(line, NumberStyles.Integer, CultureInfo.InvariantCulture, out count)) stats.DirCount = count;
+                        break;
+                    }
+                    case "@@NL":
+                    {
+                        int count;
+                        if (int.TryParse(line, NumberStyles.Integer, CultureInfo.InvariantCulture, out count)) stats.LinkCount = count;
+                        break;
+                    }
+                }
+            }
+
+            if (!hasLogical && !hasDisk)
+            {
+                stats.Error = ErrorText.Describe(firstProblem ?? "无法读取目录", "无法统计目录大小");
+                error = stats.Error;
+                return stats;
+            }
+            if (firstProblem != null)
+            {
+                stats.Incomplete = true;
+                stats.Warning = ErrorText.Describe(firstProblem, "部分子目录无法访问");
+            }
+            return stats;
+        }
+
+        /// <summary>查询路径所在分区的容量信息；失败返回 null 并给出原因。</summary>
+        public DeviceVolumeInfo QueryVolume(string path, string package, Func<bool> cancelled, out string error)
+        {
+            error = null;
+            string command = AsPackageScript("df -k " + Quote(Normalize(path)) + " 2>&1", package);
+            string shellError;
+            string output = RunShellIsolated(command, 8000, cancelled, out shellError);
+            if (output == null)
+            {
+                error = string.IsNullOrEmpty(shellError) ? "读取分区信息失败" : shellError;
+                return null;
+            }
+
+            string firstError = null;
+            DeviceVolumeInfo info = null;
+            foreach (string raw in output.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                string line = raw.Trim();
+                if (line.Length == 0) continue;
+                string[] parts = line.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
+                if (parts.Length < 6)
+                {
+                    if (firstError == null && line.IndexOf("Filesystem", StringComparison.OrdinalIgnoreCase) < 0) firstError = line;
+                    continue;
+                }
+
+                long blocks, used, available;
+                if (long.TryParse(parts[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out blocks)
+                    && long.TryParse(parts[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out used)
+                    && long.TryParse(parts[3], NumberStyles.Integer, CultureInfo.InvariantCulture, out available))
+                {
+                    info = new DeviceVolumeInfo
+                    {
+                        Filesystem = parts[0],
+                        TotalBytes = checked(blocks * 1024),
+                        UsedBytes = checked(used * 1024),
+                        AvailableBytes = checked(available * 1024),
+                        MountPoint = string.Join(" ", parts, 5, parts.Length - 5)
+                    };
+                }
+            }
+
+            if (info == null) error = ErrorText.Describe(firstError ?? "未获取到分区容量信息", "读取分区信息失败");
+            return info;
+        }
+
+        /// <summary>解析符号链接最终指向的完整路径；失败或无结果时返回 null。</summary>
+        public string ReadLinkResolved(string path, string package, Func<bool> cancelled, out string error)
+        {
+            error = null;
+            string command = AsPackageScript("readlink -f " + Quote(Normalize(path)) + " 2>/dev/null", package);
+            string shellError;
+            string output = RunShellIsolated(command, 8000, cancelled, out shellError);
+            if (output == null)
+            {
+                if (!string.IsNullOrEmpty(shellError)) error = shellError;
+                return null;
+            }
+            foreach (string raw in output.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                string line = raw.Trim();
+                if (line.Length > 0) return line;
+            }
+            return null;
         }
 
         #endregion
@@ -2752,7 +3149,7 @@ namespace AdbTools.FileBrowser
             { "error: closed", "与设备的连接已断开" },
             { "not debuggable", "该应用不是调试包，无法访问私有数据" },
             { "unknown package", "应用不存在" },
-            { "read-only file system", "该分区只读，无法修改" },
+            { "read-only file system", "该分区以只读方式挂载，无法写入、新建、删除或重命名等操作" },
             { "no space left on device", "设备存储空间不足" },
             { "disk quota exceeded", "设备存储空间不足" },
             { "permission denied", "没有访问权限" },
@@ -2767,7 +3164,7 @@ namespace AdbTools.FileBrowser
             { "invalid cross-device link", "不能跨存储分区移动该文件" },
             { "device or resource busy", "文件正在被占用，请稍后重试" },
             { "resource busy", "文件正在被占用，请稍后重试" },
-            { "text file busy", "文件正在运行，无法修改" },
+            { "text file busy", "文件正在运行，暂时无法写入或覆盖" },
             { "too many levels of symbolic links", "符号链接层级过多" },
             { "file name too long", "文件名过长" },
             { "stale file handle", "文件已失效，请刷新后重试" },
