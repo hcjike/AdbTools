@@ -8,6 +8,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -1215,6 +1216,10 @@ namespace AdbTools.FileBrowser
 
                 // 4. 文件夹递归统计：逐项执行，可取消，完成一项刷新一次
                 List<PropertyTarget> queue = _statCandidates.Where(t => t.Accessible).ToList();
+                // 同路径 + 同身份只扫一次：应用项和应用数据文件夹经常指向同一个目录
+                var seenStats = new HashSet<string>(StringComparer.Ordinal);
+                queue = queue.Where(t => seenStats.Add(
+                    DeviceFileService.AliasPath(t.FullPath) + "\n" + (t.IdentityPackage ?? string.Empty))).ToList();
                 int done = 0;
                 int failed = 0;
                 if (IsVersionActive(version) && queue.Count > 0)
@@ -1222,39 +1227,49 @@ namespace AdbTools.FileBrowser
                     Ui(version, () => UpdateStatsUi());
                 }
 
-                foreach (PropertyTarget target in queue)
-                {
-                    if (!IsVersionActive(version)) return;
-                    Ui(version, () =>
+                // ScanTree 使用独立的 adb 进程，不占用共享 shell 字段；限 2 路并发，
+                // TV 上既能缩短多目录等待，又不会把设备端 I/O 和 adbd 打满。
+                Parallel.ForEach(queue,
+                    new ParallelOptions { MaxDegreeOfParallelism = 2 },
+                    target =>
                     {
-                        _scanDone = done;
-                        _scanFailed = failed;
-                        UpdateStatsUi();
-                        PropertyDetailRow row;
-                        if (_multi && _rowMap.TryGetValue(target, out row)) row.SizeText = "统计中…";
+                        if (!IsVersionActive(version)) return;
+
+                        int startDone = Volatile.Read(ref done);
+                        int startFailed = Volatile.Read(ref failed);
+                        Ui(version, () =>
+                        {
+                            _scanDone = startDone;
+                            _scanFailed = startFailed;
+                            UpdateStatsUi();
+                            PropertyDetailRow row;
+                            if (_multi && _rowMap.TryGetValue(target, out row)) row.SizeText = "统计中…";
+                        });
+
+                        string scanError;
+                        DeviceTreeStats stats = _service.ScanTree(target.FullPath, target.IdentityPackage, cancelled, out scanError);
+                        if (!IsVersionActive(version)) return;
+
+                        target.Stats = stats;
+                        target.StatDone = true;
+                        target.StatError = stats != null && !string.IsNullOrEmpty(stats.Error)
+                            ? stats.Error
+                            : scanError;
+
+                        int newFailed = string.IsNullOrEmpty(target.StatError)
+                            ? Volatile.Read(ref failed)
+                            : Interlocked.Increment(ref failed);
+                        int newDone = Interlocked.Increment(ref done);
+
+                        Ui(version, () =>
+                        {
+                            _scanDone = newDone;
+                            _scanFailed = newFailed;
+                            // 每项只更新统计区和当前行；基础字段在扫描结束后统一重建，避免多次全量刷新
+                            UpdateStatsUi();
+                            UpdateDetailRow(target);
+                        });
                     });
-
-                    string scanError;
-                    DeviceTreeStats stats = _service.ScanTree(target.FullPath, target.IdentityPackage, cancelled, out scanError);
-                    if (!IsVersionActive(version)) return;
-
-                    target.Stats = stats;
-                    target.StatDone = true;
-                    target.StatError = stats != null && !string.IsNullOrEmpty(stats.Error)
-                        ? stats.Error
-                        : scanError;
-                    if (!string.IsNullOrEmpty(target.StatError)) failed++;
-                    done++;
-
-                    Ui(version, () =>
-                    {
-                        _scanDone = done;
-                        _scanFailed = failed;
-                        RefreshBasicFields();
-                        UpdateStatsUi();
-                        UpdateDetailRow(target);
-                    });
-                }
 
                 if (!IsVersionActive(version)) return;
                 Ui(version, () =>

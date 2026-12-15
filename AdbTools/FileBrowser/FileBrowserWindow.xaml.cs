@@ -87,6 +87,9 @@ namespace AdbTools.FileBrowser
         /// <summary>后台解析应用名的任务；切换目录 / 关闭窗口时停止。</summary>
         private AppLabelResolver _resolver;
 
+        /// <summary>代次号：切目录或关闭窗口后丢弃在途的 APK 路径查询。</summary>
+        private int _resolverGeneration;
+
         /// <summary>操作结果提示的自动隐藏计时器。</summary>
         private readonly DispatcherTimer _actionTipTimer = new DispatcherTimer();
 
@@ -214,6 +217,12 @@ namespace AdbTools.FileBrowser
         /// <summary>存储根目录探测是否在途，连点 SD 卡按钮时不重复起查询。</summary>
         private bool _storageProbeBusy;
 
+        /// <summary>首屏列表是否已触发过存储探测；避免每次切目录都跑 dumpsys mount。</summary>
+        private bool _initialStorageProbeDone;
+
+        /// <summary>root/su 探测是否已在后台预热；避免用户点应用私有数据时才感到等待。</summary>
+        private bool _rootProbeWarmStarted;
+
         /// <summary>本次目录的原始条目（未排序），点列头时基于它重新排。</summary>
         private List<DeviceFileEntry> _baseEntries = new List<DeviceFileEntry>();
 
@@ -280,8 +289,8 @@ namespace AdbTools.FileBrowser
 
         private void Window_Loaded(object sender, RoutedEventArgs e)
         {
+            // 存储探测改到首屏列表出来后再启动，避免 dumpsys mount / 写探针与列目录抢设备资源
             Navigate(_currentPath);
-            StartStorageProbe();
         }
 
         private void Window_Closing(object sender, CancelEventArgs e)
@@ -415,6 +424,26 @@ namespace AdbTools.FileBrowser
                     UpdateLocationButton();
                     _baseEntries = entries;
                     SortAndBind();
+                    // 首屏已经渲染，此时再后台探测存储卷，不再和列目录抢设备资源
+                    if (!_initialStorageProbeDone)
+                    {
+                        _initialStorageProbeDone = true;
+                        StartStorageProbe();
+                    }
+                    // 原来 root 探测在首屏前隐式完成；现在改到后台预热，点应用私有数据时不再现场等待
+                    if (!_rootProbeWarmStarted)
+                    {
+                        _rootProbeWarmStarted = true;
+                        var rootThread = new Thread(() =>
+                        {
+                            try { _service.IsShellRoot(); } catch { }
+                        })
+                        {
+                            IsBackground = true,
+                            Name = "root-probe"
+                        };
+                        rootThread.Start();
+                    }
                     // 无权限访问目录时禁用上传、新建、粘贴等，与右键菜单的隐藏保持一致
                     if (_currentPathInaccessible) SetFileOpsEnabled(false);
                     UpdateClipboardButtons();
@@ -512,13 +541,8 @@ namespace AdbTools.FileBrowser
             {
                 List<StorageRoot> roots = _service.ListStorageRoots(out _);
 
-                // 顺带探测每个位置根目录当前可写还是只读，只读分区与无写权限的目录会显示为只读
-                var probePaths = new List<string> { "/", "/sdcard", "/data/local/tmp" };
-                foreach (StorageRoot root in roots)
-                {
-                    if (root.Kind == StorageRootKind.Internal) continue;
-                    probePaths.Add(root.Path);
-                }
+                // 只有根目录需要写权限标记；其它位置不逐个写探针，避免 TV 上无谓等待
+                var probePaths = new List<string> { "/" };
                 Dictionary<string, bool> writable = _service.ProbeWritablePaths(probePaths, out _);
 
                 Dispatcher.BeginInvoke(new Action(() =>
@@ -630,20 +654,27 @@ namespace AdbTools.FileBrowser
                     Navigate(target.Path);
                 };
                 bool canWrite;
+                // 只有根目录做真实写探测；其它位置（内部存储、U 盘、临时目录等）默认可写，
+                // 不再因为没探测而空着标签。
                 bool? writable = _locationWritable != null
                     && _locationWritable.TryGetValue(target.Path, out canWrite)
                     ? canWrite
-                    : (bool?)null;
-                item.Content = BuildLocationItemContent(target, active, writable);
+                    : (target.Path == "/" ? (bool?)null : true);
+                // root 设备即使根分区当前只读，也还有 remount / 提权的可能，标成“部分可写”更准确
+                bool partial = target.Path == "/"
+                    && writable.HasValue
+                    && !writable.Value
+                    && _service.IsRootAvailable;
+                item.Content = BuildLocationItemContent(target, active, writable, partial);
                 locationMenuPanel.Children.Add(item);
             }
         }
 
         /// <summary>
         /// 位置菜单里的一行：左侧圆角图标块，中间标题与路径副标题，
-        /// 右侧读写 / 只读标签，当前项末尾再加对号。
+        /// 右侧读写 / 部分可写 / 只读标签，当前项末尾再加对号。
         /// </summary>
-        private FrameworkElement BuildLocationItemContent(LocationEntry entry, bool active, bool? writable)
+        private FrameworkElement BuildLocationItemContent(LocationEntry entry, bool active, bool? writable, bool partiallyWritable = false)
         {
             var row = new Grid();
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(34) });
@@ -696,9 +727,10 @@ namespace AdbTools.FileBrowser
             Grid.SetColumn(text, 1);
             row.Children.Add(text);
 
-            if (writable.HasValue)
+            if (writable.HasValue || partiallyWritable)
             {
-                bool canWrite = writable.Value;
+                bool canWrite = writable.GetValueOrDefault();
+                string label = partiallyWritable ? "部分可写" : canWrite ? "读写" : "只读";
                 var tag = new Border
                 {
                     CornerRadius = new CornerRadius(4),
@@ -708,7 +740,7 @@ namespace AdbTools.FileBrowser
                     Margin = new Thickness(8, 0, 0, 0),
                     Child = new TextBlock
                     {
-                        Text = canWrite ? "读写" : "只读",
+                        Text = label,
                         FontSize = 10.5,
                         Foreground = canWrite ? LocationWritableTextBrush : LocationReadOnlyTextBrush
                     }
@@ -3188,8 +3220,9 @@ namespace AdbTools.FileBrowser
 
             if (pending.Count == 0) return;
 
+            // 只记下待解析包名；pm list packages -f 放到首屏渲染后由解析器后台取，
+            // 避免 TV 上应用多时阻塞目录列表显示。
             _pendingPackages = pending.ToList();
-            _pendingApks = _service.ListPackageApkPaths(out _);
         }
 
         /// <summary>
@@ -3203,18 +3236,52 @@ namespace AdbTools.FileBrowser
         private void StartPackageResolver(IList<string> forcePackages = null)
         {
             StopPackageResolver();
-            if (_pendingApks == null || _pendingApks.Count == 0) return;
+            int generation = _resolverGeneration;
 
             // 平时只解析缓存未命中的包；右键「解析应用」时只强制解析选中的那几个包
             bool force = forcePackages != null && forcePackages.Count > 0;
             List<string> names = force ? new List<string>(forcePackages) : _pendingPackages;
-            if (names.Count == 0) return;
+            if (names == null || names.Count == 0) return;
+
+            // 首屏渲染后才真正拉 pm -f：TV 应用多时这条命令可能十几秒，不能卡在列表出现之前
+            if (_pendingApks == null)
+            {
+                var fetchThread = new Thread(() =>
+                {
+                    Dictionary<string, string> paths = null;
+                    try { paths = _service.ListPackageApkPaths(out _); }
+                    catch { }
+
+                    Dispatcher.BeginInvoke(new Action(() =>
+                    {
+                        if (_closed || generation != _resolverGeneration) return;
+                        if (paths != null) _pendingApks = paths;
+                        LaunchPackageResolver(names, force, generation);
+                    }));
+                })
+                {
+                    IsBackground = true,
+                    Name = "package-apk-paths"
+                };
+                fetchThread.Start();
+                return;
+            }
+
+            LaunchPackageResolver(names, force, generation);
+        }
+
+        /// <summary>APK 路径就绪后再真正启动解析器；旧目录的回调直接丢弃。</summary>
+        private void LaunchPackageResolver(List<string> names, bool force, int generation)
+        {
+            if (_closed || generation != _resolverGeneration) return;
 
             var apps = new List<AppInfo>();
             foreach (string package in names)
             {
                 string apkPath;
-                if (!_pendingApks.TryGetValue(package, out apkPath) || string.IsNullOrEmpty(apkPath)) continue;
+                if (_pendingApks == null
+                    || !_pendingApks.TryGetValue(package, out apkPath)
+                    || string.IsNullOrEmpty(apkPath)) continue;
                 apps.Add(new AppInfo { PackageName = package, ApkPath = apkPath });
             }
             if (apps.Count == 0) return;
@@ -3243,6 +3310,7 @@ namespace AdbTools.FileBrowser
 
         private void StopPackageResolver()
         {
+            _resolverGeneration++;
             AppLabelResolver resolver = _resolver;
             _resolver = null;
             if (resolver == null) return;
