@@ -69,6 +69,64 @@ namespace AdbTools.FileBrowser
 
         /// <summary>目标处的同名项是目录（类型不一致，只能跳过或保留两者）。</summary>
         public bool TargetIsDirectory { get; set; }
+
+        /// <summary>源与目标都在设备上（复制 / 移动），对话框据此显示设备端到设备端的方向。</summary>
+        public bool IsDeviceToDevice { get; set; }
+
+        /// <summary>设备间操作为剪切或粘贴移动，用于对话框文案里的「移动」。</summary>
+        public bool IsMove { get; set; }
+
+        /// <summary>源与目标是同一路径，不能提供覆盖自身。</summary>
+        public bool SourceEqualsTarget { get; set; }
+    }
+
+    /// <summary>
+    /// 设备内复制 / 移动的单个条目。
+    /// 源与目标都在设备上，各自带有身份：run-as 包名为空表示普通 shell。
+    /// </summary>
+    internal sealed class DeviceCopyEntry
+    {
+        public string SourcePath { get; set; }
+        public string TargetPath { get; set; }
+        public bool IsDirectory { get; set; }
+        public bool IsLink { get; set; }
+        public string LinkTarget { get; set; }
+        public string SourcePackage { get; set; }
+        public string TargetPackage { get; set; }
+        public bool IsMove { get; set; }
+
+        /// <summary>同一批扫描出的全部条目，根目录改名时需要同步修改子项的目标路径。</summary>
+        public List<DeviceCopyEntry> Siblings { get; set; }
+
+        /// <summary>目标处本来就有同名文件夹，合并而不是新建。</summary>
+        public bool TargetExisted { get; set; }
+    }
+
+    /// <summary>存储根目录的类型，决定界面文案与下拉菜单里的排列顺序。</summary>
+    internal enum StorageRootKind
+    {
+        Internal,
+        SdCard,
+        UsbDrive,
+        External
+    }
+
+    /// <summary>可浏览的存储根目录：内部共享存储，或已挂载且 shell 可读的 SD 卡 / U 盘。</summary>
+    internal sealed class StorageRoot
+    {
+        public StorageRootKind Kind { get; set; }
+
+        /// <summary>浏览根路径：内部存储为 /sdcard，外置卷为 /storage/&lt;UUID&gt;。</summary>
+        public string Path { get; set; }
+
+        /// <summary>卷标识：外置卷的 UUID，用于区分重名的卷；内部存储为空。</summary>
+        public string Id { get; set; }
+
+        /// <summary>下拉菜单里的显示名，如「内部存储」「SD 卡 EVO Plus（1234-ABCD）」「U 盘 VendorCo」。</summary>
+        public string DisplayName { get; set; }
+
+        /// <summary>悬停提示：完整路径与文件系统类型。</summary>
+        public string Detail { get; set; }
     }
 
     /// <summary>
@@ -82,6 +140,10 @@ namespace AdbTools.FileBrowser
 
         /// <summary>当前正在执行的传输进程，取消时直接结束它。</summary>
         private Process _transferProcess;
+
+        /// <summary>当前正在执行的 shell 命令进程；复制粘贴逐条执行，取消时需要能打断它。</summary>
+        private Process _shellProcess;
+
         private volatile bool _cancelled;
 
         /// <summary>当前正在执行的预览读取进程；与传输进程分开，互不打断。</summary>
@@ -135,7 +197,7 @@ namespace AdbTools.FileBrowser
             string output = RunShell("LC_ALL=C " + AsRunAs("ls -al " + Quote(lsTarget)), 15000, out error);
             if (output == null)
             {
-                if (string.IsNullOrEmpty(error)) error = "读取目录失败";
+                error = ErrorText.Describe(error, "读取目录失败");
                 return new List<DeviceFileEntry>();
             }
 
@@ -152,10 +214,8 @@ namespace AdbTools.FileBrowser
 
             if (entries.Count == 0)
             {
-                if (output.IndexOf("Permission denied", StringComparison.OrdinalIgnoreCase) >= 0)
-                    error = "没有访问权限";
-                else if (output.IndexOf("No such file", StringComparison.OrdinalIgnoreCase) >= 0)
-                    error = "目录不存在或已被删除";
+                string friendly;
+                if (ErrorText.TryDescribe(output, out friendly)) error = friendly;
             }
             return entries;
         }
@@ -289,6 +349,405 @@ namespace AdbTools.FileBrowser
                 return parsed;
             }
             return DateTime.MinValue;
+        }
+
+        #endregion
+
+        #region 《存储根目录》
+
+        /// <summary>
+        /// 枚举可浏览的存储根目录：内部共享存储固定排第一，其后是已挂载且 shell 可读的
+        /// SD 卡与 U 盘，同类按显示名排序。从 dumpsys mount 取挂载路径、卷标与设备类型；
+        /// 旧系统没有卷清单时退回扫描 /storage。始终至少返回内部存储。
+        /// </summary>
+        public List<StorageRoot> ListStorageRoots(out string error)
+        {
+            error = null;
+            var roots = new List<StorageRoot>
+            {
+                new StorageRoot
+                {
+                    Kind = StorageRootKind.Internal,
+                    Path = "/sdcard",
+                    DisplayName = "内部存储",
+                    Detail = "内部共享存储 /sdcard"
+                }
+            };
+
+            string dumpError;
+            string dump = RunShell("dumpsys mount", 15000, out dumpError);
+
+            List<StorageRoot> external;
+            if (string.IsNullOrEmpty(dump) || dump.IndexOf("VolumeInfo{", StringComparison.Ordinal) < 0)
+            {
+                external = ListExternalRootsFromStorageDir();
+            }
+            else
+            {
+                external = ParseMountVolumeRoots(dump);
+            }
+
+            external = FilterReadableRoots(external, out error);
+
+            foreach (StorageRoot root in external)
+            {
+                if (string.Equals(root.Path, "/sdcard", StringComparison.Ordinal)) continue;
+                roots.Add(root);
+            }
+
+            roots.Sort(CompareStorageRoots);
+            DisambiguateRootNames(roots);
+            return roots;
+        }
+
+        /// <summary>
+        /// 解析 dumpsys mount 的卷段：DiskInfo 给出设备类型与标签，VolumeInfo 给出挂载路径、
+        /// 状态、文件系统与卷标，只保留已挂载的 PUBLIC 卷。
+        /// </summary>
+        private static List<StorageRoot> ParseMountVolumeRoots(string dump)
+        {
+            var diskFlags = new Dictionary<string, string>(StringComparer.Ordinal);
+            var diskLabels = new Dictionary<string, string>(StringComparer.Ordinal);
+            var roots = new List<StorageRoot>();
+
+            string section = null;
+            string currentDisk = null;
+            VolumeDump volume = null;
+
+            foreach (string raw in dump.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                string line = raw.Trim();
+                if (line.Length == 0) continue;
+
+                if (line == "Disks:")
+                {
+                    section = "disks";
+                    currentDisk = null;
+                    continue;
+                }
+                if (line == "Volumes:")
+                {
+                    section = "volumes";
+                    volume = null;
+                    continue;
+                }
+                // 遇到别的段标题（Records、mObbMounts 等）就收尾，后面的内容与卷无关
+                if (section != null && line.EndsWith(":", StringComparison.Ordinal)
+                    && line.IndexOf('{') < 0 && line.IndexOf('=') < 0)
+                {
+                    FlushVolume(volume, diskFlags, diskLabels, roots);
+                    section = null;
+                    volume = null;
+                    currentDisk = null;
+                    continue;
+                }
+
+                if (section == "disks")
+                {
+                    if (line.StartsWith("DiskInfo{", StringComparison.Ordinal))
+                    {
+                        int open = line.IndexOf('{');
+                        int close = line.IndexOf('}');
+                        currentDisk = open >= 0 && close > open
+                            ? line.Substring(open + 1, close - open - 1)
+                            : null;
+                        if (currentDisk != null && !diskFlags.ContainsKey(currentDisk))
+                        {
+                            diskFlags[currentDisk] = string.Empty;
+                            diskLabels[currentDisk] = string.Empty;
+                        }
+                    }
+                    else if (currentDisk != null)
+                    {
+                        string flags = ReadToken(line, "flags");
+                        if (flags.Length > 0) diskFlags[currentDisk] = flags;
+                        string label = ReadTail(line, "label");
+                        if (label.Length > 0) diskLabels[currentDisk] = label;
+                    }
+                    continue;
+                }
+
+                if (section != "volumes") continue;
+
+                if (line.StartsWith("VolumeInfo{", StringComparison.Ordinal))
+                {
+                    FlushVolume(volume, diskFlags, diskLabels, roots);
+                    volume = new VolumeDump();
+                    continue;
+                }
+                if (volume == null) continue;
+
+                string type = ReadToken(line, "type");
+                if (type.Length > 0) volume.Type = type;
+                string state = ReadToken(line, "state");
+                if (state.Length > 0) volume.State = state;
+                string fsType = ReadToken(line, "fsType");
+                if (fsType.Length > 0) volume.FsType = fsType;
+                string diskId = ReadToken(line, "diskId");
+                if (diskId.Length > 0) volume.DiskId = diskId;
+                string uuid = ReadToken(line, "fsUuid");
+                if (uuid.Length > 0) volume.FsUuid = uuid;
+                // 卷标可能带空格，位于行尾，取等号后的剩余内容
+                if (line.IndexOf("fsLabel=", StringComparison.Ordinal) >= 0)
+                {
+                    volume.FsLabel = ReadTail(line, "fsLabel");
+                }
+                string path = ReadToken(line, "path");
+                if (path.StartsWith("/storage/", StringComparison.Ordinal)) volume.Path = path;
+            }
+
+            FlushVolume(volume, diskFlags, diskLabels, roots);
+            return roots;
+        }
+
+        /// <summary>单个 VolumeInfo 块的字段，解析时逐行填充。</summary>
+        private sealed class VolumeDump
+        {
+            public string Type = string.Empty;
+            public string State = string.Empty;
+            public string FsType = string.Empty;
+            public string FsUuid = string.Empty;
+            public string FsLabel = string.Empty;
+            public string Path = string.Empty;
+            public string DiskId = string.Empty;
+        }
+
+        /// <summary>把一个 VolumeInfo 块转换成存储根目录；非 PUBLIC、未挂载或路径不在 /storage 下就丢弃。</summary>
+        private static void FlushVolume(VolumeDump volume, Dictionary<string, string> diskFlags,
+            Dictionary<string, string> diskLabels, List<StorageRoot> roots)
+        {
+            if (volume == null) return;
+            if (!string.Equals(volume.Type, "PUBLIC", StringComparison.OrdinalIgnoreCase)) return;
+            if (!string.Equals(volume.State, "MOUNTED", StringComparison.OrdinalIgnoreCase)) return;
+            if (volume.Path.Length == 0) return;
+            if (volume.Path.IndexOf("emulated", StringComparison.OrdinalIgnoreCase) >= 0) return;
+
+            string uuid = volume.FsUuid;
+            if (uuid.Length == 0)
+            {
+                int slash = volume.Path.LastIndexOf('/');
+                uuid = slash >= 0 ? volume.Path.Substring(slash + 1) : volume.Path;
+            }
+
+            string flags = string.Empty;
+            string diskLabel = string.Empty;
+            if (volume.DiskId.Length > 0)
+            {
+                diskFlags.TryGetValue(volume.DiskId, out flags);
+                diskLabels.TryGetValue(volume.DiskId, out diskLabel);
+                if (flags == null) flags = string.Empty;
+                if (diskLabel == null) diskLabel = string.Empty;
+            }
+
+            bool usb = flags.IndexOf("USB", StringComparison.OrdinalIgnoreCase) >= 0;
+            StorageRootKind kind = usb ? StorageRootKind.UsbDrive : StorageRootKind.SdCard;
+            string prefix = usb ? "U 盘" : "SD 卡";
+
+            // 优先用文件系统卷标，没有再用磁盘标签，都没有就落到 UUID
+            string name = volume.FsLabel.Length > 0 ? volume.FsLabel
+                : diskLabel.Length > 0 ? diskLabel
+                : uuid;
+            string display = prefix + " " + name;
+            if (!string.Equals(name, uuid, StringComparison.OrdinalIgnoreCase))
+            {
+                display += "（" + uuid + "）";
+            }
+
+            roots.Add(new StorageRoot
+            {
+                Kind = kind,
+                Path = volume.Path,
+                Id = uuid,
+                DisplayName = display,
+                Detail = volume.Path
+                    + (volume.FsType.Length > 0 ? " · " + volume.FsType : string.Empty)
+                    + (uuid.Length > 0 ? " · " + uuid : string.Empty)
+            });
+        }
+
+        /// <summary>旧系统没有卷清单时，退回列出 /storage 下除 emulated、self 之外的目录。</summary>
+        private List<StorageRoot> ListExternalRootsFromStorageDir()
+        {
+            var roots = new List<StorageRoot>();
+            string shellError;
+            string output = RunShell("ls -1 /storage", 10000, out shellError);
+            if (string.IsNullOrEmpty(output)) return roots;
+
+            foreach (string raw in output.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                string name = raw.Trim();
+                if (name.Length == 0) continue;
+                if (string.Equals(name, "emulated", StringComparison.OrdinalIgnoreCase)) continue;
+                if (string.Equals(name, "self", StringComparison.OrdinalIgnoreCase)) continue;
+
+                string path = "/storage/" + name;
+                roots.Add(new StorageRoot
+                {
+                    Kind = StorageRootKind.External,
+                    Path = path,
+                    Id = name,
+                    DisplayName = "外置存储 " + name,
+                    Detail = path
+                });
+            }
+            return roots;
+        }
+
+        /// <summary>逐个确认 shell 能读取并进入卷根目录，读不到的卷不放进菜单。</summary>
+        private List<StorageRoot> FilterReadableRoots(List<StorageRoot> candidates, out string error)
+        {
+            error = null;
+            var readable = new List<StorageRoot>();
+            if (candidates == null || candidates.Count == 0) return readable;
+
+            var paths = new List<string>();
+            foreach (StorageRoot root in candidates) paths.Add(Quote(root.Path));
+
+            // 路径均来自卷 UUID 解析，不含空格，$d 不加引号即可安全展开
+            string command = "for d in " + string.Join(" ", paths)
+                + "; do if [ -r $d ] && [ -x $d ]; then echo ok:$d; fi; done";
+            string shellError;
+            string output = RunShell(command, 15000, out shellError);
+            if (output == null)
+            {
+                if (!string.IsNullOrEmpty(shellError)) error = shellError;
+                return readable;
+            }
+
+            var readablePaths = new Dictionary<string, bool>(StringComparer.Ordinal);
+            foreach (string raw in output.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                string line = raw.Trim();
+                if (line.StartsWith("ok:", StringComparison.Ordinal))
+                {
+                    readablePaths[line.Substring(3)] = true;
+                }
+            }
+
+            foreach (StorageRoot root in candidates)
+            {
+                if (readablePaths.ContainsKey(root.Path)) readable.Add(root);
+            }
+            return readable;
+        }
+
+        /// <summary>
+        /// 逐个探测目录当前能否写入，返回 路径 → 可写。用真实写权限测试判断，
+        /// 只读挂载的分区与 shell 没有写权限的目录都返回 false；命令失败时返回空字典，调用方按未知处理。
+        /// </summary>
+        public Dictionary<string, bool> ProbeWritablePaths(IList<string> paths, out string error)
+        {
+            error = null;
+            var result = new Dictionary<string, bool>(StringComparer.Ordinal);
+            if (paths == null || paths.Count == 0) return result;
+
+            var quoted = new List<string>();
+            foreach (string path in paths)
+            {
+                if (string.IsNullOrEmpty(path)) continue;
+                if (quoted.Contains(Quote(path))) continue;
+                quoted.Add(Quote(path));
+            }
+            if (quoted.Count == 0) return result;
+
+            // 位置路径都是固定的根目录，不含空格，$d 不加引号即可安全展开
+            string command = "for d in " + string.Join(" ", quoted)
+                + "; do if [ -w $d ]; then echo w:$d; else echo r:$d; fi; done";
+            string shellError;
+            string output = RunShell(command, 15000, out shellError);
+            if (output == null)
+            {
+                if (!string.IsNullOrEmpty(shellError)) error = shellError;
+                return result;
+            }
+
+            foreach (string raw in output.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                string line = raw.Trim();
+                if (line.StartsWith("w:", StringComparison.Ordinal))
+                {
+                    result[line.Substring(2)] = true;
+                }
+                else if (line.StartsWith("r:", StringComparison.Ordinal))
+                {
+                    result[line.Substring(2)] = false;
+                }
+            }
+            return result;
+        }
+
+        /// <summary>内部存储在前，其后依次是 SD 卡、U 盘、未识别的外置卷，同类按显示名与路径排序。</summary>
+        private static int CompareStorageRoots(StorageRoot a, StorageRoot b)
+        {
+            int kind = StorageRootOrder(a.Kind) - StorageRootOrder(b.Kind);
+            if (kind != 0) return kind;
+            int name = string.Compare(a.DisplayName, b.DisplayName, StringComparison.OrdinalIgnoreCase);
+            if (name != 0) return name;
+            return string.Compare(a.Path, b.Path, StringComparison.Ordinal);
+        }
+
+        private static int StorageRootOrder(StorageRootKind kind)
+        {
+            switch (kind)
+            {
+                case StorageRootKind.Internal: return 0;
+                case StorageRootKind.SdCard: return 1;
+                case StorageRootKind.UsbDrive: return 2;
+                default: return 3;
+            }
+        }
+
+        /// <summary>同名卷在下拉菜单里无法区分，重名时补上各自的卷标识。</summary>
+        private static void DisambiguateRootNames(List<StorageRoot> roots)
+        {
+            var counts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            foreach (StorageRoot root in roots)
+            {
+                int count;
+                counts.TryGetValue(root.DisplayName, out count);
+                counts[root.DisplayName] = count + 1;
+            }
+
+            foreach (StorageRoot root in roots)
+            {
+                int count;
+                if (!counts.TryGetValue(root.DisplayName, out count) || count <= 1) continue;
+                if (string.IsNullOrEmpty(root.Id)) continue;
+                if (root.DisplayName.IndexOf(root.Id, StringComparison.OrdinalIgnoreCase) >= 0) continue;
+                root.DisplayName += "（" + root.Id + "）";
+            }
+        }
+
+        /// <summary>取一行里 key=value 的 token 值，key 必须在行首或空格之后，避免 internalPath 这类后缀误命中。</summary>
+        private static string ReadToken(string line, string key)
+        {
+            if (string.IsNullOrEmpty(line) || string.IsNullOrEmpty(key)) return string.Empty;
+
+            string needle = key + "=";
+            int index = 0;
+            while (true)
+            {
+                index = line.IndexOf(needle, index, StringComparison.Ordinal);
+                if (index < 0) return string.Empty;
+                if (index == 0 || line[index - 1] == ' ') break;
+                index += needle.Length;
+            }
+
+            int start = index + needle.Length;
+            int end = line.IndexOf(' ', start);
+            string value = end < 0 ? line.Substring(start) : line.Substring(start, end - start);
+            return string.Equals(value, "null", StringComparison.OrdinalIgnoreCase) ? string.Empty : value;
+        }
+
+        /// <summary>取行内 key= 之后的全部文本，用于可能带空格的标签；"null" 视为没有。</summary>
+        private static string ReadTail(string line, string key)
+        {
+            if (string.IsNullOrEmpty(line) || string.IsNullOrEmpty(key)) return string.Empty;
+
+            int index = line.IndexOf(key + "=", StringComparison.Ordinal);
+            if (index < 0) return string.Empty;
+            string value = line.Substring(index + key.Length + 1).Trim();
+            return string.Equals(value, "null", StringComparison.OrdinalIgnoreCase) ? string.Empty : value;
         }
 
         #endregion
@@ -604,7 +1063,9 @@ namespace AdbTools.FileBrowser
 
                     if (process.ExitCode != 0)
                     {
-                        message = PickError(errorText) ?? PickError(output) ?? "传输失败";
+                        message = ErrorText.Describe(
+                            PickError(errorText) ?? PickError(output) ?? FirstLine(errorText) ?? FirstLine(output),
+                            "传输失败");
                         return false;
                     }
 
@@ -613,7 +1074,7 @@ namespace AdbTools.FileBrowser
                     string errorLine = PickError(errorText);
                     if (errorLine != null)
                     {
-                        message = errorLine;
+                        message = ErrorText.Describe(errorLine);
                         return false;
                     }
                     return true;
@@ -622,7 +1083,7 @@ namespace AdbTools.FileBrowser
             catch (Exception ex)
             {
                 _transferProcess = null;
-                message = ex.Message;
+                message = ErrorText.Describe(ex.Message);
                 return false;
             }
         }
@@ -784,7 +1245,8 @@ namespace AdbTools.FileBrowser
                     if (process.ExitCode != 0 || errorLine != null)
                     {
                         TryDeleteFile(localPath);
-                        message = errorLine ?? FirstLine(errorText) ?? "下载失败（该文件可能无法以应用身份读取）";
+                        message = ErrorText.Describe(errorLine ?? FirstLine(errorText),
+                            "下载失败（该文件可能无法以应用身份读取）");
                         return false;
                     }
                     return true;
@@ -831,7 +1293,7 @@ namespace AdbTools.FileBrowser
                 string line = FirstLine(copyError);
                 message = line.IndexOf("Permission denied", StringComparison.OrdinalIgnoreCase) >= 0
                     ? "没有访问权限（该目录不在应用自己的数据目录内）"
-                    : line;
+                    : ErrorText.Describe(line);
                 return false;
             }
             return true;
@@ -846,12 +1308,22 @@ namespace AdbTools.FileBrowser
         public void Cancel()
         {
             _cancelled = true;
-            Process process = _transferProcess;
-            if (process == null) return;
+
+            Process transfer = _transferProcess;
+            Process shell = _shellProcess;
 
             try
             {
-                if (!process.HasExited) process.Kill();
+                if (transfer != null && !transfer.HasExited) transfer.Kill();
+            }
+            catch
+            {
+                // 进程已退出
+            }
+
+            try
+            {
+                if (shell != null && !shell.HasExited) shell.Kill();
             }
             catch
             {
@@ -905,8 +1377,14 @@ namespace AdbTools.FileBrowser
         /// <summary>给命令加上 run-as 前缀；不在应用模式时原样返回。</summary>
         private string AsRunAs(string command)
         {
-            if (string.IsNullOrEmpty(RunAsPackage)) return command;
-            return "run-as " + RunAsPackage + " " + command;
+            return AsPackage(command, RunAsPackage);
+        }
+
+        /// <summary>按指定身份拼接命令；包名为空表示以普通 shell 执行。</summary>
+        private static string AsPackage(string command, string package)
+        {
+            if (string.IsNullOrEmpty(package)) return command;
+            return "run-as " + package + " " + command;
         }
 
         /// <summary>
@@ -1035,32 +1513,28 @@ namespace AdbTools.FileBrowser
         {
             string error;
             string output = RunShell(command, 15000, out error);
+            return JudgeShellResult(output, error, out message);
+        }
 
+        /// <summary>统一判断 shell 命令成败，并把已知报错翻译成简洁中文，未知报错保留原文。</summary>
+        private static bool JudgeShellResult(string output, string error, out string message)
+        {
             if (output == null)
             {
-                message = error ?? "命令执行失败";
+                message = ErrorText.Describe(error, "命令执行失败");
                 return false;
             }
 
             if (!string.IsNullOrWhiteSpace(error))
             {
-                message = FirstLine(error);
+                message = ErrorText.Describe(FirstLine(error) ?? error);
                 return false;
             }
 
-            if (output.IndexOf("Permission denied", StringComparison.OrdinalIgnoreCase) >= 0)
+            string friendly;
+            if (ErrorText.TryDescribe(output, out friendly))
             {
-                message = "没有访问权限";
-                return false;
-            }
-            if (output.IndexOf("No such file", StringComparison.OrdinalIgnoreCase) >= 0)
-            {
-                message = "文件或目录不存在";
-                return false;
-            }
-            if (output.IndexOf("Read-only file system", StringComparison.OrdinalIgnoreCase) >= 0)
-            {
-                message = "该分区只读，无法修改";
+                message = friendly;
                 return false;
             }
 
@@ -1078,20 +1552,28 @@ namespace AdbTools.FileBrowser
                 using (Process process = new Process { StartInfo = CreateInfo(args) })
                 {
                     process.Start();
+                    _shellProcess = process;
 
-                    Task<string> errorTask = process.StandardError.ReadToEndAsync();
-                    string output = process.StandardOutput.ReadToEnd();
-
-                    if (!process.WaitForExit(timeoutMs))
+                    try
                     {
-                        try { process.Kill(); } catch { }
-                        error = "命令执行超时";
-                        return null;
-                    }
+                        Task<string> errorTask = process.StandardError.ReadToEndAsync();
+                        string output = process.StandardOutput.ReadToEnd();
 
-                    string errorText = errorTask.Result;
-                    if (!string.IsNullOrWhiteSpace(errorText)) error = errorText.Trim();
-                    return output + errorText;
+                        if (!process.WaitForExit(timeoutMs))
+                        {
+                            try { process.Kill(); } catch { }
+                            error = "命令执行超时";
+                            return null;
+                        }
+
+                        string errorText = errorTask.Result;
+                        if (!string.IsNullOrWhiteSpace(errorText)) error = errorText.Trim();
+                        return output + errorText;
+                    }
+                    finally
+                    {
+                        if (ReferenceEquals(_shellProcess, process)) _shellProcess = null;
+                    }
                 }
             }
             catch (Exception ex)
@@ -1135,7 +1617,8 @@ namespace AdbTools.FileBrowser
                     || line.IndexOf("failed to", StringComparison.OrdinalIgnoreCase) >= 0
                     || line.IndexOf("Permission denied", StringComparison.OrdinalIgnoreCase) >= 0
                     || line.IndexOf("No such file", StringComparison.OrdinalIgnoreCase) >= 0
-                    || line.IndexOf("Read-only file system", StringComparison.OrdinalIgnoreCase) >= 0)
+                    || line.IndexOf("Read-only file system", StringComparison.OrdinalIgnoreCase) >= 0
+                    || ErrorText.IsKnownError(line))
                 {
                     return line;
                 }
@@ -1204,7 +1687,7 @@ namespace AdbTools.FileBrowser
                     {
                         string errorText = string.Empty;
                         try { errorText = process.StandardError.ReadToEnd(); } catch { }
-                        error = FirstLine(errorText) ?? "无法读取该文件";
+                        error = ErrorText.Describe(FirstLine(errorText), "无法读取该文件");
                         return null;
                     }
 
@@ -1251,6 +1734,12 @@ namespace AdbTools.FileBrowser
         private readonly Dictionary<string, Dictionary<string, DeviceFileEntry>> _listingCache =
             new Dictionary<string, Dictionary<string, DeviceFileEntry>>(StringComparer.Ordinal);
 
+        /// <summary>本批尚未落盘、已被重命名占用的目标路径，避免同名项目连续取到同一个新名字。</summary>
+        private readonly HashSet<string> _reservedTargets = new HashSet<string>(StringComparer.Ordinal);
+
+        /// <summary>文件夹被跳过后，其下所有子项也直接跳过，避免逐个弹出子文件冲突。</summary>
+        private readonly HashSet<string> _skippedTargetPrefixes = new HashSet<string>(StringComparer.Ordinal);
+
         /// <summary>应用私有目录只能整目录 cp -r，无法逐文件询问冲突，仍走原逻辑。</summary>
         public bool IsRunAsMode
         {
@@ -1262,6 +1751,8 @@ namespace AdbTools.FileBrowser
         {
             _cancelled = false;
             _listingCache.Clear();
+            _reservedTargets.Clear();
+            _skippedTargetPrefixes.Clear();
         }
 
         /// <summary>
@@ -1775,7 +2266,7 @@ namespace AdbTools.FileBrowser
         }
 
         /// <summary>生成设备上的不重名路径：name (1).ext / name (2).ext …</summary>
-        private string UniqueDevicePath(string devicePath)
+        private string UniqueDevicePath(string devicePath, bool isDirectory = false)
         {
             string parent = ParentPath(devicePath);
             string name = DeviceName(devicePath);
@@ -1785,11 +2276,17 @@ namespace AdbTools.FileBrowser
             for (int i = 1; i < 1000; i++)
             {
                 string candidate = JoinDevicePath(parent, baseName + " (" + i + ")" + extension);
-                if (FindDeviceEntry(candidate) == null) return candidate;
+                if (FindDeviceEntry(candidate) == null && !_reservedTargets.Contains(candidate))
+                {
+                    _reservedTargets.Add(candidate);
+                    return candidate;
+                }
             }
 
-            return JoinDevicePath(parent,
+            string fallback = JoinDevicePath(parent,
                 baseName + " (" + Guid.NewGuid().ToString("N").Substring(0, 6) + ")" + extension);
+            _reservedTargets.Add(fallback);
+            return fallback;
         }
 
         /// <summary>生成本地的不重名路径：name (1).ext / name (2).ext …</summary>
@@ -1808,6 +2305,357 @@ namespace AdbTools.FileBrowser
 
             return Path.Combine(directory,
                 baseName + " (" + Guid.NewGuid().ToString("N").Substring(0, 6) + ")" + extension);
+        }
+
+        #endregion
+
+        #region 《设备内复制 / 移动》
+
+        /// <summary>
+        /// 扫描设备端一个源条目，展开成复制条目列表，路径对应到目标目录下的同名位置。
+        /// 源以 <paramref name="sourcePackage"/> 身份列出，子目录读取失败时整体报错，
+        /// 避免剪切时只复制了一部分却把源删掉。
+        /// </summary>
+        public List<DeviceCopyEntry> ScanCopy(string sourceRoot, bool sourceIsDirectory, bool sourceIsLink,
+            string sourceLinkTarget, string targetRoot,
+            string sourcePackage, string targetPackage, bool isMove, out string error)
+        {
+            error = null;
+            var entries = new List<DeviceCopyEntry>();
+            string root = Normalize(sourceRoot);
+            string target = Normalize(targetRoot);
+
+            string savedPackage = RunAsPackage;
+            try
+            {
+                entries.Add(new DeviceCopyEntry
+                {
+                    SourcePath = root,
+                    TargetPath = target,
+                    IsDirectory = sourceIsDirectory,
+                    IsLink = sourceIsLink,
+                    LinkTarget = sourceLinkTarget,
+                    SourcePackage = sourcePackage,
+                    TargetPackage = targetPackage,
+                    IsMove = isMove
+                });
+
+                if (sourceIsDirectory)
+                {
+                    RunAsPackage = sourcePackage;
+                    if (!ScanCopyChildren(root, target, sourcePackage, targetPackage, isMove, entries, out error))
+                    {
+                        entries.Clear();
+                    }
+                }
+            }
+            finally
+            {
+                RunAsPackage = savedPackage;
+            }
+
+            foreach (DeviceCopyEntry entry in entries)
+            {
+                entry.Siblings = entries;
+            }
+            return entries;
+        }
+
+        private bool ScanCopyChildren(string sourceDir, string targetDir,
+            string sourcePackage, string targetPackage, bool isMove,
+            List<DeviceCopyEntry> entries, out string error)
+        {
+            error = null;
+            string listError;
+            List<DeviceFileEntry> list = List(sourceDir, out listError);
+            if (!string.IsNullOrEmpty(listError))
+            {
+                error = listError;
+                return false;
+            }
+
+            foreach (DeviceFileEntry item in list)
+            {
+                string childSource = item.FullPath;
+                string childTarget = JoinDevicePath(targetDir, item.Name);
+                entries.Add(new DeviceCopyEntry
+                {
+                    SourcePath = childSource,
+                    TargetPath = childTarget,
+                    IsDirectory = item.IsDirectory,
+                    IsLink = item.IsLink,
+                    LinkTarget = item.LinkTarget,
+                    SourcePackage = sourcePackage,
+                    TargetPackage = targetPackage,
+                    IsMove = isMove
+                });
+
+                // 符号链接本身就是一个条目，不进入它指向的目录递归
+                if (!item.IsDirectory) continue;
+                if (!ScanCopyChildren(childSource, childTarget, sourcePackage, targetPackage, isMove,
+                        entries, out error))
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        /// <summary>
+        /// 处理一个复制条目：目录建目录并与已有目录合并，文件先询问冲突再复制。
+        /// 源与目标各自按自已的身份执行，服务当前的 <see cref="RunAsPackage"/> 会原样恢复。
+        /// </summary>
+        public TransferOutcome CopyEntryDevice(DeviceCopyEntry entry, out string message)
+        {
+            message = null;
+            if (_cancelled)
+            {
+                message = "已取消";
+                return TransferOutcome.Failed;
+            }
+
+            string savedPackage = RunAsPackage;
+            try
+            {
+                if (IsUnderSkippedTarget(entry.TargetPath)) return TransferOutcome.Skipped;
+
+                bool samePath = SamePathAlias(entry.TargetPath, entry.SourcePath);
+                bool replaced = false;
+                bool keptBoth = false;
+
+                RunAsPackage = entry.TargetPackage;
+                DeviceFileEntry existing = FindDeviceEntry(entry.TargetPath);
+                if (existing != null)
+                {
+                    if (entry.IsDirectory && existing.IsDirectory && !samePath)
+                    {
+                        // 同名的两个文件夹直接合并，不弹窗，与上传时文件夹的处理一致
+                        entry.TargetExisted = true;
+                        return TransferOutcome.Success;
+                    }
+
+                    RunAsPackage = entry.SourcePackage;
+                    DeviceFileEntry source = FindDeviceEntry(entry.SourcePath);
+                    ConflictAction action = AskConflict(new ConflictInfo
+                    {
+                        IsDeviceToDevice = true,
+                        IsMove = entry.IsMove,
+                        SourceEqualsTarget = samePath,
+                        SourcePath = entry.SourcePath,
+                        TargetPath = entry.TargetPath,
+                        SourceSize = source != null ? source.Size : 0,
+                        SourceModified = source != null ? source.Modified : DateTime.MinValue,
+                        TargetSize = existing.Size,
+                        TargetModified = existing.Modified,
+                        TargetIsDirectory = existing.IsDirectory
+                    });
+
+                    if (action == ConflictAction.Skip
+                        || (action == ConflictAction.Overwrite && samePath))
+                    {
+                        if (entry.IsDirectory) _skippedTargetPrefixes.Add(entry.TargetPath + "/");
+                        return TransferOutcome.Skipped;
+                    }
+
+                    if (action == ConflictAction.KeepBoth)
+                    {
+                        keptBoth = true;
+                        RunAsPackage = entry.TargetPackage;
+                        RenameTargetWithDescendants(entry, UniqueDevicePath(entry.TargetPath, entry.IsDirectory));
+                    }
+                    else
+                    {
+                        replaced = true;
+                        if (!DeleteAs(entry.TargetPath, entry.TargetPackage, out message))
+                        {
+                            return TransferOutcome.Failed;
+                        }
+                    }
+                }
+
+                if (entry.IsLink)
+                {
+                    if (!CreateLinkDevice(entry, out message))
+                    {
+                        return TransferOutcome.Failed;
+                    }
+                }
+                else if (entry.IsDirectory)
+                {
+                    if (!MkdirAs(entry.TargetPath, entry.TargetPackage, out message))
+                    {
+                        return TransferOutcome.Failed;
+                    }
+                }
+                else
+                {
+                    RunAsPackage = entry.SourcePackage;
+                    DeviceFileEntry sourceInfo = FindDeviceEntry(entry.SourcePath);
+                    long size = sourceInfo != null ? sourceInfo.Size : 0;
+                    if (!CopyFileBetween(entry.SourcePath, entry.SourcePackage,
+                            entry.TargetPath, entry.TargetPackage, size, out message))
+                    {
+                        return TransferOutcome.Failed;
+                    }
+                }
+
+                RunAsPackage = entry.TargetPackage;
+                CacheAdd(entry.TargetPath, entry.IsDirectory, 0, DateTime.Now);
+                if (keptBoth) return TransferOutcome.KeptBoth;
+                return replaced ? TransferOutcome.Overwritten : TransferOutcome.Success;
+            }
+            finally
+            {
+                RunAsPackage = savedPackage;
+            }
+        }
+
+        /// <summary>
+        /// 在设备上复制单个文件：同身份直接 cp；跨 shell 与 run-as 身份时经 /data/local/tmp 中转。
+        /// 中转文件由外层 shell 重定向创建并 chmod 644，因为 cp 会保留源文件的 0660 权限与属主，
+        /// run-as 目标身份读不动，表现为复制失败并提示没有访问权限。
+        /// </summary>
+        private bool CopyFileBetween(string source, string sourcePackage, string target, string targetPackage,
+            long size, out string message)
+        {
+            message = null;
+            int timeout = CopyTimeoutMs(size);
+
+            if (string.Equals(sourcePackage ?? string.Empty, targetPackage ?? string.Empty, StringComparison.Ordinal))
+            {
+                return RunShellAsOk("cp " + Quote(source) + " " + Quote(target), targetPackage, timeout, out message);
+            }
+
+            string temp = "/data/local/tmp/adbtools_" + Guid.NewGuid().ToString("N");
+            try
+            {
+                // 读源以源身份执行，重定向与外层 shell 落盘，临时文件固定 shell 所有、0644
+                if (!RunShellAsOk("cat " + Quote(source) + " > " + Quote(temp) + " && chmod 644 " + Quote(temp),
+                        sourcePackage, timeout, out message))
+                {
+                    return false;
+                }
+                return RunShellAsOk("cp " + Quote(temp) + " " + Quote(target),
+                    targetPackage, timeout, out message);
+            }
+            finally
+            {
+                RunShell("rm -f " + Quote(temp), 10000, out _);
+            }
+        }
+
+        /// <summary>避免把同名文件夹粘贴到它自身时被当成合并目录处理。</summary>
+        private bool IsUnderSkippedTarget(string targetPath)
+        {
+            foreach (string prefix in _skippedTargetPrefixes)
+            {
+                if (targetPath.StartsWith(prefix, StringComparison.Ordinal)) return true;
+            }
+            return false;
+        }
+
+        private void RenameTargetWithDescendants(DeviceCopyEntry entry, string newTarget)
+        {
+            string oldTarget = entry.TargetPath;
+            entry.TargetPath = newTarget;
+
+            if (!entry.IsDirectory || entry.Siblings == null) return;
+
+            string oldPrefix = oldTarget + "/";
+            foreach (DeviceCopyEntry sibling in entry.Siblings)
+            {
+                if (ReferenceEquals(sibling, entry)) continue;
+                if (sibling.TargetPath.StartsWith(oldPrefix, StringComparison.Ordinal))
+                {
+                    sibling.TargetPath = newTarget + sibling.TargetPath.Substring(oldTarget.Length);
+                }
+            }
+        }
+
+        /// <summary>
+        /// 复制符号链接：只读取链接文本并在目标处新建同名链接，不解引用目标内容，
+        /// 跨 shell 与应用身份时也不需要经 /data/local/tmp 中转。
+        /// </summary>
+        private bool CreateLinkDevice(DeviceCopyEntry entry, out string message)
+        {
+            string linkText = entry.LinkTarget;
+            if (string.IsNullOrEmpty(linkText))
+            {
+                string readError;
+                linkText = ReadLinkText(entry.SourcePath, entry.SourcePackage, out readError);
+                if (string.IsNullOrEmpty(linkText))
+                {
+                    message = readError ?? "读取符号链接失败";
+                    return false;
+                }
+            }
+
+            return RunShellAsOk("ln -s " + Quote(linkText) + " " + Quote(entry.TargetPath),
+                entry.TargetPackage, 20000, out message);
+        }
+
+        /// <summary>读取符号链接指向的原始文本；悬空链接同样能读到。</summary>
+        private string ReadLinkText(string path, string package, out string error)
+        {
+            error = null;
+            string output = RunShell(AsPackage("readlink " + Quote(path), package), 10000, out error);
+            if (!string.IsNullOrWhiteSpace(error))
+            {
+                error = ErrorText.Describe(FirstLine(error));
+                return null;
+            }
+            if (output == null) return null;
+
+            string value = output.Replace("\r", string.Empty).TrimEnd('\n');
+            if (value.Length == 0)
+            {
+                error = "读取符号链接失败";
+                return null;
+            }
+            return value;
+        }
+
+        private static int CopyTimeoutMs(long size)
+        {
+            // 基础给 20 秒，每 MB 再补 0.4 秒，上限 10 分钟
+            long extra = Math.Max(0, size) / (1024 * 1024) * 400;
+            long total = 20000 + extra;
+            if (total > 600000) total = 600000;
+            return (int)total;
+        }
+
+        /// <summary>按指定身份执行写命令并统一归纳错误；与 <see cref="RunShellOk"/> 判据一致。</summary>
+        private bool RunShellAsOk(string command, string package, int timeoutMs, out string message)
+        {
+            string error;
+            string output = RunShell(AsPackage(command, package), timeoutMs, out error);
+
+            if (_cancelled)
+            {
+                message = "已取消";
+                return false;
+            }
+            return JudgeShellResult(output, error, out message);
+        }
+
+        private bool MkdirAs(string path, string package, out string message)
+        {
+            return RunShellAsOk("mkdir -p " + Quote(path), package, 20000, out message);
+        }
+
+        /// <summary>按指定身份删除，剪切收尾删除源文件时源与目标的身份可能不同。</summary>
+        public bool DeleteAs(string path, string package, out string message)
+        {
+            return RunShellAsOk("rm -rf " + Quote(path), package, 30000, out message);
+        }
+
+        /// <summary>目标目录是否可写，用于粘贴前的预判。</summary>
+        public bool CanWritePath(string path, string package)
+        {
+            string error;
+            string command = AsPackage("test -w " + Quote(path), package) + " && echo adbtools_writable || echo adbtools_locked";
+            string output = RunShell(command, 10000, out error);
+            return output != null && output.IndexOf("adbtools_writable", StringComparison.Ordinal) >= 0;
         }
 
         #endregion
@@ -1835,6 +2683,35 @@ namespace AdbTools.FileBrowser
             return basePath + "/" + name;
         }
 
+        /// <summary>把 /sdcard 的等价路径归一到同一写法，只用于路径比较，不改实际执行的命令。</summary>
+        internal static string AliasPath(string path)
+        {
+            string value = Normalize(path);
+            const string Emulated = "/storage/emulated/0";
+            const string SelfPrimary = "/storage/self/primary";
+            const string Sdcard = "/sdcard";
+
+            if (string.Equals(value, Emulated, StringComparison.Ordinal)
+                || string.Equals(value, SelfPrimary, StringComparison.Ordinal))
+            {
+                return Sdcard;
+            }
+            if (value.StartsWith(Emulated + "/", StringComparison.Ordinal))
+            {
+                return Sdcard + value.Substring(Emulated.Length);
+            }
+            if (value.StartsWith(SelfPrimary + "/", StringComparison.Ordinal))
+            {
+                return Sdcard + value.Substring(SelfPrimary.Length);
+            }
+            return value;
+        }
+
+        internal static bool SamePathAlias(string first, string second)
+        {
+            return string.Equals(AliasPath(first), AliasPath(second), StringComparison.Ordinal);
+        }
+
         /// <summary>取设备的父目录；已在根目录时返回根目录。</summary>
         internal static string ParentPath(string path)
         {
@@ -1846,6 +2723,97 @@ namespace AdbTools.FileBrowser
             return value.Substring(0, index);
         }
 
+        /// <summary>把底层报错翻译成简洁中文；未知类型保留原文，供其它窗口复用。</summary>
+        public static string DescribeError(string raw, string fallback = null)
+        {
+            return ErrorText.Describe(raw, fallback);
+        }
+
         #endregion
+    }
+
+    /// <summary>
+    /// 把设备命令与 adb 的英文报错归到已知错误类型，显示简洁的中文含义；
+    /// 匹配不到时原样返回，便于排查未知问题。
+    /// </summary>
+    internal static class ErrorText
+    {
+        private static readonly string[,] Rules = new string[,]
+        {
+            { "unauthorized", "设备未授权调试" },
+            { "device offline", "设备已离线" },
+            { "no devices/emulators found", "设备未连接" },
+            { "device not found", "设备未连接" },
+            { "more than one device", "连接了多台设备，请只保留一台" },
+            { "cannot connect to daemon", "adb 服务未启动" },
+            { "connection reset", "与设备的连接已断开" },
+            { "broken pipe", "与设备的连接已断开" },
+            { "protocol fault", "与设备的连接已断开" },
+            { "error: closed", "与设备的连接已断开" },
+            { "not debuggable", "该应用不是调试包，无法访问私有数据" },
+            { "unknown package", "应用不存在" },
+            { "read-only file system", "该分区只读，无法修改" },
+            { "no space left on device", "设备存储空间不足" },
+            { "disk quota exceeded", "设备存储空间不足" },
+            { "permission denied", "没有访问权限" },
+            { "operation not permitted", "没有访问权限" },
+            { "no such file or directory", "文件或目录不存在" },
+            { "no such file", "文件或目录不存在" },
+            { "does not exist", "文件或目录不存在" },
+            { "not a directory", "目标不是文件夹" },
+            { "is a directory", "目标是文件夹" },
+            { "directory not empty", "文件夹不为空，无法删除" },
+            { "file exists", "同名文件或目录已存在" },
+            { "invalid cross-device link", "不能跨存储分区移动该文件" },
+            { "device or resource busy", "文件正在被占用，请稍后重试" },
+            { "resource busy", "文件正在被占用，请稍后重试" },
+            { "text file busy", "文件正在运行，无法修改" },
+            { "too many levels of symbolic links", "符号链接层级过多" },
+            { "file name too long", "文件名过长" },
+            { "stale file handle", "文件已失效，请刷新后重试" },
+            { "invalid argument", "参数无效" },
+            { "input/output error", "读写设备存储失败" },
+            { "operation not supported", "设备不支持该操作" },
+            { "function not implemented", "设备不支持该操作" },
+            { "not implemented", "设备不支持该操作" },
+            { "too many open files", "同时打开的文件过多" },
+            { "operation timed out", "操作超时" },
+            { "timed out", "操作超时" },
+            { "命令执行超时", "操作超时" },
+            { "command not found", "设备缺少所需命令" },
+            { "applet not found", "设备缺少所需命令" },
+            { ": not found", "设备缺少所需命令" }
+        };
+
+        public static bool TryDescribe(string raw, out string friendly)
+        {
+            friendly = null;
+            if (string.IsNullOrWhiteSpace(raw)) return false;
+
+            for (int i = 0; i < Rules.GetLength(0); i++)
+            {
+                if (raw.IndexOf(Rules[i, 0], StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    friendly = Rules[i, 1];
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        public static bool IsKnownError(string raw)
+        {
+            string friendly;
+            return TryDescribe(raw, out friendly);
+        }
+
+        public static string Describe(string raw, string fallback = null)
+        {
+            if (string.IsNullOrWhiteSpace(raw)) return fallback;
+
+            string friendly;
+            if (TryDescribe(raw, out friendly)) return friendly;
+            return raw.Trim();
+        }
     }
 }
