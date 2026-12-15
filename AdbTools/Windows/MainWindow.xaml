@@ -896,7 +896,19 @@
                                 </Grid>
                                 <!-- 设备信息 -->
                                 <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="8,0,0,0">
-                                    <TextBlock Text="{Binding Path=DeviceInfo, Mode=Default}" FontSize="13.5" FontWeight="SemiBold" Foreground="Black" TextTrimming="CharacterEllipsis" ToolTip="{Binding Path=DeviceInfo, Mode=Default}"/>
+                                    <!-- 名称后跟 ROOT 徽标：两列都按内容取宽，名字短时徽标紧贴名字，名字过长时名字先截断 -->
+                                    <Grid HorizontalAlignment="Left">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0" Text="{Binding Path=DeviceInfo, Mode=Default}" FontSize="13.5" FontWeight="SemiBold" Foreground="Black" TextTrimming="CharacterEllipsis" ToolTip="{Binding Path=DeviceInfo, Mode=Default}"/>
+                                        <Border Grid.Column="1" VerticalAlignment="Center" Margin="6,0,0,0" Padding="5,1" CornerRadius="4"
+                                                Background="#FFDC2626" ToolTip="检测到 su，设备已 root"
+                                                Visibility="{Binding Path=IsRooted, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                            <TextBlock Text="ROOT" Foreground="White" FontSize="9.5" FontWeight="Bold"/>
+                                        </Border>
+                                    </Grid>
                                     <TextBlock Text="{Binding Path=DeviceMark, Mode=Default}" FontSize="11" Foreground="#FF6B7280" Margin="0,1,0,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding Path=DeviceMark, Mode=Default}" Visibility="{Binding Path=DeviceMarkVisible, Converter={StaticResource BooleanToVisibilityConverter}}"/>
                                 </StackPanel>
                                 <!-- 连接方式与 SDK 徽章（上下堆叠，未读到 SDK 时隐藏） -->

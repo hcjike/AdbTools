@@ -46,7 +46,7 @@ namespace AdbTools.FileBrowser
         /// <summary>位置下拉：路径副标题的灰色。</summary>
         private static readonly SolidColorBrush LocationSubtitleBrush = CreateBrush(0x6B, 0x72, 0x80);
 
-        /// <summary>位置下拉：可写标签的绿底与绿字。</summary>
+        /// <summary>位置下拉：读写标签的绿底与绿字。</summary>
         private static readonly SolidColorBrush LocationWritableTagBrush = CreateBrush(0xEC, 0xFD, 0xF5);
         private static readonly SolidColorBrush LocationWritableTextBrush = CreateBrush(0x05, 0x96, 0x69);
 
@@ -132,6 +132,8 @@ namespace AdbTools.FileBrowser
         private Dictionary<string, string> _pendingApks;
 
         private string _currentPath = "/sdcard";
+        /// <summary>当前真实目录读取失败，权限不足或不存在等；此时不允许上传、新建、粘贴等操作。</summary>
+        private bool _currentPathInaccessible;
         private string _lastLocalDirectory;
         private bool _busy;
         private bool _dragValid;
@@ -386,6 +388,7 @@ namespace AdbTools.FileBrowser
                 _appListEntryPackage = null;
             }
             _inPackageList = false;
+            _currentPathInaccessible = false;
             packageFilterButton.Visibility = Visibility.Collapsed;
             SetFileOpsEnabled(true);
 
@@ -406,11 +409,14 @@ namespace AdbTools.FileBrowser
                     if (_closed) return;
 
                     _currentPath = target;
+                    _currentPathInaccessible = !string.IsNullOrEmpty(error);
                     pathBox.Text = target;
                     UpdateUpButton();
                     UpdateLocationButton();
                     _baseEntries = entries;
                     SortAndBind();
+                    // 无权限访问目录时禁用上传、新建、粘贴等，与右键菜单的隐藏保持一致
+                    if (_currentPathInaccessible) SetFileOpsEnabled(false);
                     UpdateClipboardButtons();
                     StartPackageResolver();
 
@@ -635,7 +641,7 @@ namespace AdbTools.FileBrowser
 
         /// <summary>
         /// 位置菜单里的一行：左侧圆角图标块，中间标题与路径副标题，
-        /// 右侧可写 / 只读标签，当前项末尾再加对号。
+        /// 右侧读写 / 只读标签，当前项末尾再加对号。
         /// </summary>
         private FrameworkElement BuildLocationItemContent(LocationEntry entry, bool active, bool? writable)
         {
@@ -702,7 +708,7 @@ namespace AdbTools.FileBrowser
                     Margin = new Thickness(8, 0, 0, 0),
                     Child = new TextBlock
                     {
-                        Text = canWrite ? "可写" : "只读",
+                        Text = canWrite ? "读写" : "只读",
                         FontSize = 10.5,
                         Foreground = canWrite ? LocationWritableTextBrush : LocationReadOnlyTextBrush
                     }
@@ -957,6 +963,25 @@ namespace AdbTools.FileBrowser
             thread.Start();
         }
 
+        private void properties_Click(object sender, RoutedEventArgs e)
+        {
+            ShowProperties();
+        }
+
+        /// <summary>打开选中项的属性窗口：单选与任意多选都汇总到同一个只读窗口里。</summary>
+        private void ShowProperties()
+        {
+            if (_busy) return;
+            List<DeviceFileEntry> selected = SelectedEntries();
+            if (selected.Count == 0) return;
+
+            bool root = _rootShell || _service.IsShellRoot();
+            var window = new FilePropertyWindow(_service, selected, _currentPath, _inPackageList,
+                _runAsPackage, root, _deviceName);
+            window.Owner = this;
+            window.ShowDialog();
+        }
+
         /// <summary>
         /// 窗口级快捷键：不依赖焦点在哪个控件上。
         /// 路径输入框获得焦点时只接管 Enter（跳转），其余按键保留给输入框编辑。
@@ -970,6 +995,16 @@ namespace AdbTools.FileBrowser
                     Navigate(pathBox.Text);
                     e.Handled = true;
                 }
+                return;
+            }
+
+            Key key = e.Key == Key.System ? e.SystemKey : e.Key;
+            bool altOnly = (Keyboard.Modifiers & ModifierKeys.Alt) != 0
+                && (Keyboard.Modifiers & (ModifierKeys.Control | ModifierKeys.Shift)) == 0;
+            if (altOnly && key == Key.Enter)
+            {
+                ShowProperties();
+                e.Handled = true;
                 return;
             }
 
@@ -1178,6 +1213,13 @@ namespace AdbTools.FileBrowser
             {
                 _dragValid = false;
                 ShowDropHint("应用列表里不能上传，请先进入某个目录", false);
+                return;
+            }
+
+            if (_currentPathInaccessible)
+            {
+                _dragValid = false;
+                ShowDropHint("当前目录无访问权限，不能上传", false);
                 return;
             }
 
@@ -1935,6 +1977,11 @@ namespace AdbTools.FileBrowser
         private void paste_Click(object sender, RoutedEventArgs e)
         {
             if (_busy || _inPackageList) return;
+            if (_currentPathInaccessible)
+            {
+                ShowActionTip("当前目录无访问权限，无法粘贴", false);
+                return;
+            }
             if (_clipboardItems == null || _clipboardItems.Count == 0)
             {
                 ShowActionTip("剪贴板里没有可粘贴的项目", false);
@@ -2767,6 +2814,7 @@ namespace AdbTools.FileBrowser
             if (!reload && _allPackageEntries.Count > 0)
             {
                 _inPackageList = true;
+                _currentPathInaccessible = false;
                 ExitAppData();
                 _appListEntryPackage = null;
                 pathBox.Text = AppListPathText;
@@ -2778,6 +2826,7 @@ namespace AdbTools.FileBrowser
 
             _busy = true;
             _inPackageList = true;
+            _currentPathInaccessible = false;
             ExitAppData();
             _appListEntryPackage = null;
             UpdateUpButton();
@@ -2821,6 +2870,7 @@ namespace AdbTools.FileBrowser
                         _itemCount = 0;
                         fileList.ItemsSource = null;
                         packageFilterButton.Visibility = Visibility.Collapsed;
+                        SetFileOpsEnabled(false);
                         ShowListNotice("读取应用列表失败", error, true, false);
                         SetStatus(error);
                         return;
@@ -3558,13 +3608,15 @@ namespace AdbTools.FileBrowser
                 ctxDownloadMenuItem.Header = "下载到电脑";
             }
 
-            // 当前文件夹组：上传、新建与粘贴落到当前目录或选中的文件夹，与选中了哪些项无关
-            ctxSepFileOps.Visibility = fileMode ? Visibility.Visible : Visibility.Collapsed;
-            ctxFolderGroupMenuItem.Visibility = fileMode ? Visibility.Visible : Visibility.Collapsed;
+            // 当前文件夹组：上传、新建与粘贴落到当前目录或选中的文件夹，与选中了哪些项无关；
+            // 当前目录无权限访问时整组与粘贴都不显示
+            bool folderOps = fileMode && !_currentPathInaccessible;
+            ctxSepFileOps.Visibility = folderOps ? Visibility.Visible : Visibility.Collapsed;
+            ctxFolderGroupMenuItem.Visibility = folderOps ? Visibility.Visible : Visibility.Collapsed;
             ctxFolderGroupText.Text = "当前文件夹 · " + DirectoryLabel(_currentPath);
             ctxFolderGroupMenuItem.ToolTip = _currentPath;
 
-            Visibility uploadVisibility = fileMode ? Visibility.Visible : Visibility.Collapsed;
+            Visibility uploadVisibility = folderOps ? Visibility.Visible : Visibility.Collapsed;
             ctxUploadFileMenuItem.Visibility = uploadVisibility;
             ctxUploadFolderMenuItem.Visibility = uploadVisibility;
             ctxNewFolderMenuItem.Visibility = uploadVisibility;
@@ -3610,6 +3662,8 @@ namespace AdbTools.FileBrowser
             ctxCopyPathMenuItem.Visibility = ctxCopyNameMenuItem.Visibility;
             ctxCopyNameMenuItem.IsEnabled = idle && singleSelection;
             ctxCopyPathMenuItem.IsEnabled = idle && singleSelection;
+            ctxPropertiesMenuItem.Visibility = hasTarget ? Visibility.Visible : Visibility.Collapsed;
+            ctxPropertiesMenuItem.IsEnabled = idle;
 
             if (clipboardGroup)
             {
@@ -3621,7 +3675,7 @@ namespace AdbTools.FileBrowser
                     : (isAppRow ? "/data/data/" + target.Package : target.FullPath);
             }
 
-            ctxSepPackage.Visibility = fileMode || hasTarget ? Visibility.Visible : Visibility.Collapsed;
+            ctxSepPackage.Visibility = hasTarget || folderOps ? Visibility.Visible : Visibility.Collapsed;
 
             // 解析应用：选中项里只要有一个应用行/包名目录就可用，执行时只处理这些项
             int resolvableCount = ResolvablePackages().Count;
@@ -3958,14 +4012,17 @@ namespace AdbTools.FileBrowser
             bool canClip = fileMode && CanClipboardSelection(selected);
             copyButton.IsEnabled = canClip;
             cutButton.IsEnabled = canClip;
+            if (propertiesButton != null) propertiesButton.IsEnabled = fileMode && selected.Count > 0;
 
             bool clipboardValid = _clipboardItems != null && _clipboardItems.Count > 0
                 && string.Equals(_clipboardSerial, _serial, StringComparison.Ordinal);
-            pasteButton.IsEnabled = fileMode && !_inPackageList && clipboardValid;
-            pasteButton.ToolTip = clipboardValid
-                ? (_clipboardCut ? "把剪切的 " : "把复制的 ") + _clipboardItems.Count
-                    + " 个项目粘贴到 " + PasteTargetFolder() + "（Ctrl+V）"
-                : "粘贴剪贴板里的项目到当前文件夹或选中的文件夹（Ctrl+V）";
+            pasteButton.IsEnabled = fileMode && !_inPackageList && !_currentPathInaccessible && clipboardValid;
+            pasteButton.ToolTip = _currentPathInaccessible
+                ? "当前目录无访问权限，无法粘贴"
+                : clipboardValid
+                    ? (_clipboardCut ? "把剪切的 " : "把复制的 ") + _clipboardItems.Count
+                        + " 个项目粘贴到 " + PasteTargetFolder() + "（Ctrl+V）"
+                    : "粘贴剪贴板里的项目到当前文件夹或选中的文件夹（Ctrl+V）";
 
             string copyTip = "复制选中的文件或文件夹（Ctrl+C）";
             string cutTip = "剪切选中的文件或文件夹（Ctrl+X）";

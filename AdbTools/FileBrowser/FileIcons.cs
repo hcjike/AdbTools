@@ -97,6 +97,41 @@ namespace AdbTools.FileBrowser
             return GetCategory(name, false, false, false) == "image";
         }
 
+        /// <summary>把普通文件的扩展名归类翻译成中文类型名，供属性窗口展示；未知扩展名返回「文件」。</summary>
+        public static string DescribeFileKind(string name)
+        {
+            switch (GetCategory(name, false, false, false))
+            {
+                case "apk": return "Android 安装包";
+                case "image": return "图片";
+                case "video": return "视频";
+                case "audio": return "音频";
+                case "archive": return "压缩包";
+                case "text": return "文本文件";
+                case "markdown": return "Markdown 文档";
+                case "document": return "文档";
+                case "spreadsheet": return "电子表格";
+                case "presentation": return "演示文稿";
+                case "pdf": return "PDF 文档";
+                case "ebook": return "电子书";
+                case "code": return "源代码";
+                case "web": return "网页文件";
+                case "config": return "配置文件";
+                case "database": return "数据库";
+                case "font": return "字体";
+                case "binary": return "二进制文件";
+                case "script": return "脚本";
+                case "certificate": return "证书或密钥";
+                case "subtitle": return "字幕";
+                case "disc": return "磁盘镜像";
+                case "model": return "3D 模型";
+                case "design": return "设计稿";
+                case "calendar": return "日历";
+                case "contact": return "联系人";
+                default: return "文件";
+            }
+        }
+
         /// <summary>按名称与属性归类，返回内部使用的类型键（同时用于图标缓存）。</summary>
         /// <summary>
         /// 应用数据列表里的应用图标：与位置下拉「应用私有数据」项同款的 Android 机器人，

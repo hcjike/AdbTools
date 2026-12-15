@@ -2,6 +2,8 @@ using AdbTools.Common;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
+using System.IO.Compression;
 using System.Text;
 using System.Windows;
 using System.Windows.Controls;
@@ -12,11 +14,13 @@ using System.Windows.Media.Effects;
 using System.Windows.Shapes;
 using System.Windows.Threading;
 
+using Microsoft.Win32;
+
 namespace AdbTools.Windows
 {
     /// <summary>
     /// 一次读取的设备状态快照：系统版本、电池、存储、内存、处理器、网络与屏幕参数。
-    /// 全部来自只读命令，不申请 root。
+    /// 读取命令都是只读的；设备已获 root 授权时经 su 提权执行，否则按普通 shell 权限读取。
     /// </summary>
     public sealed class DeviceInfoSnapshot
     {
@@ -55,6 +59,158 @@ namespace AdbTools.Windows
         /// 说明固件里的电池 profile 写错了，上报容量可能明显小于实际容量。
         /// </summary>
         public bool BatteryCapacitySuspect { get; set; }
+
+        /// <summary>本轮是否真正读到了电量计或供电轨的 uevent 文本；用于区分「读取失败」和「设备不支持」。</summary>
+        public bool PowerRead { get; set; }
+
+        /// <summary>电池端电压，仅在校验出可靠电流时填充。</summary>
+        public string PowerVoltage { get; set; }
+
+        /// <summary>电池电流，带「放电 / 充电」方向；方向未知时只写电流值。</summary>
+        public string PowerCurrent { get; set; }
+
+        /// <summary>放电时的整机总功耗，由电池电压 × 电流计算。</summary>
+        public string PowerTotal { get; set; }
+
+        /// <summary>充电时的电池输入功率，由电池电压 × 电流计算。</summary>
+        public string PowerCharge { get; set; }
+
+        /// <summary>非电池供电轨的输入功率，形如「USB 5.12 V · 0.45 A · 2.30 W」。</summary>
+        public string PowerInput { get; set; }
+
+        /// <summary>关键指标圆盘中心的功耗文字，形如「4.75 W」。</summary>
+        public string PowerGaugeValue { get; set; }
+
+        /// <summary>关键指标圆盘下方的功耗说明，如「放电中 · 整机功耗」。</summary>
+        public string PowerGaugeDetail { get; set; }
+
+        /// <summary>用于绘制功耗圆盘的数值，单位 W；0 表示当前没有可显示的功耗。</summary>
+        public double PowerGaugeWatt { get; set; }
+
+        /// <summary>dumpsys battery 的 Charge counter，单位 µAh；设备不提供时为 0。</summary>
+        public long ChargeCounter { get; set; }
+
+        /// <summary>/proc/uptime 第一列的秒数，用于计算两次采样的间隔。</summary>
+        public double UptimeSeconds { get; set; }
+
+        /// <summary>电池上报电流的幅值，单位 A，方向按电池状态；仅用于功耗可信度校验。</summary>
+        public double PowerCurrentAmps { get; set; }
+
+        /// <summary>
+        /// 设备上报的电流与电量计数器对不上，疑似固定假值：置位后功耗卡片上显示「疑似固定值」标签，
+        /// 悬停说明原因，数据仍展示但提示仅供参考。
+        /// </summary>
+        public bool PowerSuspect { get; set; }
+
+        /// <summary>功耗卡片是否至少有一项可靠数据可显示。</summary>
+        public static bool HasPowerData(DeviceInfoSnapshot info)
+        {
+            return info != null && (!string.IsNullOrWhiteSpace(info.PowerVoltage)
+                || !string.IsNullOrWhiteSpace(info.PowerCurrent)
+                || !string.IsNullOrWhiteSpace(info.PowerTotal)
+                || !string.IsNullOrWhiteSpace(info.PowerCharge)
+                || !string.IsNullOrWhiteSpace(info.PowerInput));
+        }
+
+        // 功耗可信度校验的基准采样：窗口起点时刻、电量计数与窗口内电流幅值区间
+        private bool _powerBaseValid;
+        private double _powerBaseUptime;
+        private long _powerBaseCounter;
+        private double _powerBaseAmps;
+        private double _powerMinAmps;
+        private double _powerMaxAmps;
+
+        /// <summary>校验窗口：上报电流与电量计数超过这么久（秒）都没变化就判为可疑。</summary>
+        private const double PowerCheckMinSeconds = 15;
+
+        /// <summary>
+        /// 把上一次快照的采样基准带到新快照：全量刷新会重建快照，带上基准后手动刷新或重新加载
+        /// 也能接着上一次的采样做校验；已判定为固定值的结论同样保留到窗口关闭。
+        /// </summary>
+        public void AdoptPowerBaseline(DeviceInfoSnapshot previous)
+        {
+            if (previous == null)
+            {
+                return;
+            }
+
+            _powerBaseValid = previous._powerBaseValid;
+            _powerBaseUptime = previous._powerBaseUptime;
+            _powerBaseCounter = previous._powerBaseCounter;
+            _powerBaseAmps = previous._powerBaseAmps;
+            _powerMinAmps = previous._powerMinAmps;
+            _powerMaxAmps = previous._powerMaxAmps;
+            PowerSuspect = previous.PowerSuspect;
+        }
+
+        /// <summary>
+        /// 用电量计数器与电流波动核对上报值：真实电量计在充电 / 放电时会按电流累积 Charge counter，
+        /// 相隔一段时间后计数应变化约「电流 × 时间」。窗口达到 15 秒时，若计数几乎不动、
+        /// 窗口内电流读数也没有变化（最大值与最小值之差不超过 1 mA 或均值的 0.2%），
+        /// 说明设备上报的是固定假值，标记 PowerSuspect 让界面隐藏功耗。
+        /// 至少需要两次采样（定时刷新自动累积）。
+        /// </summary>
+        public void ValidatePowerCredibility()
+        {
+            if (PowerSuspect)
+            {
+                return;
+            }
+
+            bool charging = string.Equals(BatteryStatus, "充电中", StringComparison.Ordinal);
+            bool discharging = string.Equals(BatteryStatus, "放电中", StringComparison.Ordinal);
+            if ((!charging && !discharging) || PowerCurrentAmps < 0.05
+                || ChargeCounter <= 0 || UptimeSeconds <= 0)
+            {
+                // 状态不在充放电或数据缺失时没法比对，丢掉基准下次重新采样
+                _powerBaseValid = false;
+                return;
+            }
+
+            if (!_powerBaseValid)
+            {
+                _powerBaseValid = true;
+                _powerBaseUptime = UptimeSeconds;
+                _powerBaseCounter = ChargeCounter;
+                _powerBaseAmps = PowerCurrentAmps;
+                _powerMinAmps = PowerCurrentAmps;
+                _powerMaxAmps = PowerCurrentAmps;
+                return;
+            }
+
+            if (PowerCurrentAmps < _powerMinAmps) _powerMinAmps = PowerCurrentAmps;
+            if (PowerCurrentAmps > _powerMaxAmps) _powerMaxAmps = PowerCurrentAmps;
+
+            double elapsed = UptimeSeconds - _powerBaseUptime;
+            if (elapsed < PowerCheckMinSeconds)
+            {
+                return;
+            }
+
+            // 充电时计数应增加、放电时应减少；不到理论变化 10% 视为计数没动
+            double expectedUah = PowerCurrentAmps * 1000000.0 * elapsed / 3600.0;
+            double progress = charging
+                ? ChargeCounter - _powerBaseCounter
+                : _powerBaseCounter - ChargeCounter;
+            bool stalled = progress < expectedUah * 0.1;
+
+            // 窗口内电流读数始终没变：真实负载 / 充电电流即使稳定也会有少量波动，
+            // 与计数不动同时满足才判可疑，降低计数刷新粒度造成的误判
+            double tolerance = Math.Max(0.001, PowerCurrentAmps * 0.002);
+            bool fixedCurrent = _powerMaxAmps - _powerMinAmps <= tolerance;
+            if (stalled && fixedCurrent)
+            {
+                PowerSuspect = true;
+                return;
+            }
+
+            // 没判可疑时把当前采样推进为下一轮基准，滚动继续核对
+            _powerBaseUptime = UptimeSeconds;
+            _powerBaseCounter = ChargeCounter;
+            _powerBaseAmps = PowerCurrentAmps;
+            _powerMinAmps = PowerCurrentAmps;
+            _powerMaxAmps = PowerCurrentAmps;
+        }
 
         public string StorageTotal { get; set; }
         public string StorageFree { get; set; }
@@ -148,6 +304,9 @@ namespace AdbTools.Windows
         public string NetworkInterface { get; set; }
         public string IpAddress { get; set; }
 
+        /// <summary>本轮是否以 su 提权身份读取：设备已获 root 授权且 shell 自身不是 root 时为 true。</summary>
+        public bool Elevated { get; set; }
+
         public string ScreenSize { get; set; }
         public string ScreenDensity { get; set; }
         public string Brightness { get; set; }
@@ -155,15 +314,34 @@ namespace AdbTools.Windows
         public string AutoRotate { get; set; }
 
         /// <summary>
-        /// 拼出读取全部信息的单条 shell 命令：
+        /// 读取设备信息时使用的权限方式：不同 root 方案的 su 命令行语法不一样，
+        /// 现代 su 支持 su -c，旧版 AOSP su 只接受 uid 参数，需要 su 0 sh -c 的形式。
+        /// </summary>
+        public enum PrivilegeMode
+        {
+            /// <summary>普通 shell 权限。</summary>
+            None,
+
+            /// <summary>adb shell 自身已是 root（adb root 或模拟器），命令无需 su 包裹。</summary>
+            ShellRoot,
+
+            /// <summary>su -c '脚本'，Magisk、KernelSU 等现代 su。</summary>
+            SuCommand,
+
+            /// <summary>su 0 sh -c '脚本'，旧版 AOSP su 不支持 -c。</summary>
+            SuUser
+        }
+
+        /// <summary>
+        /// 拼出读取全部信息的单条 shell 命令（mode 为 su 提权方式时整段脚本以 root 身份执行）：
         /// 取值项用独立标记，避免某个属性为空时后续取值错位；多行输出集中在 BAT/MEM/DISK/CPU/IP/WM/THERM 段落里。
         /// 每段之间用分号隔开，某一段失败或没输出只影响它自己。
         /// 温度与温控这些慢项排在后面，让前面的核心字段先返回；
         /// CPU 与进程的两轮采样固定在整条命令最后，窗口里只有 sleep，本工具自身的命令开销不进分母。
         /// </summary>
-        public static string BuildCommand(string adbPath, string serialArg)
+        public static string BuildCommand(string adbPath, string serialArg, PrivilegeMode mode = PrivilegeMode.None)
         {
-            const string script =
+            string script =
                 "echo @@B; getprop ro.product.brand"
                 + "; echo @@D; getprop ro.product.model"
                 + "; echo @@N; getprop ro.product.manufacturer"
@@ -191,6 +369,11 @@ namespace AdbTools.Windows
                 + " || cat /sys/class/power_supply/bms/charge_full 2>/dev/null"
                 + "; echo @@BATD; cat /sys/class/power_supply/battery/charge_full_design 2>/dev/null"
                 + " || cat /sys/class/power_supply/bms/charge_full_design 2>/dev/null"
+                // 电量计与供电轨一次批量读，字段名自带 POWER_SUPPLY_ 前缀；
+                // 只取真实节点，不支持的机型输出为空，后续整卡隐藏
+                + "; echo @@PWR; grep -H . /sys/class/power_supply/*/uevent 2>/dev/null"
+                // 部分 MTK 机型的 battery/uevent 把电流报成 0，真实电流只在 mtk-gauge 节点里且需要 root
+                + "; echo @@GAUGE; cat /sys/class/power_supply/mtk-gauge/current_now 2>/dev/null"
                 + "; echo @@MEM; cat /proc/meminfo"
                 + "; echo @@DISK; df -k /data"
                 + "; echo @@CPU; cat /proc/cpuinfo"
@@ -226,7 +409,7 @@ namespace AdbTools.Windows
                 + "; echo @@PROC2; cat /proc/[0-9]*/stat 2>/dev/null"
                 + "; grep -a -H . /proc/[0-9]*/cmdline 2>/dev/null";
 
-            return adbPath + " -s " + serialArg + " shell \"" + script + "\"";
+            return BuildShellCommand(adbPath, serialArg, script, mode);
         }
 
         /// <summary>
@@ -234,7 +417,7 @@ namespace AdbTools.Windows
         /// CPU 占用与频率、硬件温度与温控等级；品牌、型号、系统版本等固定信息不再重读。
         /// 标记与解析规则和全量命令一致，走同一个增量解析器。
         /// </summary>
-        public static string BuildLiveCommand(string adbPath, string serialArg)
+        public static string BuildLiveCommand(string adbPath, string serialArg, PrivilegeMode mode = PrivilegeMode.None)
         {
             string script =
                 "echo @@T; cat /proc/uptime"
@@ -244,6 +427,9 @@ namespace AdbTools.Windows
                 + " || cat /sys/class/power_supply/bms/charge_full 2>/dev/null"
                 + "; echo @@BATD; cat /sys/class/power_supply/battery/charge_full_design 2>/dev/null"
                 + " || cat /sys/class/power_supply/bms/charge_full_design 2>/dev/null"
+                + "; echo @@PWR; grep -H . /sys/class/power_supply/*/uevent 2>/dev/null"
+                // MTK 电流兜底节点与全量命令保持一致，定时刷新也能读到功耗
+                + "; echo @@GAUGE; cat /sys/class/power_supply/mtk-gauge/current_now 2>/dev/null"
                 + "; echo @@MEM; cat /proc/meminfo"
                 + "; echo @@DISK; df -k /data"
                 + "; echo @@FREQ; grep -H . /sys/devices/system/cpu/cpu*/cpufreq/scaling_cur_freq /sys/devices/system/cpu/cpu*/cpufreq/cpuinfo_max_freq /sys/devices/system/cpu/cpu*/cpufreq/scaling_max_freq 2>/dev/null"
@@ -260,7 +446,98 @@ namespace AdbTools.Windows
                 + "; echo @@PROC2; cat /proc/[0-9]*/stat 2>/dev/null"
                 + "; grep -a -H . /proc/[0-9]*/cmdline 2>/dev/null";
 
+            return BuildShellCommand(adbPath, serialArg, script, mode);
+        }
+
+        /// <summary>
+        /// 组装读取命令：普通读取与 shell 已 root 时直接走 adb shell；提权时整段脚本按 su 语法包裹。
+        /// 脚本里的单引号按 POSIX 规则转义成 '\''，避免和包裹引号冲突。
+        /// </summary>
+        private static string BuildShellCommand(string adbPath, string serialArg, string script, PrivilegeMode mode)
+        {
+            if (mode != PrivilegeMode.SuCommand && mode != PrivilegeMode.SuUser)
+            {
+                return adbPath + " -s " + serialArg + " shell \"" + script + "\"";
+            }
+
+            string quoted = script.Replace("'", "'\\''");
+            string elevated = mode == PrivilegeMode.SuUser
+                ? "su 0 sh -c '" + quoted + "'"
+                : "su -c '" + quoted + "'";
+            return adbPath + " -s " + serialArg + " shell \"" + elevated + "\"";
+        }
+
+        /// <summary>
+        /// 探测当前读取权限的轻量命令：先看 shell 自身身份，再分别试 su -c 与 su 0 两种语法。
+        /// 现代 su 支持 -c，旧版 AOSP su 只接受 uid 参数，两种输出都看才能识别对应的提权方式；
+        /// su 未授权时会在设备上弹授权框，超时由调用方按普通权限回退；末尾的 : 保证退出码为 0。
+        /// </summary>
+        public static string BuildPrivilegeProbeCommand(string adbPath, string serialArg)
+        {
+            const string script =
+                "echo @@ID; id"
+                + "; echo @@SUC; su -c id 2>/dev/null"
+                + "; echo @@SU0; su 0 id 2>/dev/null"
+                + "; :";
+
             return adbPath + " -s " + serialArg + " shell \"" + script + "\"";
+        }
+
+        /// <summary>
+        /// 解析探测命令的输出：@@ID 段是 shell 自身身份，@@SUC 段是 su -c 的身份，@@SU0 段是 su 0 的身份，
+        /// 出现 uid=0( 即表示该段具备 root 身份。shell 自身已是 root 时不必再用 su 包裹；
+        /// 现代 su 优先，只有 su -c 不可用时才落到旧版 su 0 的形式。
+        /// </summary>
+        public static PrivilegeMode ParsePrivilegeProbe(string output)
+        {
+            bool shellRoot = false;
+            bool suCommand = false;
+            bool suUser = false;
+            if (string.IsNullOrEmpty(output))
+            {
+                return PrivilegeMode.None;
+            }
+
+            string section = null;
+            foreach (string raw in output.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                string line = raw.Trim();
+                if (line.Length == 0)
+                {
+                    continue;
+                }
+
+                // 命令回显行里同时含 shell 与标记，不能当成分段标记
+                if (line.StartsWith("@@", StringComparison.Ordinal)
+                    && line.IndexOf("shell", StringComparison.OrdinalIgnoreCase) < 0)
+                {
+                    section = line.Substring(2).Trim();
+                    continue;
+                }
+
+                if (line.IndexOf("uid=0(", StringComparison.Ordinal) < 0)
+                {
+                    continue;
+                }
+
+                if (string.Equals(section, "ID", StringComparison.OrdinalIgnoreCase))
+                {
+                    shellRoot = true;
+                }
+                else if (string.Equals(section, "SUC", StringComparison.OrdinalIgnoreCase))
+                {
+                    suCommand = true;
+                }
+                else if (string.Equals(section, "SU0", StringComparison.OrdinalIgnoreCase))
+                {
+                    suUser = true;
+                }
+            }
+
+            if (shellRoot) return PrivilegeMode.ShellRoot;
+            if (suCommand) return PrivilegeMode.SuCommand;
+            if (suUser) return PrivilegeMode.SuUser;
+            return PrivilegeMode.None;
         }
 
         /// <summary>解析上面那条命令的输出；缺项保持 null，界面显示「未知」。</summary>
@@ -462,6 +739,11 @@ namespace AdbTools.Windows
                     break;
                 case "T":
                     value.Uptime = FormatUptime(Get(simple, "T"));
+                    double uptimeSeconds = ParseUptimeSeconds(Get(simple, "T"));
+                    if (uptimeSeconds >= 0)
+                    {
+                        value.UptimeSeconds = uptimeSeconds;
+                    }
                     break;
                 case "BR":
                 case "BM":
@@ -478,6 +760,13 @@ namespace AdbTools.Windows
                 case "BATD":
                     // 健康度要等 BATF/BATD 到了才能算，三个段落都走同一次解析
                     ParseBattery(value, Text(multi, "BAT"), Get(simple, "BATF"), Get(simple, "BATD"));
+                    break;
+                case "PWR":
+                    ParsePower(value, Text(multi, "PWR"));
+                    break;
+                case "GAUGE":
+                    // MTK 机型的电池电流兜底：PWR 段已解析完，只有电池电流缺失时才会生效
+                    ApplyGaugeCurrent(value, Text(multi, "GAUGE"));
                     break;
                 case "MEM":
                     ParseMemory(value, Text(multi, "MEM"));
@@ -628,6 +917,7 @@ namespace AdbTools.Windows
 
             value.BatteryStatus = DescribeBatteryStatus(status);
             value.BatteryHealth = DescribeBatteryHealth(health);
+            value.ChargeCounter = counter;
 
             List<string> powers = new List<string>();
             if (usb) powers.Add("USB");
@@ -657,6 +947,504 @@ namespace AdbTools.Windows
             value.BatteryDesign = FormatMilliAmpHours(design / 1000);
             value.BatteryCapacitySuspect = designRaw > 0 && designRaw < MinPlausibleDesignMicro;
             value.BatteryHealthPercent = DescribeHealthPercent(full, design);
+        }
+
+        /// <summary>
+        /// 解析 /sys/class/power_supply/*/uevent：读取电量计电流与各供电轨，
+        /// 只有单位、量级与方向都通过校验的项才落到快照，其余保持空值由界面隐藏。
+        /// </summary>
+        private static void ParsePower(DeviceInfoSnapshot value, string text)
+        {
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                return;
+            }
+
+            Dictionary<string, Dictionary<string, string>> rails =
+                new Dictionary<string, Dictionary<string, string>>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (string raw in text.Split('\n'))
+            {
+                string line = raw.Trim();
+                int colon = line.IndexOf(':');
+                if (colon <= 0)
+                {
+                    continue;
+                }
+
+                string rail = RailName(line.Substring(0, colon));
+                if (string.IsNullOrEmpty(rail))
+                {
+                    continue;
+                }
+
+                string body = line.Substring(colon + 1);
+                int equal = body.IndexOf('=');
+                if (equal <= 0)
+                {
+                    continue;
+                }
+
+                string key = body.Substring(0, equal).Trim();
+                string item = body.Substring(equal + 1).Trim();
+                if (key.Length == 0)
+                {
+                    continue;
+                }
+
+                Dictionary<string, string> map;
+                if (!rails.TryGetValue(rail, out map))
+                {
+                    map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                    rails[rail] = map;
+                }
+
+                map[key] = item;
+            }
+
+            if (rails.Count == 0)
+            {
+                return;
+            }
+
+            value.PowerRead = true;
+
+            Dictionary<string, string> battery = PickPowerRail(rails, "battery", "bms", "fuel_gauge");
+            if (battery == null)
+            {
+                foreach (Dictionary<string, string> rail in rails.Values)
+                {
+                    if (string.Equals(GetPowerField(rail, "TYPE"), "Battery", StringComparison.OrdinalIgnoreCase))
+                    {
+                        battery = rail;
+                        break;
+                    }
+                }
+            }
+
+            double volts;
+            long microVolts;
+            bool hasVoltage = TryParseBatteryVoltage(value.BatteryVoltage, out volts, out microVolts);
+            if (battery != null)
+            {
+                double railVolts;
+                long railMicroVolts;
+                if (TryParseVoltageMicro(GetPowerField(battery, "VOLTAGE_NOW"), out railVolts, out railMicroVolts)
+                    && !hasVoltage)
+                {
+                    volts = railVolts;
+                    microVolts = railMicroVolts;
+                    hasVoltage = true;
+                }
+            }
+
+            bool charging;
+            bool discharging;
+            ResolveChargeDirection(battery, value.BatteryStatus, out charging, out discharging);
+
+            double amps;
+            if (battery != null
+                && TryReadCurrentAmps(GetPowerField(battery, "CURRENT_NOW"),
+                    GetPowerField(battery, "POWER_NOW"), microVolts, out amps))
+            {
+                double magnitude = Math.Abs(amps);
+                string current = FormatAmps(magnitude);
+                value.PowerCurrentAmps = magnitude;
+                value.PowerCurrent = discharging ? "放电 " + current
+                    : charging ? "充电 " + current : current;
+
+                if (hasVoltage)
+                {
+                    double watts = volts * magnitude;
+                    if (watts > 0 && watts <= 300)
+                    {
+                        value.PowerVoltage = FormatVolts(volts);
+                        if (discharging)
+                        {
+                            value.PowerTotal = FormatWatts(watts);
+                            value.PowerGaugeValue = value.PowerTotal;
+                            value.PowerGaugeDetail = "放电中 · 整机功耗";
+                            value.PowerGaugeWatt = watts;
+                        }
+                        else if (charging)
+                        {
+                            value.PowerCharge = FormatWatts(watts);
+                            value.PowerGaugeValue = value.PowerCharge;
+                            value.PowerGaugeDetail = "充电中 · 电池输入";
+                            value.PowerGaugeWatt = watts;
+                        }
+                    }
+                }
+            }
+
+            ParsePowerInput(value, rails, battery);
+        }
+
+        /// <summary>
+        /// 部分 MTK 机型的 battery/uevent 把 CURRENT_NOW 报成 0，真实电流只在 mtk-gauge/current_now，
+        /// 且需要 root 才读得到。电池电流缺失时用这个节点兜底：mtk-gauge 单位是 µA，
+        /// 方向仍按电池状态判断，幅值配合电池电压算出功耗。
+        /// </summary>
+        private static void ApplyGaugeCurrent(DeviceInfoSnapshot value, string text)
+        {
+            if (!string.IsNullOrEmpty(value.PowerCurrent) || string.IsNullOrWhiteSpace(text))
+            {
+                return;
+            }
+
+            string line = null;
+            foreach (string raw in text.Split('\n'))
+            {
+                string trimmed = raw.Trim();
+                if (trimmed.Length > 0)
+                {
+                    line = trimmed;
+                    break;
+                }
+            }
+
+            // 只接受 5 mA ~ 25 A 的候选值，量级都落在区间时默认按 µA，与 mtk-gauge 单位一致
+            double amps;
+            if (!TryReadCurrentAmps(line, null, 0, out amps))
+            {
+                return;
+            }
+
+            double magnitude = Math.Abs(amps);
+            string current = FormatAmps(magnitude);
+            value.PowerCurrentAmps = magnitude;
+            bool charging = string.Equals(value.BatteryStatus, "充电中", StringComparison.Ordinal);
+            bool discharging = string.Equals(value.BatteryStatus, "放电中", StringComparison.Ordinal);
+            value.PowerCurrent = discharging ? "放电 " + current
+                : charging ? "充电 " + current : current;
+            value.PowerRead = true;
+
+            double volts;
+            long microVolts;
+            if (!TryParseBatteryVoltage(value.BatteryVoltage, out volts, out microVolts))
+            {
+                return;
+            }
+
+            double watts = volts * magnitude;
+            if (watts <= 0 || watts > 300)
+            {
+                return;
+            }
+
+            value.PowerVoltage = FormatVolts(volts);
+            if (discharging)
+            {
+                value.PowerTotal = FormatWatts(watts);
+                value.PowerGaugeValue = value.PowerTotal;
+                value.PowerGaugeDetail = "放电中 · 整机功耗";
+                value.PowerGaugeWatt = watts;
+            }
+            else if (charging)
+            {
+                value.PowerCharge = FormatWatts(watts);
+                value.PowerGaugeValue = value.PowerCharge;
+                value.PowerGaugeDetail = "充电中 · 电池输入";
+                value.PowerGaugeWatt = watts;
+            }
+        }
+
+        private static void ParsePowerInput(DeviceInfoSnapshot value,
+            Dictionary<string, Dictionary<string, string>> rails, Dictionary<string, string> battery)
+        {
+            double bestWatts = 0;
+            string bestText = null;
+
+            foreach (KeyValuePair<string, Dictionary<string, string>> pair in rails)
+            {
+                Dictionary<string, string> rail = pair.Value;
+                if (ReferenceEquals(rail, battery))
+                {
+                    continue;
+                }
+
+                string type = GetPowerField(rail, "TYPE");
+                if (string.Equals(type, "Battery", StringComparison.OrdinalIgnoreCase)
+                    || !IsPowerRailOnline(rail))
+                {
+                    continue;
+                }
+
+                double volts;
+                long microVolts;
+                if (!TryParseVoltageMicro(GetPowerField(rail, "VOLTAGE_NOW"), out volts, out microVolts))
+                {
+                    continue;
+                }
+
+                double amps;
+                if (!TryReadCurrentAmps(GetPowerField(rail, "CURRENT_NOW"),
+                    GetPowerField(rail, "POWER_NOW"), microVolts, out amps))
+                {
+                    continue;
+                }
+
+                double magnitude = Math.Abs(amps);
+                double watts = volts * magnitude;
+                if (watts <= 0 || watts > 300 || watts <= bestWatts)
+                {
+                    continue;
+                }
+
+                bestWatts = watts;
+                bestText = DescribePowerRail(pair.Key, type) + " "
+                    + FormatVolts(volts) + " · " + FormatAmps(magnitude) + " · " + FormatWatts(watts);
+            }
+
+            if (!string.IsNullOrEmpty(bestText))
+            {
+                value.PowerInput = bestText;
+            }
+        }
+
+        private static string RailName(string path)
+        {
+            const string marker = "/power_supply/";
+            int at = path.IndexOf(marker, StringComparison.Ordinal);
+            if (at < 0)
+            {
+                return null;
+            }
+
+            int start = at + marker.Length;
+            int end = path.IndexOf('/', start);
+            return end < 0 ? path.Substring(start) : path.Substring(start, end - start);
+        }
+
+        private static Dictionary<string, string> PickPowerRail(
+            Dictionary<string, Dictionary<string, string>> rails, params string[] names)
+        {
+            foreach (string name in names)
+            {
+                Dictionary<string, string> rail;
+                if (rails.TryGetValue(name, out rail))
+                {
+                    return rail;
+                }
+            }
+
+            return null;
+        }
+
+        private static string GetPowerField(Dictionary<string, string> rail, string name)
+        {
+            string value;
+            return rail != null
+                && rail.TryGetValue("POWER_SUPPLY_" + name, out value) ? value : null;
+        }
+
+        private static bool IsPowerRailOnline(Dictionary<string, string> rail)
+        {
+            string online = GetPowerField(rail, "ONLINE");
+            if (string.IsNullOrWhiteSpace(online))
+            {
+                return false;
+            }
+
+            online = online.Trim();
+            return online == "1" || online.Equals("true", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static bool TryParseBatteryVoltage(string text, out double volts, out long microVolts)
+        {
+            volts = 0;
+            microVolts = 0;
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                return false;
+            }
+
+            string trimmed = text.Trim();
+            int space = trimmed.IndexOf(' ');
+            if (space > 0)
+            {
+                trimmed = trimmed.Substring(0, space);
+            }
+
+            double parsed;
+            if (!double.TryParse(trimmed, NumberStyles.Float, CultureInfo.InvariantCulture, out parsed)
+                || parsed <= 0)
+            {
+                return false;
+            }
+
+            volts = parsed;
+            microVolts = (long)Math.Round(parsed * 1000000);
+            return true;
+        }
+
+        /// <summary>供电电压可能是 µV 或 mV：两个量级区间不重叠，先识别再统一成 V 与 µV。</summary>
+        private static bool TryParseVoltageMicro(string text, out double volts, out long microVolts)
+        {
+            volts = 0;
+            microVolts = 0;
+            long raw;
+            if (!long.TryParse((text ?? string.Empty).Trim(), NumberStyles.Integer,
+                CultureInfo.InvariantCulture, out raw) || raw <= 0)
+            {
+                return false;
+            }
+
+            if (raw >= 1500000 && raw <= 12000000)
+            {
+                microVolts = raw;
+                volts = raw / 1000000.0;
+                return true;
+            }
+
+            if (raw >= 1500 && raw <= 12000)
+            {
+                microVolts = raw * 1000;
+                volts = raw / 1000.0;
+                return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// 电流单位可能是 µA 或 mA：只接受 5 mA~25 A 的候选值，
+        /// 两种量级都落在区间时优先 µA，并用 POWER_NOW 做反向校验消歧。
+        /// </summary>
+        private static bool TryReadCurrentAmps(string currentText, string powerText,
+            long voltageMicroVolts, out double amps)
+        {
+            amps = 0;
+            long raw;
+            if (!long.TryParse((currentText ?? string.Empty).Trim(), NumberStyles.Integer,
+                CultureInfo.InvariantCulture, out raw))
+            {
+                return false;
+            }
+
+            long magnitude = Math.Abs(raw);
+            if (magnitude == 0)
+            {
+                return false;
+            }
+
+            double micro = magnitude / 1000000.0;
+            double milli = magnitude / 1000.0;
+            bool microOk = micro >= 0.005 && micro <= 25;
+            bool milliOk = milli >= 0.005 && milli <= 25;
+
+            double chosen;
+            if (microOk && milliOk)
+            {
+                chosen = micro;
+                long powerRaw;
+                if (voltageMicroVolts > 0
+                    && long.TryParse((powerText ?? string.Empty).Trim(), NumberStyles.Integer,
+                        CultureInfo.InvariantCulture, out powerRaw) && powerRaw > 0)
+                {
+                    double implied = powerRaw / (double)voltageMicroVolts;
+                    if (Math.Abs(implied - milli) <= milli * 0.25)
+                    {
+                        chosen = milli;
+                    }
+                    else if (Math.Abs(implied - micro) <= micro * 0.25)
+                    {
+                        chosen = micro;
+                    }
+                }
+            }
+            else if (microOk)
+            {
+                chosen = micro;
+            }
+            else if (milliOk)
+            {
+                chosen = milli;
+            }
+            else
+            {
+                return false;
+            }
+
+            amps = raw < 0 ? -chosen : chosen;
+            return true;
+        }
+
+        private static void ResolveChargeDirection(Dictionary<string, string> battery,
+            string batteryStatus, out bool charging, out bool discharging)
+        {
+            charging = false;
+            discharging = false;
+            string status = GetPowerField(battery, "STATUS");
+            if (string.IsNullOrWhiteSpace(status))
+            {
+                status = batteryStatus;
+            }
+
+            if (string.IsNullOrWhiteSpace(status))
+            {
+                return;
+            }
+
+            status = status.Trim();
+            if (status.Equals("Charging", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(status, "充电中", StringComparison.Ordinal))
+            {
+                charging = true;
+            }
+            else if (status.Equals("Discharging", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(status, "放电中", StringComparison.Ordinal))
+            {
+                discharging = true;
+            }
+        }
+
+        private static string DescribePowerRail(string rail, string type)
+        {
+            string mark = (type ?? string.Empty).ToUpperInvariant();
+            string name = (rail ?? string.Empty).ToUpperInvariant();
+            if (mark.IndexOf("WIRELESS", StringComparison.Ordinal) >= 0
+                || name.IndexOf("WIRELESS", StringComparison.Ordinal) >= 0)
+            {
+                return "无线充电";
+            }
+
+            if (mark.IndexOf("USB", StringComparison.Ordinal) >= 0
+                || name.IndexOf("USB", StringComparison.Ordinal) >= 0
+                || name.IndexOf("PC_PORT", StringComparison.Ordinal) >= 0
+                || name.IndexOf("WIRED", StringComparison.Ordinal) >= 0)
+            {
+                return "USB";
+            }
+
+            if (mark.IndexOf("MAINS", StringComparison.Ordinal) >= 0
+                || name == "AC" || name == "MAINS")
+            {
+                return "电源适配器";
+            }
+
+            return "充电输入";
+        }
+
+        private static string FormatVolts(double volts)
+        {
+            return volts.ToString("0.00", CultureInfo.InvariantCulture) + " V";
+        }
+
+        private static string FormatAmps(double amps)
+        {
+            double value = Math.Abs(amps);
+            if (value < 1)
+            {
+                return Math.Round(value * 1000).ToString("0", CultureInfo.InvariantCulture) + " mA";
+            }
+
+            return value.ToString(value < 10 ? "0.00" : "0.0", CultureInfo.InvariantCulture) + " A";
+        }
+
+        private static string FormatWatts(double watts)
+        {
+            return watts.ToString(watts < 10 ? "0.00" : "0.0", CultureInfo.InvariantCulture) + " W";
         }
 
         /// <summary>设计容量低于该值（µAh，即 500 mAh）视为固件少打了一个数量级。</summary>
@@ -2333,16 +3121,29 @@ namespace AdbTools.Windows
             return null;
         }
 
-        private static string FormatUptime(string uptime)
+        /// <summary>解析 /proc/uptime 第一列，返回秒数；缺失或非法返回 -1。</summary>
+        private static double ParseUptimeSeconds(string uptime)
         {
             if (string.IsNullOrWhiteSpace(uptime))
             {
-                return null;
+                return -1;
             }
 
             string first = uptime.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries)[0];
             double seconds;
-            if (!double.TryParse(first, NumberStyles.Float, CultureInfo.InvariantCulture, out seconds) || seconds < 0)
+            if (!double.TryParse(first, NumberStyles.Float, CultureInfo.InvariantCulture, out seconds)
+                || seconds < 0)
+            {
+                return -1;
+            }
+
+            return seconds;
+        }
+
+        private static string FormatUptime(string uptime)
+        {
+            double seconds = ParseUptimeSeconds(uptime);
+            if (seconds < 0)
             {
                 return null;
             }
@@ -2453,10 +3254,17 @@ namespace AdbTools.Windows
         private const string IconGauge =
             "M3.5,17 A8.5,8.5 0 1 1 20.5,17 M12,17 L16.2,11.2";
 
+        private const string IconPower =
+            "M13,2.5 L5.5,13.5 H11 L10.5,21.5 L18.5,10.5 H12.5 Z";
+
         /// <summary>复制图标：前面板加后面板的 L 形轮廓。</summary>
         private const string IconCopy =
             "M9,3.5 H18 A1.5,1.5 0 0 1 19.5,5 V14 A1.5,1.5 0 0 1 18,15.5 H9 "
             + "A1.5,1.5 0 0 1 7.5,14 V5 A1.5,1.5 0 0 1 9,3.5 Z M4.5,8 V18.5 A1.5,1.5 0 0 0 6,20 H15";
+
+        /// <summary>表格图标：外框加横竖分隔线，表示 CSV 这种简化表格。</summary>
+        private const string IconTable =
+            "M4,4 H20 V20 H4 Z M4,9.5 H20 M4,14.5 H20 M9.5,4 V20 M15,4 V20";
 
         private readonly string _adbPath;
         private readonly string _serial;
@@ -2472,7 +3280,26 @@ namespace AdbTools.Windows
         private readonly StringBuilder _plainDiscard = new StringBuilder();
         private bool _plainMuted;
 
+        /// <summary>复制文本是否已按「功耗疑似固定值」重写过；切换时重建一次，把标签文字补进去。</summary>
+        private bool _plainPowerSuspect;
+
+        /// <summary>当前功耗卡片是按「未判可疑」还是「疑似固定值」建的：翻转时整卡重建挂标签。</summary>
+        private bool _powerCardSuspect;
+
         private bool _loading;
+
+        /// <summary>
+        /// 读取使用的权限方式：每次全量读取前探测一次，按结果选择普通 shell、su -c 或 su 0 形式，
+        /// 定时刷新沿用同一结论。
+        /// </summary>
+        private DeviceInfoSnapshot.PrivilegeMode _privilege = DeviceInfoSnapshot.PrivilegeMode.None;
+
+        /// <summary>是否以 su 提权身份读取；shell 自身已是 root 时不需要 su，不算提权。</summary>
+        private static bool IsSuElevated(DeviceInfoSnapshot.PrivilegeMode mode)
+        {
+            return mode == DeviceInfoSnapshot.PrivilegeMode.SuCommand
+                || mode == DeviceInfoSnapshot.PrivilegeMode.SuUser;
+        }
 
         /// <summary>命令报错但已有部分数据时，暂存错误文本，等收尾回调一起显示。</summary>
         private string _pendingError;
@@ -2503,6 +3330,13 @@ namespace AdbTools.Windows
         private readonly Dictionary<string, TextBlock> _liveTips =
             new Dictionary<string, TextBlock>(StringComparer.Ordinal);
 
+        /// <summary>功耗卡片里各行的容器，键与 _liveCells 一致；取值为空时整行折叠。</summary>
+        private readonly Dictionary<string, Grid> _powerRows =
+            new Dictionary<string, Grid>(StringComparer.Ordinal);
+
+        /// <summary>功耗卡片根元素；设备不支持功耗时整张卡片隐藏。</summary>
+        private FrameworkElement _powerCardRoot;
+
         /// <summary>关键指标四栏的控件，定时刷新时就地更新。</summary>
         private readonly Dictionary<string, GaugeCell> _gauges =
             new Dictionary<string, GaugeCell>(StringComparer.Ordinal);
@@ -2531,10 +3365,11 @@ namespace AdbTools.Windows
         private static readonly string[] MemorySections = { "MEM" };
         private static readonly string[] NetworkSections = { "IP" };
         private static readonly string[] BatterySections = { "BAT", "BATF", "BATD" };
+        private static readonly string[] PowerSections = { "PWR", "BAT" };
         private static readonly string[] StorageSections = { "DISK" };
         private static readonly string[] ScreenSections = { "WM", "BR", "BM", "TO", "AR" };
         private static readonly string[] HeroSections = { "B", "D", "R", "S", "IP", "BAT" };
-        private static readonly string[] OverviewSections = { "BAT", "MEM", "DISK", "CPU", "CPUSTAT2", "FREQ" };
+        private static readonly string[] OverviewSections = { "BAT", "MEM", "DISK", "CPU", "CPUSTAT2", "FREQ", "PWR" };
 
         /// <summary>写复制文本用的目标：静音时写到丢弃区，界面上看不出来。</summary>
         private StringBuilder Plain
@@ -2732,10 +3567,49 @@ namespace AdbTools.Windows
 
             // 每次读取换一个令牌：已关闭/已刷新的窗口收到的旧回调直接丢弃
             int token = ++_loadToken;
+            ProbePrivilegeAndLoad(token);
+        }
+
+        /// <summary>
+        /// 读取前先探测设备当前有没有可用的读取权限，再决定全量命令是否用 su 提权执行：
+        /// shell 自身已是 root、su 未授权或探测失败都按普通权限读取，只有确认 su 可用才提权。
+        /// </summary>
+        private void ProbePrivilegeAndLoad(int token)
+        {
+            CmdExecutor.ExecuteCommandAndReturnAsync(
+                new[] { DeviceInfoSnapshot.BuildPrivilegeProbeCommand(_adbPath, Globals.QuoteSerial(_serial)) },
+                result =>
+                {
+                    if (token != _loadToken)
+                    {
+                        return;
+                    }
+
+                    _privilege = DeviceInfoSnapshot.ParsePrivilegeProbe(result);
+                    StartLoadCommand(token, _privilege);
+                },
+                err =>
+                {
+                    if (token != _loadToken)
+                    {
+                        return true;
+                    }
+
+                    // 探测失败（su 授权框未确认、adb 超时等）按普通权限读取，不阻塞窗口
+                    _privilege = DeviceInfoSnapshot.PrivilegeMode.None;
+                    StartLoadCommand(token, DeviceInfoSnapshot.PrivilegeMode.None);
+                    return true;
+                },
+                10);
+        }
+
+        /// <summary>按给定的提权方式发出全量读取命令，流式填充卡片。</summary>
+        private void StartLoadCommand(int token, DeviceInfoSnapshot.PrivilegeMode mode)
+        {
             DeviceInfoSnapshot.LiveParser live = new DeviceInfoSnapshot.LiveParser();
 
             CmdExecutor.ExecuteCommandStreamingAsync(
-                new[] { DeviceInfoSnapshot.BuildCommand(_adbPath, Globals.QuoteSerial(_serial)) },
+                new[] { DeviceInfoSnapshot.BuildCommand(_adbPath, Globals.QuoteSerial(_serial), mode) },
                 chunk =>
                 {
                     if (token != _loadToken)
@@ -2764,6 +3638,8 @@ namespace AdbTools.Windows
                         return;
                     }
 
+                    live.Value.Elevated = IsSuElevated(mode);
+
                     // Finish 会补完最后一段（它没等到下一个标记），这些段落同样算「已到达」
                     foreach (string section in live.Finish())
                     {
@@ -2776,6 +3652,15 @@ namespace AdbTools.Windows
                 {
                     if (token != _loadToken)
                     {
+                        return true;
+                    }
+
+                    // 提权读取整个失败（su 授权被收回、su 执行出错等）：退回普通权限再读一次，
+                    // 不能因为提权这一步把整屏判成读取失败
+                    if (IsSuElevated(mode) && _seenSections.Count == 0 && !_sawOutput)
+                    {
+                        _privilege = DeviceInfoSnapshot.PrivilegeMode.None;
+                        StartLoadCommand(token, DeviceInfoSnapshot.PrivilegeMode.None);
                         return true;
                     }
 
@@ -2802,7 +3687,7 @@ namespace AdbTools.Windows
                     _plainText.Append(err.Trim());
 
                     RenderHint("读取设备信息失败，请确认设备仍然连接后点「刷新」重试。\r\n" + FirstLine(err), ErrorBrush);
-                    copyButton.IsEnabled = true;
+                    exportButton.IsEnabled = true;
                     return true;
                 },
                 20);
@@ -2817,11 +3702,16 @@ namespace AdbTools.Windows
             _loading = false;
             refreshButton.IsEnabled = true;
 
+            // 功耗校验基准与「疑似固定值」结论跨全量刷新沿用，避免每次重读都从零开始等窗口
+            info.AdoptPowerBaseline(_lastInfo);
+            info.ValidatePowerCredibility();
+
             // 后续定时刷新都在这份快照上覆盖动态字段，固定信息保持全量读取的结果
             _lastInfo = info;
 
             FillAllCards(info);
             BuildPlainText(info);
+            _plainPowerSuspect = info.PowerSuspect;
             RefreshLateCells(info);
             // 兜底：进程数据在命令末尾才齐，卡片可能还停在上一轮的列表上
             FillProcessPanel(info);
@@ -2846,7 +3736,7 @@ namespace AdbTools.Windows
                 _plainText.AppendLine(error);
             }
 
-            copyButton.IsEnabled = true;
+            exportButton.IsEnabled = true;
         }
 
         /// <summary>
@@ -2881,6 +3771,7 @@ namespace AdbTools.Windows
             FillCardOnce("memory", true, body => FillMemoryCard(body, info));
             FillCardOnce("network", true, body => FillNetworkCard(body, info));
             FillCardOnce("battery", true, body => FillBatteryCard(body, info));
+            FillCardOnce("power", true, body => FillPowerCard(body, info));
             FillCardOnce("storage", true, body => FillStorageCard(body, info));
             FillCardOnce("screen", true, body => FillScreenCard(body, info));
             FillCardOnce("thermal", true, body => FillThermalCard(body, info));
@@ -2913,6 +3804,10 @@ namespace AdbTools.Windows
             FillMemoryCard(AddCard(scratch, "内存", AccentTeal, ChipTealBg, IconMemory), info);
             FillNetworkCard(AddCard(scratch, "网络", AccentSky, ChipSkyBg, IconNetwork), info);
             FillBatteryCard(AddCard(scratch, "电池", AccentGreen, ChipGreenBg, IconBattery), info);
+            if (DeviceInfoSnapshot.HasPowerData(info))
+            {
+                FillPowerCard(AddCard(scratch, "功耗", AccentAmber, ChipAmberBg, IconPower), info);
+            }
             FillThermalCard(AddCard(scratch, "硬件温度", AccentCoral, ChipCoralBg, IconThermo), info);
             FillStorageCard(AddCard(scratch, "存储", AccentAmber, ChipAmberBg, IconStorage), info);
             FillScreenCard(AddCard(scratch, "屏幕", AccentRose, ChipRoseBg, IconScreen), info);
@@ -2928,7 +3823,7 @@ namespace AdbTools.Windows
             hintCard.Visibility = Visibility.Collapsed;
             partialWarning.Visibility = Visibility.Collapsed;
             cardsGrid.Visibility = Visibility.Visible;
-            copyButton.IsEnabled = false;
+            exportButton.IsEnabled = false;
 
             leftColumn.Children.Clear();
             rightColumn.Children.Clear();
@@ -2940,6 +3835,8 @@ namespace AdbTools.Windows
             _seenSections.Clear();
             _liveCells.Clear();
             _liveTips.Clear();
+            _powerRows.Clear();
+            _powerCardRoot = null;
             _gauges.Clear();
             _thermalLabels.Clear();
             _heroFilled = false;
@@ -2947,6 +3844,7 @@ namespace AdbTools.Windows
 
             // 填充顺序与卡片顺序不一致，复制文本留到命令结束后整体重建
             _plainMuted = true;
+            _plainPowerSuspect = false;
             _plainDiscard.Clear();
 
             // 顶部先用已知的设备名和空指标占位：数据到达后只是填内容，
@@ -2962,6 +3860,13 @@ namespace AdbTools.Windows
             AddPendingCard("memory", leftColumn, AddCard(leftColumn, "内存", AccentTeal, ChipTealBg, IconMemory));
             AddPendingCard("network", leftColumn, AddCard(leftColumn, "网络", AccentSky, ChipSkyBg, IconNetwork));
             AddPendingCard("battery", rightColumn, AddCard(rightColumn, "电池", AccentGreen, ChipGreenBg, IconBattery));
+            AddPendingCard("power", rightColumn, AddCard(rightColumn, "功耗", AccentAmber, ChipAmberBg, IconPower));
+            // 功耗卡片先收起，读到可靠数据后显示；整卡隐藏时列平衡也不计入高度
+            if (_cards.Count > 0)
+            {
+                _powerCardRoot = _cards[_cards.Count - 1].Element;
+                _powerCardRoot.Visibility = Visibility.Collapsed;
+            }
             AddTrendCard(rightColumn);
             AddPendingCard("thermal", rightColumn, AddCard(rightColumn, "硬件温度", AccentCoral, ChipCoralBg, IconThermo));
             AddPendingCard("storage", rightColumn, AddCard(rightColumn, "存储", AccentAmber, ChipAmberBg, IconStorage));
@@ -3010,12 +3915,17 @@ namespace AdbTools.Windows
         private void ApplyLiveChunk(DeviceInfoSnapshot.LiveParser live, string chunk)
         {
             bool procArrived = false;
+            bool gaugeArrived = false;
             foreach (string section in live.Feed(chunk))
             {
                 _seenSections.Add(section);
                 if (string.Equals(section, "PROC2", StringComparison.Ordinal))
                 {
                     procArrived = true;
+                }
+                else if (string.Equals(section, "GAUGE", StringComparison.Ordinal))
+                {
+                    gaugeArrived = true;
                 }
             }
 
@@ -3038,6 +3948,7 @@ namespace AdbTools.Windows
             FillCardOnce("memory", AllSeen(MemorySections), body => FillMemoryCard(body, info));
             FillCardOnce("network", AllSeen(NetworkSections), body => FillNetworkCard(body, info));
             FillCardOnce("battery", AllSeen(BatterySections), body => FillBatteryCard(body, info));
+            FillCardOnce("power", AllSeen(PowerSections), body => FillPowerCard(body, info));
             FillCardOnce("storage", AllSeen(StorageSections), body => FillStorageCard(body, info));
             FillCardOnce("screen", AllSeen(ScreenSections), body => FillScreenCard(body, info));
 
@@ -3051,6 +3962,12 @@ namespace AdbTools.Windows
             if (procArrived)
             {
                 FillProcessPanel(info);
+            }
+
+            // MTK 电流兜底段比 PWR 晚到：功耗卡片可能已按空电流建好，补一次行内容与整卡可见性
+            if (gaugeArrived && _filledCards.Contains("power"))
+            {
+                UpdatePowerCard(info);
             }
         }
 
@@ -3111,8 +4028,12 @@ namespace AdbTools.Windows
                 info.BootState != null && info.BootState.StartsWith("已解锁", StringComparison.Ordinal)
                     ? AccentAmber
                     : null);
-            AddRow(body, "超级权限", info.RootState, null,
-                info.RootState == "存在 su" ? AccentAmber : null);
+            // 提权读取时一并标出，便于确认这些数据是以 root 身份读到的
+            string rootText = info.Elevated
+                ? (string.IsNullOrWhiteSpace(info.RootState) ? "已提权读取" : info.RootState + " · 已提权读取")
+                : info.RootState;
+            AddRow(body, "超级权限", rootText, null,
+                info.RootState == "存在 su" || info.Elevated ? AccentAmber : null);
             AddRow(body, "CPU 架构", info.Abi);
             AddRow(body, "序列号", info.Serial);
             AddRow(body, "已运行", info.Uptime, null, null, null, "device.uptime");
@@ -3141,6 +4062,138 @@ namespace AdbTools.Windows
             AddRow(body, "容量", info.BatteryCapacity, design, null, BatteryCapacityTags(info), "battery.capacity");
             AddRow(body, "温度", info.BatteryTemperature, null, null, null, "battery.temperature");
             AddRow(body, "电压", info.BatteryVoltage, null, null, null, "battery.voltage");
+        }
+
+        /// <summary>
+        /// 功耗卡片：只显示通过校验的电压、电流、整机功耗 / 充电功率与充电输入；
+        /// 单项不可靠时该行折叠，全部不可用时整张卡片隐藏。
+        /// </summary>
+        private void FillPowerCard(StackPanel body, DeviceInfoSnapshot info)
+        {
+            if (_captureLiveCells)
+            {
+                _powerRows.Clear();
+                _powerCardSuspect = info.PowerSuspect;
+            }
+
+            // 疑似固定值的标签挂在电流与由它算出的功耗行上，悬停可看判定依据
+            List<RowTag> suspectTags = PowerSuspectTags(info);
+            AddPowerRow(body, "电压", "power.voltage", info.PowerVoltage,
+                "电量计电压，取自系统 battery 服务，缺失时回退供电节点。");
+            AddPowerRow(body, "电流", "power.current", info.PowerCurrent,
+                "电量计电流，按量级校验单位，并按充放电状态给出方向。", suspectTags);
+            AddPowerRow(body, "整机功耗", "power.total", info.PowerTotal,
+                "放电时由电池电压 × 电流计算，等于整机当前总功耗。", suspectTags);
+            AddPowerRow(body, "充电功率", "power.charge", info.PowerCharge,
+                "充电时由电池电压 × 电流计算，是进入电池的充电功率。", suspectTags);
+            AddPowerRow(body, "充电输入", "power.input", info.PowerInput,
+                "来自适配器 / USB / 无线供电轨的电压、电流与计算功率。");
+
+            if (_captureLiveCells)
+            {
+                UpdatePowerCardVisibility(info);
+            }
+        }
+
+        private void AddPowerRow(StackPanel body, string label, string key, string value, string tip,
+            IList<RowTag> tags = null)
+        {
+            Grid row;
+            if (string.IsNullOrWhiteSpace(value))
+            {
+                row = null;
+                WithoutPlainText(() =>
+                {
+                    row = AddRow(body, label, null, null, null, tags, key, tip);
+                });
+            }
+            else
+            {
+                row = AddRow(body, label, value, null, null, tags, key, tip);
+            }
+
+            if (_captureLiveCells && row != null)
+            {
+                _powerRows[key] = row;
+                row.Visibility = string.IsNullOrWhiteSpace(value) ? Visibility.Collapsed : Visibility.Visible;
+            }
+        }
+
+        /// <summary>定时刷新时就地更新功耗行与整卡可见性，不重建卡片；疑似状态翻转时重建一次挂上标签。</summary>
+        private void UpdatePowerCard(DeviceInfoSnapshot info)
+        {
+            if (info.PowerSuspect != _powerCardSuspect)
+            {
+                RebuildPowerCard(info);
+                return;
+            }
+
+            UpdatePowerRow("power.voltage", info.PowerVoltage);
+            UpdatePowerRow("power.current", info.PowerCurrent);
+            UpdatePowerRow("power.total", info.PowerTotal);
+            UpdatePowerRow("power.charge", info.PowerCharge);
+            UpdatePowerRow("power.input", info.PowerInput);
+            UpdatePowerCardVisibility(info);
+        }
+
+        /// <summary>
+        /// 「疑似固定值」标签只在建行时写入：校验翻转后整卡重建一次，
+        /// 重建的行同样要登记取值控件，下一次定时刷新才能继续就地更新。
+        /// </summary>
+        private void RebuildPowerCard(DeviceInfoSnapshot info)
+        {
+            StackPanel body;
+            if (!_filledCards.Contains("power") || !_cardBodies.TryGetValue("power", out body))
+            {
+                return;
+            }
+
+            body.Children.Clear();
+
+            bool previous = _captureLiveCells;
+            _captureLiveCells = true;
+            try
+            {
+                FillPowerCard(body, info);
+            }
+            finally
+            {
+                _captureLiveCells = previous;
+            }
+        }
+
+        private void UpdatePowerRow(string key, string value)
+        {
+            Grid row;
+            if (!_powerRows.TryGetValue(key, out row) || row == null)
+            {
+                return;
+            }
+
+            bool known = !string.IsNullOrWhiteSpace(value);
+            row.Visibility = known ? Visibility.Visible : Visibility.Collapsed;
+            if (known)
+            {
+                UpdateCell(key, value);
+            }
+        }
+
+        private void UpdatePowerCardVisibility(DeviceInfoSnapshot info)
+        {
+            if (_powerCardRoot == null)
+            {
+                return;
+            }
+
+            Visibility target = DeviceInfoSnapshot.HasPowerData(info)
+                ? Visibility.Visible : Visibility.Collapsed;
+            if (_powerCardRoot.Visibility == target)
+            {
+                return;
+            }
+
+            _powerCardRoot.Visibility = target;
+            ScheduleColumnBalance();
         }
 
         /// <summary>容量值旁边的小标签：估算 / 设备上报 / 固件数据可疑，各自带悬停说明。</summary>
@@ -3497,6 +4550,13 @@ namespace AdbTools.Windows
             for (int i = 0; i < _cards.Count; i++)
             {
                 FrameworkElement card = _cards[i].Element;
+                // 隐藏的卡片不占高度，也不参与两列分界
+                if (card.Visibility != Visibility.Visible)
+                {
+                    heights[i] = 0;
+                    continue;
+                }
+
                 card.Measure(new Size(width, double.PositiveInfinity));
                 heights[i] = card.DesiredSize.Height + card.Margin.Top + card.Margin.Bottom;
                 total += heights[i];
@@ -3593,12 +4653,33 @@ namespace AdbTools.Windows
 
         // ---------------------------------------------------------------- 性能趋势
 
-        /// <summary>趋势最多保留的采样点数：默认 3 秒刷新时约等于最近 1 分半，再多曲线就挤成一片。</summary>
+        /// <summary>趋势图最少显示的点数，也是窗口较窄时的默认显示数量。</summary>
         private const int TrendCapacity = 30;
+
+        /// <summary>
+        /// 趋势采样缓存组数：5000 组约 1 MB 内存，按 3 秒刷新可覆盖约 4 小时，CSV 可导出超过图表显示范围的历史数据。
+        /// </summary>
+        private const int TrendCacheCapacity = 5000;
+
+        /// <summary>CSV 单次最多导出的数据条数，与缓存上限保持一致。</summary>
+        private const int TrendCsvMaxRows = 5000;
+
+        /// <summary>按窗口宽度增加显示点数时的上限，避免极端宽窗口一次绘制过多点。</summary>
+        private const int TrendDisplayMax = 150;
+
+        /// <summary>每个采样点在横轴上至少占用的像素，用来根据窗口宽度决定最多显示多少个点。</summary>
+        private const double TrendPointSpacing = 10;
 
         /// <summary>绘图区留白：左侧给百分比刻度，底部给时间刻度。</summary>
         private const double TrendPadLeft = 34;
         private const double TrendPadRight = 10;
+
+        /// <summary>有功耗曲线时右侧要留出刻度宽度。</summary>
+        private const double TrendPadRightPower = 36;
+
+        /// <summary>趋势图里功耗曲线按 30 W 满量程绘制，超出部分贴顶，实际瓦数在悬停与图例中显示。</summary>
+        private const double PowerTrendMaxWatts = 30;
+
         private const double TrendPadTop = 8;
         private const double TrendPadBottom = 18;
         private const double TrendHeight = 118;
@@ -3609,11 +4690,13 @@ namespace AdbTools.Windows
         private readonly List<int> _trendCpu = new List<int>();
         private readonly List<int> _trendMemory = new List<int>();
         private readonly List<int> _trendBattery = new List<int>();
+        private readonly List<int> _trendPower = new List<int>();
         private readonly List<DateTime> _trendTimes = new List<DateTime>();
 
         /// <summary>与百分数同一时刻的绝对值，悬停时和百分比一起显示；取不到的空串。</summary>
         private readonly List<string> _trendMemoryDetail = new List<string>();
         private readonly List<string> _trendBatteryDetail = new List<string>();
+        private readonly List<string> _trendPowerDetail = new List<string>();
 
         private Canvas _trendCanvas;
         private Canvas _trendAxisLayer;
@@ -3621,46 +4704,58 @@ namespace AdbTools.Windows
         private Polyline _trendCpuLine;
         private Polyline _trendMemoryLine;
         private Polyline _trendBatteryLine;
+        private Polyline _trendPowerLine;
         private TextBlock _trendCpuText;
         private TextBlock _trendMemoryText;
         private TextBlock _trendBatteryText;
+        private TextBlock _trendPowerText;
 
         // 图例项与色块：整项可点击，用来切换对应曲线的显示 / 隐藏
         private Border _trendCpuLegend;
         private Border _trendMemoryLegend;
         private Border _trendBatteryLegend;
+        private Border _trendPowerLegend;
         private Border _trendCpuSwatch;
         private Border _trendMemorySwatch;
         private Border _trendBatterySwatch;
+        private Border _trendPowerSwatch;
 
-        // 三条曲线各自的显示开关：关掉只是不画，采样数据照常累积，随时能再打开
+        // 各条曲线各自的显示开关：关掉只是不画，采样数据照常累积，随时能再打开
         private bool _trendCpuVisible = true;
         private bool _trendMemoryVisible = true;
         private bool _trendBatteryVisible = true;
+        private bool _trendPowerVisible = true;
 
-        // 悬停层：竖线 + 三个高亮点 + 数值卡片，全部不吃鼠标事件
+        /// <summary>当前窗口中是否采到过可显示的功耗值；没有时图例与曲线整体隐藏。</summary>
+        private bool _trendPowerAvailable;
+
+        // 悬停层：竖线 + 高亮点 + 数值卡片，全部不吃鼠标事件
         private Canvas _trendHoverLayer;
         private Line _trendHoverLine;
         private Ellipse _trendHoverCpuDot;
         private Ellipse _trendHoverMemoryDot;
         private Ellipse _trendHoverBatteryDot;
+        private Ellipse _trendHoverPowerDot;
         private Border _trendHoverCard;
         private TextBlock _trendHoverTime;
         private TextBlock _trendHoverCpuValue;
         private TextBlock _trendHoverMemoryValue;
         private TextBlock _trendHoverBatteryValue;
+        private TextBlock _trendHoverPowerValue;
 
-        // 悬停卡片里的三行数值：曲线隐藏时整行一起收起，卡片只留看得见的维度
+        // 悬停卡片里的数值行：曲线隐藏时整行一起收起，卡片只留看得见的维度
         private StackPanel _trendHoverCpuRow;
         private StackPanel _trendHoverMemoryRow;
         private StackPanel _trendHoverBatteryRow;
+        private StackPanel _trendHoverPowerRow;
 
-        /// <summary>趋势图的三条曲线，图例点击时用来指定要切换哪一条。</summary>
+        /// <summary>趋势图的曲线，图例点击时用来指定要切换哪一条。</summary>
         private enum TrendSeries
         {
             Cpu,
             Memory,
-            Battery
+            Battery,
+            Power
         }
 
         /// <summary>图例色块做成小胶囊：比细线更醒目，点起来也更容易对准。</summary>
@@ -3672,17 +4767,24 @@ namespace AdbTools.Windows
 
         private double _trendStep = 1;
         private double _trendPlotHeight = 1;
+        private int _trendVisibleStart;
         private int _trendHoverIndex = -1;
         private bool _trendRedrawing;
         private DateTime _trendLastSample = DateTime.MinValue;
 
         /// <summary>
-        /// 性能趋势卡片：把 CPU、内存与电量三条百分比曲线画在同一张图上，
-        /// 数值来自已有的定时刷新，不额外发命令，也不引入第三方图表库。
+        /// 性能趋势卡片：把 CPU、内存与电量百分比曲线画在同一张图上，
+        /// 设备支持功耗时再叠加一条功耗曲线，数值来自已有的定时刷新，不额外发命令，也不引入第三方图表库。
         /// </summary>
         private void AddTrendCard(StackPanel host)
         {
-            StackPanel body = AddCard(host, "性能趋势", AccentPurple, ChipPurpleBg, IconGauge, CopyTrendText);
+            _trendPowerAvailable = false;
+            if (hoverOverlay != null)
+            {
+                hoverOverlay.Children.Clear();
+            }
+            StackPanel body = AddCard(host, "性能趋势", AccentPurple, ChipPurpleBg, IconGauge,
+                CopyTrendText, ExportTrendCsv);
 
             _trendCanvas = new Canvas
             {
@@ -3701,12 +4803,14 @@ namespace AdbTools.Windows
             _trendCanvas.Children.Add(_trendAxisLayer);
 
             _trendCpuLine = CreateTrendLine(AccentPurple);
-            _trendMemoryLine = CreateTrendLine(AccentTeal);
+            _trendMemoryLine = CreateTrendLine(AccentBlue);
             _trendBatteryLine = CreateTrendLine(AccentGreen);
+            _trendPowerLine = CreateTrendLine(AccentAmber);
 
             _trendCanvas.Children.Add(_trendCpuLine);
             _trendCanvas.Children.Add(_trendMemoryLine);
             _trendCanvas.Children.Add(_trendBatteryLine);
+            _trendCanvas.Children.Add(_trendPowerLine);
 
             // 折点层压在曲线之上、悬停层之下：平时看得见，悬停时被放大的高亮点盖住
             _trendDotLayer = new Canvas { IsHitTestVisible = false };
@@ -3737,8 +4841,9 @@ namespace AdbTools.Windows
                 Margin = new Thickness(0, 4, 0, 0)
             };
             legend.Children.Add(CreateTrendLegendItem(TrendSeries.Cpu, AccentPurple, "CPU", out _trendCpuText));
-            legend.Children.Add(CreateTrendLegendItem(TrendSeries.Memory, AccentTeal, "内存", out _trendMemoryText));
+            legend.Children.Add(CreateTrendLegendItem(TrendSeries.Memory, AccentBlue, "内存", out _trendMemoryText));
             legend.Children.Add(CreateTrendLegendItem(TrendSeries.Battery, AccentGreen, "电量", out _trendBatteryText));
+            legend.Children.Add(CreateTrendLegendItem(TrendSeries.Power, AccentAmber, "功耗", out _trendPowerText));
             body.Children.Add(legend);
 
             ApplyTrendSeriesVisuals();
@@ -3787,7 +4892,9 @@ namespace AdbTools.Windows
                 Cursor = Cursors.Hand,
                 VerticalAlignment = VerticalAlignment.Center,
                 Child = content,
-                ToolTip = name + "：点击显示 / 隐藏"
+                ToolTip = series == TrendSeries.Power
+                    ? "功耗：点击显示 / 隐藏（曲线按 30 W 满量程绘制，悬停看实际瓦数）"
+                    : name + "：点击显示 / 隐藏"
             };
             item.MouseEnter += (s, e) => item.Background = TrendLegendHoverBrush;
             item.MouseLeave += (s, e) => item.Background = Brushes.Transparent;
@@ -3803,9 +4910,13 @@ namespace AdbTools.Windows
                     _trendMemoryLegend = item;
                     _trendMemorySwatch = swatch;
                     break;
-                default:
+                case TrendSeries.Battery:
                     _trendBatteryLegend = item;
                     _trendBatterySwatch = swatch;
+                    break;
+                case TrendSeries.Power:
+                    _trendPowerLegend = item;
+                    _trendPowerSwatch = swatch;
                     break;
             }
 
@@ -3823,8 +4934,11 @@ namespace AdbTools.Windows
                 case TrendSeries.Memory:
                     _trendMemoryVisible = !_trendMemoryVisible;
                     break;
-                default:
+                case TrendSeries.Battery:
                     _trendBatteryVisible = !_trendBatteryVisible;
+                    break;
+                case TrendSeries.Power:
+                    _trendPowerVisible = !_trendPowerVisible;
                     break;
             }
 
@@ -3841,9 +4955,19 @@ namespace AdbTools.Windows
             ApplyTrendSeriesVisual(_trendCpuVisible, _trendCpuLine, _trendCpuLegend, _trendCpuSwatch,
                 AccentPurple, _trendHoverCpuRow);
             ApplyTrendSeriesVisual(_trendMemoryVisible, _trendMemoryLine, _trendMemoryLegend, _trendMemorySwatch,
-                AccentTeal, _trendHoverMemoryRow);
+                AccentBlue, _trendHoverMemoryRow);
             ApplyTrendSeriesVisual(_trendBatteryVisible, _trendBatteryLine, _trendBatteryLegend, _trendBatterySwatch,
                 AccentGreen, _trendHoverBatteryRow);
+
+            // 功耗曲线只在设备确实读到过功率时出现，不支持时连图例一起隐藏
+            bool powerShown = _trendPowerAvailable && _trendPowerVisible;
+            ApplyTrendSeriesVisual(powerShown, _trendPowerLine, _trendPowerLegend, _trendPowerSwatch,
+                AccentAmber, _trendHoverPowerRow);
+            if (_trendPowerLegend != null)
+            {
+                _trendPowerLegend.Visibility = _trendPowerAvailable
+                    ? Visibility.Visible : Visibility.Collapsed;
+            }
         }
 
         private static void ApplyTrendSeriesVisual(bool visible, Polyline line, Border legend,
@@ -3883,11 +5007,13 @@ namespace AdbTools.Windows
             _trendHoverLayer.Children.Add(_trendHoverLine);
 
             _trendHoverCpuDot = CreateTrendHoverDot(AccentPurple);
-            _trendHoverMemoryDot = CreateTrendHoverDot(AccentTeal);
+            _trendHoverMemoryDot = CreateTrendHoverDot(AccentBlue);
             _trendHoverBatteryDot = CreateTrendHoverDot(AccentGreen);
+            _trendHoverPowerDot = CreateTrendHoverDot(AccentAmber);
             _trendHoverLayer.Children.Add(_trendHoverCpuDot);
             _trendHoverLayer.Children.Add(_trendHoverMemoryDot);
             _trendHoverLayer.Children.Add(_trendHoverBatteryDot);
+            _trendHoverLayer.Children.Add(_trendHoverPowerDot);
 
             StackPanel rows = new StackPanel();
             _trendHoverTime = new TextBlock
@@ -3899,11 +5025,13 @@ namespace AdbTools.Windows
             rows.Children.Add(_trendHoverTime);
 
             _trendHoverCpuRow = CreateTrendHoverRow(AccentPurple, "CPU", out _trendHoverCpuValue);
-            _trendHoverMemoryRow = CreateTrendHoverRow(AccentTeal, "内存", out _trendHoverMemoryValue);
+            _trendHoverMemoryRow = CreateTrendHoverRow(AccentBlue, "内存", out _trendHoverMemoryValue);
             _trendHoverBatteryRow = CreateTrendHoverRow(AccentGreen, "电量", out _trendHoverBatteryValue);
+            _trendHoverPowerRow = CreateTrendHoverRow(AccentAmber, "功耗", out _trendHoverPowerValue);
             rows.Children.Add(_trendHoverCpuRow);
             rows.Children.Add(_trendHoverMemoryRow);
             rows.Children.Add(_trendHoverBatteryRow);
+            rows.Children.Add(_trendHoverPowerRow);
 
             _trendHoverCard = new Border
             {
@@ -3913,6 +5041,7 @@ namespace AdbTools.Windows
                 CornerRadius = new CornerRadius(6),
                 Padding = new Thickness(8, 6, 10, 6),
                 Child = rows,
+                Visibility = Visibility.Collapsed,
                 Effect = new DropShadowEffect
                 {
                     BlurRadius = 12,
@@ -3921,7 +5050,11 @@ namespace AdbTools.Windows
                     Opacity = 0.16
                 }
             };
-            _trendHoverLayer.Children.Add(_trendHoverCard);
+
+            if (hoverOverlay != null)
+            {
+                hoverOverlay.Children.Add(_trendHoverCard);
+            }
         }
 
         private static Ellipse CreateTrendHoverDot(Brush brush)
@@ -3957,9 +5090,7 @@ namespace AdbTools.Windows
             value = new TextBlock
             {
                 FontSize = 11,
-                Foreground = ValueBrush,
-                TextTrimming = TextTrimming.CharacterEllipsis,
-                MaxWidth = 150
+                Foreground = ValueBrush
             };
             row.Children.Add(value);
 
@@ -3994,13 +5125,14 @@ namespace AdbTools.Windows
             double offset = x - TrendPadLeft;
             if (offset < -_trendStep / 2) return -1;
 
-            int index = (int)Math.Round(offset / _trendStep);
-            return index >= 0 && index < count ? index : -1;
+            int local = (int)Math.Round(offset / _trendStep);
+            int index = _trendVisibleStart + local;
+            return index >= _trendVisibleStart && index < count ? index : -1;
         }
 
         private void ShowTrendHover(int index)
         {
-            if (_trendHoverLayer == null || index < 0 || index >= _trendCpu.Count)
+            if (_trendHoverLayer == null || index < _trendVisibleStart || index >= _trendCpu.Count)
             {
                 HideTrendHover();
                 return;
@@ -4008,7 +5140,7 @@ namespace AdbTools.Windows
 
             _trendHoverIndex = index;
 
-            double x = TrendPadLeft + index * _trendStep;
+            double x = TrendPadLeft + (index - _trendVisibleStart) * _trendStep;
             _trendHoverLine.X1 = x;
             _trendHoverLine.X2 = x;
             _trendHoverLine.Y1 = TrendPadTop;
@@ -4018,32 +5150,61 @@ namespace AdbTools.Windows
             PlaceTrendHoverDot(_trendHoverCpuDot, x, _trendCpuVisible ? _trendCpu[index] : -1);
             PlaceTrendHoverDot(_trendHoverMemoryDot, x, _trendMemoryVisible ? _trendMemory[index] : -1);
             PlaceTrendHoverDot(_trendHoverBatteryDot, x, _trendBatteryVisible ? _trendBattery[index] : -1);
+            PlaceTrendHoverDot(_trendHoverPowerDot, x,
+                _trendPowerAvailable && _trendPowerVisible ? _trendPower[index] : -1);
 
             _trendHoverTime.Text = _trendTimes[index].ToString("HH:mm:ss", CultureInfo.InvariantCulture);
             _trendHoverCpuValue.Text = DescribeHoverValue(_trendCpu[index], null);
             _trendHoverMemoryValue.Text = DescribeHoverValue(_trendMemory[index], DetailAt(_trendMemoryDetail, index));
             _trendHoverBatteryValue.Text = DescribeHoverValue(_trendBattery[index], DetailAt(_trendBatteryDetail, index));
+            _trendHoverPowerValue.Text = DescribePowerHoverValue(_trendPowerDetail, index);
 
             _trendHoverLayer.Visibility = Visibility.Visible;
+            _trendHoverCard.Visibility = Visibility.Visible;
 
-            // 先量出卡片实际宽度，右侧放不下就翻到指针左边，避免被裁掉
-            double chartWidth = _trendCanvas.ActualWidth;
-            if (chartWidth <= 2) chartWidth = _trendHoverLayer.ActualWidth;
-
-            // 卡片最宽不超过图表本身，卡片窄到放不下时宁可截断文字也不溢出到图例上
-            _trendHoverCard.MaxWidth = Math.Max(80, chartWidth - 6);
+            // 悬停卡片挂在窗口级 overlay 上：优先放在图表外侧，下方放不下就翻到上方，
+            // 再按窗口边界收回来，既不会压在折线图里，也能完整显示长文本
+            Point origin = _trendCanvas.TranslatePoint(new Point(0, 0), hoverOverlay);
+            double overlayWidth = hoverOverlay.ActualWidth > 2 ? hoverOverlay.ActualWidth : ActualWidth;
+            double overlayHeight = hoverOverlay.ActualHeight > 2 ? hoverOverlay.ActualHeight : ActualHeight;
+            _trendHoverCard.MaxWidth = Math.Max(140, overlayWidth - 12);
             _trendHoverCard.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
             double cardWidth = _trendHoverCard.DesiredSize.Width;
+            double cardHeight = _trendHoverCard.DesiredSize.Height;
 
-            double cardLeft = x + 10;
-            if (cardLeft + cardWidth > chartWidth - 2)
+            double chartTop = origin.Y;
+            double chartBottom = chartTop + _trendCanvas.ActualHeight;
+            double pointerX = origin.X + x;
+
+            double cardLeft = pointerX + 10;
+            if (cardLeft + cardWidth > overlayWidth - 4)
             {
-                cardLeft = x - 10 - cardWidth;
+                cardLeft = pointerX - 10 - cardWidth;
             }
-            if (cardLeft < 2) cardLeft = 2;
+            if (cardLeft < 4) cardLeft = 4;
+            if (cardLeft + cardWidth > overlayWidth - 4)
+            {
+                cardLeft = Math.Max(4, overlayWidth - 4 - cardWidth);
+            }
+
+            double belowTop = chartBottom + 6;
+            double aboveTop = chartTop - cardHeight - 6;
+            double cardTop;
+            if (belowTop + cardHeight <= overlayHeight - 4)
+            {
+                cardTop = belowTop;
+            }
+            else if (aboveTop >= 4)
+            {
+                cardTop = aboveTop;
+            }
+            else
+            {
+                cardTop = Math.Max(4, Math.Min(belowTop, overlayHeight - 4 - cardHeight));
+            }
 
             Canvas.SetLeft(_trendHoverCard, cardLeft);
-            Canvas.SetTop(_trendHoverCard, TrendPadTop);
+            Canvas.SetTop(_trendHoverCard, cardTop);
         }
 
         private void PlaceTrendHoverDot(Ellipse dot, double x, int value)
@@ -4069,6 +5230,10 @@ namespace AdbTools.Windows
             {
                 _trendHoverLayer.Visibility = Visibility.Collapsed;
             }
+            if (_trendHoverCard != null)
+            {
+                _trendHoverCard.Visibility = Visibility.Collapsed;
+            }
         }
 
         /// <summary>悬停文本：百分比在前，绝对值在后；采样不到的位置明确写「无数据」。</summary>
@@ -4086,6 +5251,13 @@ namespace AdbTools.Windows
             return details[index];
         }
 
+        /// <summary>悬停里功耗直接显示实际瓦数（如「4.62 W」），没有采样时写「无数据」。</summary>
+        private static string DescribePowerHoverValue(List<string> details, int index)
+        {
+            string detail = DetailAt(details, index);
+            return string.IsNullOrWhiteSpace(detail) ? "无数据" : detail;
+        }
+
         /// <summary>每次刷新追加一个采样点；两次采样过近时忽略，避免同一次刷新重复记点。</summary>
         private void AppendTrendSample(DeviceInfoSnapshot info)
         {
@@ -4094,9 +5266,21 @@ namespace AdbTools.Windows
                 return;
             }
 
+            // 即使这一轮因采样过近被跳过，也要先把功耗图例与右轴显示出来
+            bool becamePowerAvailable = info.PowerGaugeWatt > 0 && !_trendPowerAvailable;
+            if (becamePowerAvailable)
+            {
+                _trendPowerAvailable = true;
+                ApplyTrendSeriesVisuals();
+            }
+
             DateTime now = DateTime.Now;
             if ((now - _trendLastSample).TotalMilliseconds < 500)
             {
+                if (becamePowerAvailable)
+                {
+                    RedrawTrend();
+                }
                 return;
             }
             _trendLastSample = now;
@@ -4104,9 +5288,13 @@ namespace AdbTools.Windows
             _trendCpu.Add(ParsePercentValue(info.CpuUsage));
             _trendMemory.Add(ParsePercentValue(info.MemoryPercent));
             _trendBattery.Add(ParsePercentValue(info.BatteryLevel));
+            bool powerNow = info.PowerGaugeWatt > 0;
+            _trendPower.Add(powerNow
+                ? (int)Math.Round(Math.Min(100, info.PowerGaugeWatt * 100.0 / PowerTrendMaxWatts))
+                : -1);
             _trendTimes.Add(now);
 
-            // 悬停要显示的具体值：内存的绝对占用、电池的满电容量
+            // 悬停要显示的具体值：内存的绝对占用、电池的满电容量、功耗的实际瓦数
             string memoryDetail = Join(
                 string.IsNullOrWhiteSpace(info.MemoryTotal) ? null : "共 " + info.MemoryTotal,
                 info.MemoryFree);
@@ -4114,19 +5302,32 @@ namespace AdbTools.Windows
             _trendBatteryDetail.Add(string.IsNullOrWhiteSpace(info.BatteryCapacity)
                 ? null
                 : "满电 " + info.BatteryCapacity);
+            _trendPowerDetail.Add(powerNow
+                ? (string.IsNullOrWhiteSpace(info.PowerGaugeValue)
+                    ? PowerGaugeNumber(info.PowerGaugeWatt) + " W" : info.PowerGaugeValue)
+                : null);
 
-            while (_trendCpu.Count > TrendCapacity) _trendCpu.RemoveAt(0);
-            while (_trendMemory.Count > TrendCapacity) _trendMemory.RemoveAt(0);
-            while (_trendBattery.Count > TrendCapacity) _trendBattery.RemoveAt(0);
-            while (_trendTimes.Count > TrendCapacity) _trendTimes.RemoveAt(0);
-            while (_trendMemoryDetail.Count > TrendCapacity) _trendMemoryDetail.RemoveAt(0);
-            while (_trendBatteryDetail.Count > TrendCapacity) _trendBatteryDetail.RemoveAt(0);
+            while (_trendCpu.Count > TrendCacheCapacity) _trendCpu.RemoveAt(0);
+            while (_trendMemory.Count > TrendCacheCapacity) _trendMemory.RemoveAt(0);
+            while (_trendBattery.Count > TrendCacheCapacity) _trendBattery.RemoveAt(0);
+            while (_trendPower.Count > TrendCacheCapacity) _trendPower.RemoveAt(0);
+            while (_trendTimes.Count > TrendCacheCapacity) _trendTimes.RemoveAt(0);
+            while (_trendMemoryDetail.Count > TrendCacheCapacity) _trendMemoryDetail.RemoveAt(0);
+            while (_trendBatteryDetail.Count > TrendCacheCapacity) _trendBatteryDetail.RemoveAt(0);
+            while (_trendPowerDetail.Count > TrendCacheCapacity) _trendPowerDetail.RemoveAt(0);
+
+            // 第一次采到功耗后把功耗图例与曲线显示出来
+            if (powerNow && !_trendPowerAvailable)
+            {
+                _trendPowerAvailable = true;
+                ApplyTrendSeriesVisuals();
+            }
 
             RedrawTrend();
         }
 
         /// <summary>
-        /// 按卡片可视宽度重画两条轴与三条曲线。槽位固定为容量减一，
+        /// 按卡片可视宽度重画两条轴与多条曲线。槽位固定为容量减一，
         /// 点不满时曲线贴左边生长，满 30 点后整条曲线铺满宽度并跟着新数据滚动，
         /// 画布始终与卡片同宽，不产生横向滚动。
         /// </summary>
@@ -4141,28 +5342,40 @@ namespace AdbTools.Windows
                 double viewport = _trendCanvas.ActualWidth;
                 if (viewport <= 2) return;
 
-                int slots = Math.Max(TrendCapacity - 1, 1);
-                double plotWidth = Math.Max(viewport - TrendPadLeft - TrendPadRight, 40);
+                bool showPower = _trendPowerAvailable && _trendPowerVisible;
+                double padRight = showPower ? TrendPadRightPower : TrendPadRight;
+                double plotWidth = Math.Max(viewport - TrendPadLeft - padRight, 40);
+
+                // 显示点数按窗口宽度决定，最少保留当前设置的 30 个
+                int visibleCount = TrendVisibleCount(plotWidth);
+                int slots = Math.Max(visibleCount - 1, 1);
+                int visibleStart = Math.Max(0, _trendCpu.Count - visibleCount);
 
                 double plotHeight = TrendHeight - TrendPadTop - TrendPadBottom;
                 double step = plotWidth / slots;
 
                 _trendStep = step;
                 _trendPlotHeight = plotHeight;
+                _trendVisibleStart = visibleStart;
 
-                DrawTrendAxis(plotWidth, plotHeight);
+                DrawTrendAxis(plotWidth, plotHeight, showPower, visibleStart, slots);
                 // 隐藏的曲线传 null：清空点集即可，采样数据本身保留在列表里
-                DrawTrendSeries(_trendCpuLine, _trendCpuVisible ? _trendCpu : null, step, plotHeight);
-                DrawTrendSeries(_trendMemoryLine, _trendMemoryVisible ? _trendMemory : null, step, plotHeight);
-                DrawTrendSeries(_trendBatteryLine, _trendBatteryVisible ? _trendBattery : null, step, plotHeight);
-                DrawTrendDots(step, plotHeight);
+                DrawTrendSeries(_trendCpuLine, _trendCpuVisible ? _trendCpu : null, step, plotHeight, visibleStart);
+                DrawTrendSeries(_trendMemoryLine, _trendMemoryVisible ? _trendMemory : null, step, plotHeight, visibleStart);
+                DrawTrendSeries(_trendBatteryLine, _trendBatteryVisible ? _trendBattery : null, step, plotHeight, visibleStart);
+                DrawTrendSeries(_trendPowerLine, showPower ? _trendPower : null, step, plotHeight, visibleStart);
+                DrawTrendDots(step, plotHeight, visibleStart);
 
                 _trendCpuText.Text = "CPU " + DescribeTrendValue(_trendCpu);
                 _trendMemoryText.Text = "内存 " + DescribeTrendValue(_trendMemory);
                 _trendBatteryText.Text = "电量 " + DescribeTrendValue(_trendBattery);
+                _trendPowerText.Text = "功耗 " + DescribePowerTrendValue(_trendPowerDetail);
 
-                // 数据或宽度变了，正显示的指示线要落到新的位置上
-                if (_trendHoverIndex >= _trendCpu.Count) _trendHoverIndex = -1;
+                // 数据或宽度变了，正显示的指示线要落到新的位置上；滚出显示范围就收起
+                if (_trendHoverIndex < _trendVisibleStart || _trendHoverIndex >= _trendCpu.Count)
+                {
+                    _trendHoverIndex = -1;
+                }
                 if (_trendHoverIndex >= 0) ShowTrendHover(_trendHoverIndex);
             }
             finally
@@ -4171,11 +5384,19 @@ namespace AdbTools.Windows
             }
         }
 
-        /// <summary>纵轴 0/50/100 百分比刻度、横轴首尾采样时刻与绘图区两条基线。</summary>
-        private void DrawTrendAxis(double plotWidth, double plotHeight)
+        /// <summary>按可用绘图宽度计算最多显示多少个采样点，最少为当前设置的数量。</summary>
+        private static int TrendVisibleCount(double plotWidth)
+        {
+            int fit = (int)Math.Floor(Math.Max(plotWidth, 0) / TrendPointSpacing);
+            return Math.Max(TrendCapacity, Math.Min(TrendDisplayMax, fit));
+        }
+
+        /// <summary>纵轴 0/50/100 百分比刻度、横轴首尾采样时刻与绘图区两条基线；有功耗时右侧加 W 刻度。</summary>
+        private void DrawTrendAxis(double plotWidth, double plotHeight, bool showPower,
+            int visibleStart, int slots)
         {
             _trendAxisLayer.Children.Clear();
-            _trendAxisLayer.Width = TrendPadLeft + plotWidth + TrendPadRight;
+            _trendAxisLayer.Width = TrendPadLeft + plotWidth + (showPower ? TrendPadRightPower : TrendPadRight);
             _trendAxisLayer.Height = TrendHeight;
 
             double right = TrendPadLeft + plotWidth;
@@ -4215,6 +5436,21 @@ namespace AdbTools.Windows
                 // 0% 贴着横轴，往上收一行给下面的时间刻度让位，否则两个标签会叠在一起
                 Canvas.SetTop(label, i == 0 ? bottom - 14 : y - 7);
                 _trendAxisLayer.Children.Add(label);
+
+                if (showPower)
+                {
+                    TextBlock wattsLabel = new TextBlock
+                    {
+                        Text = (i * PowerTrendMaxWatts / 2.0).ToString("0", CultureInfo.InvariantCulture) + " W",
+                        FontSize = 10,
+                        Foreground = HintBrush,
+                        Width = TrendPadRightPower - 6,
+                        TextAlignment = TextAlignment.Left
+                    };
+                    Canvas.SetLeft(wattsLabel, right + 4);
+                    Canvas.SetTop(wattsLabel, i == 0 ? bottom - 14 : y - 7);
+                    _trendAxisLayer.Children.Add(wattsLabel);
+                }
             }
 
             _trendAxisLayer.Children.Add(new Line
@@ -4239,17 +5475,17 @@ namespace AdbTools.Windows
             });
 
             // 横轴按可用宽度铺若干个时刻，相邻标签至少隔 70px，再密就只剩重叠的文字
-            int slots = Math.Max(TrendCapacity - 1, 1);
-            double step = plotWidth / slots;
+            double step = plotWidth / Math.Max(slots, 1);
             int tickCount = Math.Max(1, (int)(plotWidth / 70));
             int interval = Math.Max(1, (int)Math.Ceiling((double)slots / tickCount));
 
-            for (int i = 0; i < _trendTimes.Count; i += interval)
+            int shown = Math.Max(0, _trendTimes.Count - visibleStart);
+            for (int j = 0; j < shown; j += interval)
             {
-                TextBlock label = CreateTrendTimeLabel(_trendTimes[i], TextAlignment.Center);
+                TextBlock label = CreateTrendTimeLabel(_trendTimes[visibleStart + j], TextAlignment.Center);
 
                 // 末尾几个刻度会顶到右边界，往回收一点，别让时间被裁掉
-                double left = TrendPadLeft + i * step - 29;
+                double left = TrendPadLeft + j * step - 29;
                 double maxLeft = _trendAxisLayer.Width - 60;
                 if (left > maxLeft) left = maxLeft;
                 if (left < 2) left = 2;
@@ -4272,40 +5508,42 @@ namespace AdbTools.Windows
             };
         }
 
-        private static void DrawTrendSeries(Polyline line, List<int> values, double step, double plotHeight)
+        private static void DrawTrendSeries(Polyline line, List<int> values, double step, double plotHeight,
+            int visibleStart)
         {
             if (line == null) return;
 
             line.Points.Clear();
             if (values == null || values.Count == 0) return;
 
-            for (int i = 0; i < values.Count; i++)
+            for (int i = visibleStart; i < values.Count; i++)
             {
                 int value = values[i];
                 if (value < 0) continue;
 
-                double x = TrendPadLeft + i * step;
+                double x = TrendPadLeft + (i - visibleStart) * step;
                 double y = TrendPadTop + (1 - value / 100.0) * plotHeight;
                 line.Points.Add(new Point(x, y));
             }
         }
 
         /// <summary>每个采样点画一个小圆：一来看得出采样密度，二来鼠标更容易对准某个点。</summary>
-        private void DrawTrendDots(double step, double plotHeight)
+        private void DrawTrendDots(double step, double plotHeight, int visibleStart)
         {
             if (_trendDotLayer == null) return;
 
             _trendDotLayer.Children.Clear();
-            if (_trendCpuVisible) AddTrendDots(_trendCpu, AccentPurple, step, plotHeight);
-            if (_trendMemoryVisible) AddTrendDots(_trendMemory, AccentTeal, step, plotHeight);
-            if (_trendBatteryVisible) AddTrendDots(_trendBattery, AccentGreen, step, plotHeight);
+            if (_trendCpuVisible) AddTrendDots(_trendCpu, AccentPurple, step, plotHeight, visibleStart);
+            if (_trendMemoryVisible) AddTrendDots(_trendMemory, AccentBlue, step, plotHeight, visibleStart);
+            if (_trendBatteryVisible) AddTrendDots(_trendBattery, AccentGreen, step, plotHeight, visibleStart);
+            if (_trendPowerAvailable && _trendPowerVisible) AddTrendDots(_trendPower, AccentAmber, step, plotHeight, visibleStart);
         }
 
-        private void AddTrendDots(List<int> values, Brush brush, double step, double plotHeight)
+        private void AddTrendDots(List<int> values, Brush brush, double step, double plotHeight, int visibleStart)
         {
             if (values == null) return;
 
-            for (int i = 0; i < values.Count; i++)
+            for (int i = visibleStart; i < values.Count; i++)
             {
                 int value = values[i];
                 if (value < 0) continue;
@@ -4316,7 +5554,7 @@ namespace AdbTools.Windows
                     Height = TrendDotSize,
                     Fill = brush
                 };
-                Canvas.SetLeft(dot, TrendPadLeft + i * step - TrendDotSize / 2);
+                Canvas.SetLeft(dot, TrendPadLeft + (i - visibleStart) * step - TrendDotSize / 2);
                 Canvas.SetTop(dot, TrendPadTop + (1 - value / 100.0) * plotHeight - TrendDotSize / 2);
                 _trendDotLayer.Children.Add(dot);
             }
@@ -4328,6 +5566,13 @@ namespace AdbTools.Windows
 
             int last = values[values.Count - 1];
             return last < 0 ? "—" : last + "%";
+        }
+
+        private static string DescribePowerTrendValue(List<string> details)
+        {
+            if (details == null || details.Count == 0) return "—";
+            string last = details[details.Count - 1];
+            return string.IsNullOrWhiteSpace(last) ? "—" : last;
         }
 
         /// <summary>
@@ -4345,14 +5590,21 @@ namespace AdbTools.Windows
             StringBuilder builder = new StringBuilder();
             builder.AppendLine("性能趋势");
             builder.AppendLine("最近 " + _trendCpu.Count + " 次采样，间隔约 3 秒");
-            builder.AppendLine("时间\tCPU\t内存\t电量");
+            bool includePower = _trendPowerAvailable;
+            builder.AppendLine(includePower ? "时间\tCPU\t内存\t电量\t功耗" : "时间\tCPU\t内存\t电量");
 
             for (int i = 0; i < _trendCpu.Count; i++)
             {
                 builder.Append(_trendTimes[i].ToString("HH:mm:ss", CultureInfo.InvariantCulture));
                 builder.Append('\t').Append(PercentText(_trendCpu[i]));
                 builder.Append('\t').Append(PercentText(_trendMemory[i]));
-                builder.Append('\t').AppendLine(PercentText(_trendBattery[i]));
+                builder.Append('\t').Append(PercentText(_trendBattery[i]));
+                if (includePower)
+                {
+                    string power = DetailAt(_trendPowerDetail, i);
+                    builder.Append('\t').Append(string.IsNullOrWhiteSpace(power) ? "—" : power);
+                }
+                builder.AppendLine();
             }
 
             try
@@ -4364,6 +5616,114 @@ namespace AdbTools.Windows
             {
                 ShowToast("复制失败，请稍后重试", true);
             }
+        }
+
+        /// <summary>
+        /// 导出性能趋势 CSV：按时间顺序导出缓存里的采样，不受图表当前显示点数限制，
+        /// 最多 TrendCsvMaxRows 条；时间与数值均为纯量，方便直接用表格软件筛选分析。
+        /// </summary>
+        private void ExportTrendCsv()
+        {
+            if (_trendCpu.Count == 0)
+            {
+                ShowToast("暂时没有可导出的「性能趋势」数据");
+                return;
+            }
+
+            SaveFileDialog dialog = new SaveFileDialog
+            {
+                Title = "导出「性能趋势」CSV",
+                Filter = "CSV 表格 (*.csv)|*.csv|所有文件 (*.*)|*.*",
+                DefaultExt = ".csv",
+                FileName = "trend-" + DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture)
+            };
+
+            if (dialog.ShowDialog(this) != true) return;
+
+            try
+            {
+                int total = _trendCpu.Count;
+                int start = Math.Max(0, total - TrendCsvMaxRows);
+                StringBuilder builder = new StringBuilder();
+                builder.AppendLine("时间,CPU(%),内存(%),电量(%),功耗(W)");
+
+                for (int i = start; i < total; i++)
+                {
+                    builder.Append(_trendTimes[i].ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture));
+                    builder.Append(',').Append(NumericCsvValue(_trendCpu[i]));
+                    builder.Append(',').Append(NumericCsvValue(_trendMemory[i]));
+                    builder.Append(',').Append(NumericCsvValue(_trendBattery[i]));
+                    builder.Append(',').AppendLine(CsvPowerValue(DetailAt(_trendPowerDetail, i)));
+                }
+
+                File.WriteAllText(dialog.FileName, builder.ToString(), new UTF8Encoding(true));
+                ShowToast("已导出 " + (total - start) + " 条趋势数据");
+            }
+            catch (Exception ex)
+            {
+                ShowToast("导出失败：" + ex.Message, true);
+            }
+        }
+
+        private static string NumericCsvValue(int percent)
+        {
+            return percent < 0 ? string.Empty : percent.ToString(CultureInfo.InvariantCulture);
+        }
+
+        private static string CsvPowerValue(string detail)
+        {
+            if (string.IsNullOrWhiteSpace(detail)) return string.Empty;
+            string value = detail.Trim();
+            if (value.EndsWith(" W", StringComparison.Ordinal))
+            {
+                value = value.Substring(0, value.Length - 2).Trim();
+            }
+            return value;
+        }
+
+        /// <summary>按当前图表可见窗口生成性能趋势文本段，供整页复制使用；不包含缓存中的全部历史。</summary>
+        private string BuildTrendVisibleText()
+        {
+            int total = _trendCpu.Count;
+            if (total == 0)
+            {
+                return null;
+            }
+
+            double viewport = _trendCanvas != null && _trendCanvas.ActualWidth > 2
+                ? _trendCanvas.ActualWidth : 0;
+            int visibleCount = TrendCapacity;
+            if (viewport > 2)
+            {
+                bool showPower = _trendPowerAvailable && _trendPowerVisible;
+                double padRight = showPower ? TrendPadRightPower : TrendPadRight;
+                double plotWidth = Math.Max(viewport - TrendPadLeft - padRight, 40);
+                visibleCount = TrendVisibleCount(plotWidth);
+            }
+
+            int start = Math.Max(0, total - visibleCount);
+            bool includePower = _trendPowerAvailable;
+            StringBuilder builder = new StringBuilder();
+            builder.AppendLine("【性能趋势】");
+            builder.AppendLine("图表当前显示最近 " + (total - start) + " 次采样，间隔约 3 秒"
+                + "（完整数据请用卡片复制或导出 CSV）");
+            builder.AppendLine(includePower ? "时间\tCPU\t内存\t电量\t功耗" : "时间\tCPU\t内存\t电量");
+
+            for (int i = start; i < total; i++)
+            {
+                builder.Append(_trendTimes[i].ToString("HH:mm:ss", CultureInfo.InvariantCulture));
+                builder.Append('\t').Append(PercentText(_trendCpu[i]));
+                builder.Append('\t').Append(PercentText(_trendMemory[i]));
+                builder.Append('\t').Append(PercentText(_trendBattery[i]));
+                if (includePower)
+                {
+                    string power = DetailAt(_trendPowerDetail, i);
+                    builder.Append('\t').Append(string.IsNullOrWhiteSpace(power) ? "—" : power);
+                }
+                builder.AppendLine();
+            }
+
+            return builder.ToString().TrimEnd();
         }
 
         private static string PercentText(int value)
@@ -4518,7 +5878,55 @@ namespace AdbTools.Windows
             AddRow(body, "休眠时间", info.ScreenTimeout);
         }
 
-        /// <summary>关键指标卡：电量 / 存储 / 内存三栏居中，各带百分比与进度条。</summary>
+        private const double PowerGaugeMaxWatts = 100;
+        private const string PowerGaugeTip =
+            "功耗由电池电压 × 电流计算：放电时显示整机总功耗，充电时显示进入电池的充电功率。"
+            + "圆环按 100 W 满量程显示当前功率，超过 100 W 时环显示满格。";
+
+        /// <summary>功耗被判为疑似固定值时的说明文字：标签悬停与指标圆盘悬停共用。</summary>
+        private const string PowerSuspectTip =
+            "设备上报值疑似固定值：超过 15 秒电流读数没有变化，同时系统 Charge counter 也没有按电流累积"
+            + "（不足理论变化的 10%），多半是设备上报了固定的假电流或电量计未校准，此处的电流与功率仅供参考。";
+
+        /// <summary>指标圆盘的功耗悬停说明：疑似固定值时在原有说明前补上原因。</summary>
+        private static string PowerGaugeTipFor(DeviceInfoSnapshot info)
+        {
+            return info != null && info.PowerSuspect ? PowerSuspectTip + "\n\n" + PowerGaugeTip : PowerGaugeTip;
+        }
+
+        /// <summary>功耗卡片取值旁的「疑似固定值」标签：悬停展开判定依据，建议仅供参考。</summary>
+        private static List<RowTag> PowerSuspectTags(DeviceInfoSnapshot info)
+        {
+            if (info == null || !info.PowerSuspect)
+            {
+                return null;
+            }
+
+            return new List<RowTag>
+            {
+                new RowTag
+                {
+                    Text = "疑似固定值",
+                    Tip = PowerSuspectTip,
+                    Foreground = AccentAmber,
+                    Background = ChipAmberBg
+                }
+            };
+        }
+
+        /// <summary>功耗圆盘的进度百分比，按 100 W 满量程归一化。</summary>
+        private static double PowerArcPercent(double watts)
+        {
+            return Math.Max(0, Math.Min(100, watts * 100.0 / PowerGaugeMaxWatts));
+        }
+
+        /// <summary>功耗圆盘环心的数值部分，不含单位；单位在下一行单独显示。</summary>
+        private static string PowerGaugeNumber(double watts)
+        {
+            return watts.ToString(watts < 10 ? "0.00" : "0.0", CultureInfo.InvariantCulture);
+        }
+
+        /// <summary>关键指标卡：CPU / 内存 / 存储 / 电量 / 功耗居中，各带数值与环形进度。</summary>
         private void BuildOverview(DeviceInfoSnapshot info)
         {
             overviewHost.Visibility = Visibility.Visible;
@@ -4527,26 +5935,38 @@ namespace AdbTools.Windows
 
             StackPanel body = AddCard(overviewHost, "关键指标", AccentBlue, ChipBlueBg, IconGauge);
 
+            bool showPower = info.PowerGaugeWatt > 0;
+            int gaugeCount = showPower ? 5 : 4;
+            // 五栏时收窄单栏宽度，避免超出指标区
+            double tileWidth = showPower ? 126 : 150;
+
             Grid row = new Grid { Margin = new Thickness(0, 2, 0, 2) };
-            for (int i = 0; i < 4; i++)
+            for (int i = 0; i < gaugeCount; i++)
             {
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-                if (i < 3)
+                if (i < gaugeCount - 1)
                 {
                     row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1) });
                 }
             }
 
-            // 顺序：CPU、内存、存储、电量
-            AddGauge(row, 0, "CPU", AccentPurple, info.CpuUsage, CpuLoadText(info), null);
+            // 顺序：CPU、内存、存储、电量；功耗只在有可靠总功耗时出现
+            AddGauge(row, 0, "CPU", AccentPurple, info.CpuUsage, CpuLoadText(info), null, null, tileWidth);
             AddGauge(row, 2, "内存", AccentBlue, info.MemoryPercent,
-                Join(info.MemoryTotal == null ? null : "共 " + info.MemoryTotal, info.MemoryFree), null);
+                Join(info.MemoryTotal == null ? null : "共 " + info.MemoryTotal, info.MemoryFree),
+                null, null, tileWidth);
             AddGauge(row, 4, "存储", AccentAmber, info.StoragePercent,
-                Join(info.StorageUsed, info.StorageFree), null);
+                Join(info.StorageUsed, info.StorageFree), null, null, tileWidth);
             AddGauge(row, 6, "电量", AccentGreen, info.BatteryLevel,
-                Join(info.BatteryStatus, info.BatteryPower), null);
+                Join(info.BatteryStatus, info.BatteryPower), null, null, tileWidth);
+            if (showPower)
+            {
+                AddGauge(row, 8, "功耗", AccentAmber, PowerGaugeNumber(info.PowerGaugeWatt),
+                    info.PowerGaugeDetail, PowerGaugeTipFor(info), PowerArcPercent(info.PowerGaugeWatt),
+                    tileWidth, "W");
+            }
 
-            foreach (int column in new[] { 1, 3, 5 })
+            for (int column = 1; column < gaugeCount * 2 - 1; column += 2)
             {
                 Border divider = new Border
                 {
@@ -4569,6 +5989,10 @@ namespace AdbTools.Windows
             Plain.Append("内存占用：").AppendLine(Fallback(info.MemoryPercent));
             Plain.Append("存储占用：").AppendLine(Fallback(info.StoragePercent));
             Plain.Append("电量：").AppendLine(Fallback(info.BatteryLevel));
+            if (showPower)
+            {
+                Plain.Append("功耗：").AppendLine(Fallback(info.PowerGaugeValue));
+            }
         }
 
         /// <summary>
@@ -4583,6 +6007,14 @@ namespace AdbTools.Windows
                 return;
             }
 
+            // 功耗环可能在刷新时出现或消失，此时重建一次指标区
+            bool wantPower = info.PowerGaugeWatt > 0;
+            if (wantPower != _gauges.ContainsKey("功耗"))
+            {
+                BuildOverview(info);
+                return;
+            }
+
             overviewHost.Visibility = Visibility.Visible;
 
             UpdateGauge(TryGauge("CPU"), info.CpuUsage, CpuLoadText(info), null);
@@ -4592,6 +6024,11 @@ namespace AdbTools.Windows
                 Join(info.StorageUsed, info.StorageFree), null);
             UpdateGauge(TryGauge("电量"), info.BatteryLevel,
                 Join(info.BatteryStatus, info.BatteryPower), null);
+            if (wantPower)
+            {
+                UpdateGauge(TryGauge("功耗"), PowerGaugeNumber(info.PowerGaugeWatt),
+                    info.PowerGaugeDetail, PowerGaugeTipFor(info), PowerArcPercent(info.PowerGaugeWatt), "W");
+            }
         }
 
         private GaugeCell TryGauge(string label)
@@ -4639,9 +6076,9 @@ namespace AdbTools.Windows
                 NumberStyles.Integer, CultureInfo.InvariantCulture, out cores) ? cores : 0;
         }
 
-        /// <summary>一栏居中指标：环形进度（百分比写在环心）+ 名称 + 明细；tip 非空时整块可悬停看明细。</summary>
+        /// <summary>一栏居中指标：环形进度（数值写在环心）+ 名称 + 明细；tip 非空时整块可悬停看明细。</summary>
         private GaugeCell AddGauge(Grid host, int column, string label, Brush accent, string percentText,
-            string detail, string tip)
+            string detail, string tip, double? arcPercent = null, double tileWidth = 150, string unit = null)
         {
             Grid ring = new Grid
             {
@@ -4661,20 +6098,39 @@ namespace AdbTools.Windows
                 VerticalAlignment = VerticalAlignment.Center
             });
 
-            // 环心的百分比
+            // 环心的数值与单位：单位单独一行放在数值下方，避免「4.62 W」这类长文本超出圆环
             TextBlock percentBlock = new TextBlock
             {
                 FontSize = 17,
                 FontWeight = FontWeights.SemiBold,
                 Foreground = accent,
                 HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center
+                TextAlignment = TextAlignment.Center
             };
-            ring.Children.Add(percentBlock);
+            TextBlock unitBlock = new TextBlock
+            {
+                FontSize = 10.5,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = accent,
+                Opacity = 0.72,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                TextAlignment = TextAlignment.Center,
+                Margin = new Thickness(0, 1, 0, 0),
+                Visibility = Visibility.Collapsed
+            };
+            StackPanel center = new StackPanel
+            {
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+                Orientation = Orientation.Vertical
+            };
+            center.Children.Add(percentBlock);
+            center.Children.Add(unitBlock);
+            ring.Children.Add(center);
 
             StackPanel tile = new StackPanel
             {
-                Width = 150,
+                Width = tileWidth,
                 HorizontalAlignment = HorizontalAlignment.Center,
                 Margin = new Thickness(4, 2, 4, 4)
             };
@@ -4706,6 +6162,7 @@ namespace AdbTools.Windows
             {
                 Ring = ring,
                 Percent = percentBlock,
+                Unit = unitBlock,
                 Detail = detailBlock,
                 Accent = accent
             };
@@ -4719,7 +6176,7 @@ namespace AdbTools.Windows
                 ToolTipService.SetInitialShowDelay(tile, 300);
             }
 
-            UpdateGauge(cell, percentText, detail, tip);
+            UpdateGauge(cell, percentText, detail, tip, arcPercent, unit);
 
             Grid.SetColumn(tile, column);
             host.Children.Add(tile);
@@ -4733,6 +6190,10 @@ namespace AdbTools.Windows
         {
             public Grid Ring { get; set; }
             public TextBlock Percent { get; set; }
+
+            /// <summary>环心数值下方的单位行；没有单位的百分比指标保持收起。</summary>
+            public TextBlock Unit { get; set; }
+
             public TextBlock Detail { get; set; }
 
             /// <summary>悬停卡片里的正文；没有明细可看时为空。</summary>
@@ -4744,18 +6205,27 @@ namespace AdbTools.Windows
         /// <summary>进度弧在环里的标记，更新时据此把它摘掉重画。</summary>
         private const string RingArcTag = "ring-arc";
 
-        /// <summary>就地更新一栏指标：百分比、进度弧、明细文本和悬停卡片内容。</summary>
-        private void UpdateGauge(GaugeCell cell, string percentText, string detail, string tip)
+        /// <summary>就地更新一栏指标：数值、进度弧、明细文本和悬停卡片内容；arcPercent 非空时按它画弧。</summary>
+        private void UpdateGauge(GaugeCell cell, string percentText, string detail, string tip,
+            double? arcPercent = null, string unit = null)
         {
             if (cell == null)
             {
                 return;
             }
 
-            double percent = ParsePercent(percentText);
+            double percent = arcPercent.HasValue ? arcPercent.Value : ParsePercent(percentText);
             bool known = !string.IsNullOrWhiteSpace(percentText);
 
-            cell.Percent.Text = known ? percentText : "—";
+            string display = known ? percentText : "—";
+            cell.Percent.Text = display;
+            cell.Percent.FontSize = display.Length > 4 ? 14.5 : 17;
+            if (cell.Unit != null)
+            {
+                cell.Unit.Text = unit ?? string.Empty;
+                cell.Unit.Visibility = string.IsNullOrWhiteSpace(unit)
+                    ? Visibility.Collapsed : Visibility.Visible;
+            }
 
             // 弧跟着百分比走：先摘旧弧，再插回底环之上、百分比文字之下
             RemoveRingArc(cell.Ring);
@@ -4912,6 +6382,32 @@ namespace AdbTools.Windows
             });
         }
 
+        /// <summary>卡片标题右侧的 CSV 导出按钮：用表格图标表示 CSV 简化表格，仅在支持导出的卡片上传入动作。</summary>
+        private Button CreateCardCsvButton(string title)
+        {
+            return new Button
+            {
+                Style = (Style)FindResource("CardCopyButtonStyle"),
+                Width = 22,
+                Height = 22,
+                ToolTip = "导出「" + title + "」为 CSV 表格（最多 " + TrendCsvMaxRows + " 条）",
+                Content = new System.Windows.Shapes.Path
+                {
+                    Data = Geometry.Parse(IconTable),
+                    Stroke = StatusBrush,
+                    StrokeThickness = 1.6,
+                    StrokeStartLineCap = PenLineCap.Round,
+                    StrokeEndLineCap = PenLineCap.Round,
+                    StrokeLineJoin = PenLineJoin.Round,
+                    Width = 13,
+                    Height = 13,
+                    Stretch = Stretch.Uniform,
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center
+                }
+            };
+        }
+
         /// <summary>每张卡片标题右侧的复制图标：点击把这一张卡片的内容写进剪贴板。</summary>
         private Button CreateCardCopyButton(string title)
         {
@@ -4984,8 +6480,9 @@ namespace AdbTools.Windows
         /// 卡片放进指定列，视觉顺序与复制文本顺序都由调用顺序决定。
         /// </summary>
         /// <param name="copyAction">单独的复制动作；不给时按标题从整份文本里取这一段。</param>
+        /// <param name="csvAction">非空时在复制图标左侧增加 CSV 导出按钮。</param>
         private StackPanel AddCard(StackPanel host, string title, Brush accent, Brush accentSoft, string iconData,
-            Action copyAction = null)
+            Action copyAction = null, Action csvAction = null)
         {
             StackPanel body = new StackPanel();
 
@@ -5026,7 +6523,7 @@ namespace AdbTools.Windows
                 VerticalAlignment = VerticalAlignment.Center
             });
 
-            // 标题行：左侧图标与文字，右侧固定放一个复制图标
+            // 标题行：左侧图标与文字，右侧按需放导出按钮，最后固定放一个复制图标
             Grid head = new Grid();
             head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -5046,10 +6543,23 @@ namespace AdbTools.Windows
                 }
             };
 
+            int copyColumn = 2;
+            if (csvAction != null)
+            {
+                head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                Button export = CreateCardCsvButton(title);
+                export.VerticalAlignment = VerticalAlignment.Center;
+                export.Margin = new Thickness(8, 0, 0, 0);
+                export.Click += (sender, args) => csvAction();
+                Grid.SetColumn(export, 2);
+                head.Children.Add(export);
+                copyColumn = 3;
+            }
+
             head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             copy.VerticalAlignment = VerticalAlignment.Center;
-            copy.Margin = new Thickness(8, 0, 0, 0);
-            Grid.SetColumn(copy, 2);
+            copy.Margin = new Thickness(csvAction != null ? 4 : 8, 0, 0, 0);
+            Grid.SetColumn(copy, copyColumn);
             head.Children.Add(copy);
 
             StackPanel root = new StackPanel();
@@ -5091,7 +6601,7 @@ namespace AdbTools.Windows
         /// <summary>一行两列：左标签、右取值；取值过长自动换行，第二行可放灰色补充说明，取值右侧可挂小标签。</summary>
         /// <param name="key">定时刷新用的键：给出时这一行的取值控件会被登记下来，后续直接改文字覆盖。</param>
         /// <param name="tip">整行的悬停说明（如温度的逐颗传感器读数）。</param>
-        private void AddRow(StackPanel body, string label, string value, string extra = null, Brush accent = null,
+        private Grid AddRow(StackPanel body, string label, string value, string extra = null, Brush accent = null,
             IList<RowTag> tags = null, string key = null, string tip = null)
         {
             string text = string.IsNullOrWhiteSpace(value) ? "未知" : value;
@@ -5178,6 +6688,7 @@ namespace AdbTools.Windows
             }
 
             Plain.AppendLine();
+            return row;
         }
 
         /// <summary>取值旁边的小标签：文字 + 悬停说明 + 配色。</summary>
@@ -5315,6 +6826,10 @@ namespace AdbTools.Windows
             cardsGrid.Visibility = Visibility.Collapsed;
             leftColumn.Children.Clear();
             rightColumn.Children.Clear();
+            if (hoverOverlay != null)
+            {
+                hoverOverlay.Children.Clear();
+            }
 
             bool error = ReferenceEquals(brush, ErrorBrush);
 
@@ -5337,7 +6852,7 @@ namespace AdbTools.Windows
                 LineHeight = 21
             });
 
-            copyButton.IsEnabled = false;
+            exportButton.IsEnabled = false;
         }
 
         /// <summary>环形进度：浅灰底环 + 蓝色四分之一弧，整体绕中心匀速旋转。</summary>
@@ -5623,7 +7138,7 @@ namespace AdbTools.Windows
             bool sawOutput = false;
 
             CmdExecutor.ExecuteCommandStreamingAsync(
-                new[] { DeviceInfoSnapshot.BuildLiveCommand(_adbPath, Globals.QuoteSerial(_serial)) },
+                new[] { DeviceInfoSnapshot.BuildLiveCommand(_adbPath, Globals.QuoteSerial(_serial), _privilege) },
                 chunk =>
                 {
                     if (token != _loadToken)
@@ -5674,6 +7189,7 @@ namespace AdbTools.Windows
                     try
                     {
                         MergeLive(_lastInfo, live.Value, sections);
+                        _lastInfo.ValidatePowerCredibility();
                         ApplyLiveRefresh();
                         ShowUpdatedAt();
                     }
@@ -5715,6 +7231,10 @@ namespace AdbTools.Windows
             if (sections.Contains("T"))
             {
                 target.Uptime = Keep(target.Uptime, live.Uptime);
+                if (live.UptimeSeconds > 0)
+                {
+                    target.UptimeSeconds = live.UptimeSeconds;
+                }
             }
 
             // 电量、健康度等字段由 BAT/BATF/BATD 三段共同算出，三段到齐后取最后一次解析结果；
@@ -5732,6 +7252,23 @@ namespace AdbTools.Windows
                 target.BatteryCapacityEstimated = live.BatteryCapacityEstimated;
                 target.BatteryDesign = Keep(target.BatteryDesign, live.BatteryDesign);
                 target.BatteryCapacitySuspect = live.BatteryCapacitySuspect;
+                target.ChargeCounter = live.ChargeCounter;
+            }
+
+            // 功耗一键整组替换：充放电状态切换时整机功耗 / 充电功率要互相清掉；
+            // 只有真正读到 uevent（PowerRead）才覆盖，命令偶发失败时保留上一轮
+            if (sections.Contains("PWR") && live.PowerRead)
+            {
+                target.PowerRead = true;
+                target.PowerVoltage = live.PowerVoltage;
+                target.PowerCurrent = live.PowerCurrent;
+                target.PowerTotal = live.PowerTotal;
+                target.PowerCharge = live.PowerCharge;
+                target.PowerGaugeValue = live.PowerGaugeValue;
+                target.PowerGaugeDetail = live.PowerGaugeDetail;
+                target.PowerGaugeWatt = live.PowerGaugeWatt;
+                target.PowerInput = live.PowerInput;
+                target.PowerCurrentAmps = live.PowerCurrentAmps;
             }
 
             if (sections.Contains("MEM") && !string.IsNullOrWhiteSpace(live.MemoryTotal))
@@ -5799,6 +7336,13 @@ namespace AdbTools.Windows
                 return;
             }
 
+            // 功耗被判为疑似固定值：重写一次复制文本，把「疑似固定值」标签补进去
+            if (info.PowerSuspect && !_plainPowerSuspect)
+            {
+                _plainPowerSuspect = true;
+                BuildPlainText(info);
+            }
+
             AppendTrendSample(info);
 
             UpdateCell("device.uptime", info.Uptime);
@@ -5812,6 +7356,7 @@ namespace AdbTools.Windows
             UpdateCell("battery.capacity", info.BatteryCapacity);
             UpdateCell("battery.temperature", info.BatteryTemperature);
             UpdateCell("battery.voltage", info.BatteryVoltage);
+            UpdatePowerCard(info);
 
             UpdateCell("memory.free", info.MemoryFree);
             UpdateCell("storage.used", info.StorageUsed);
@@ -5915,17 +7460,469 @@ namespace AdbTools.Windows
             LoadAsync();
         }
 
-        private void copyButton_Click(object sender, RoutedEventArgs e)
+        private void exportButton_Click(object sender, RoutedEventArgs e)
         {
+            string text = BuildWholeCopyText();
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                ShowToast("暂时没有可导出的设备信息");
+                return;
+            }
+
+            SaveFileDialog dialog = new SaveFileDialog
+            {
+                Title = "导出设备信息",
+                Filter = "Excel 工作簿 (*.xlsx)|*.xlsx|所有文件 (*.*)|*.*",
+                DefaultExt = ".xlsx",
+                FileName = BuildExportFileName()
+            };
+
+            if (dialog.ShowDialog(this) != true) return;
+
             try
             {
-                Clipboard.SetText(_plainText.ToString());
-                ShowToast("已复制整页设备信息");
+                int sheetCount = WriteDeviceWorkbook(dialog.FileName, text);
+                ShowToast("已导出 " + sheetCount + " 个工作表到 " + System.IO.Path.GetFileName(dialog.FileName));
             }
-            catch (Exception)
+            catch (Exception ex)
             {
-                ShowToast("复制失败，请稍后重试", true);
+                ShowToast("导出失败：" + ex.Message, true);
             }
+        }
+
+        /// <summary>
+        /// 导出文件名：品牌型号 + 设备唯一标识（系统序列号，缺失时用 ADB 序列号）+ 时间。
+        /// 去掉 Windows 文件名非法字符，避免无线 ADB 地址里的冒号等问题。
+        /// </summary>
+        private string BuildExportFileName()
+        {
+            string device = null;
+            string brand = _lastInfo == null ? null : _lastInfo.Brand;
+            string model = _lastInfo == null ? null : _lastInfo.Model;
+            if (!string.IsNullOrWhiteSpace(model))
+            {
+                device = string.IsNullOrWhiteSpace(brand)
+                    || model.IndexOf(brand, StringComparison.OrdinalIgnoreCase) >= 0
+                    ? model
+                    : brand + " " + model;
+            }
+
+            if (string.IsNullOrWhiteSpace(device))
+            {
+                // 显示名是「品牌型号 · 连接方式 (序列号)」，只取前半段避免和序列号重复
+                string name = _deviceName ?? string.Empty;
+                int tailAt = name.IndexOf(" · ", StringComparison.Ordinal);
+                device = tailAt > 0 ? name.Substring(0, tailAt) : name;
+            }
+
+            string unique = _lastInfo == null ? null : _lastInfo.Serial;
+            if (string.IsNullOrWhiteSpace(unique))
+            {
+                unique = _serial;
+            }
+
+            device = SanitizeFileNamePart(device, "device");
+            unique = SanitizeFileNamePart(unique, null);
+            if (!string.IsNullOrEmpty(unique)
+                && device.IndexOf(unique, StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                unique = null;
+            }
+
+            StringBuilder nameBuilder = new StringBuilder();
+            nameBuilder.Append(device);
+            if (!string.IsNullOrEmpty(unique))
+            {
+                nameBuilder.Append('-').Append(unique);
+            }
+            nameBuilder.Append('-').Append(DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture));
+            nameBuilder.Append(".xlsx");
+            return nameBuilder.ToString();
+        }
+
+        private static string SanitizeFileNamePart(string text, string fallback)
+        {
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                return fallback;
+            }
+
+            char[] invalid = System.IO.Path.GetInvalidFileNameChars();
+            StringBuilder builder = new StringBuilder();
+            bool lastSpace = false;
+            foreach (char ch in text.Trim())
+            {
+                char value = Array.IndexOf(invalid, ch) >= 0 ? '-' : ch;
+                if (value == ' ')
+                {
+                    if (lastSpace) continue;
+                    lastSpace = true;
+                }
+                else
+                {
+                    lastSpace = false;
+                }
+                builder.Append(value);
+            }
+
+            string result = builder.ToString().Trim(' ', '.');
+            if (result.Length == 0)
+            {
+                return fallback;
+            }
+
+            return result.Length > 60 ? result.Substring(0, 60).Trim(' ', '.') : result;
+        }
+
+        /// <summary>
+        /// 整页文本：原始卡片内容 +「性能趋势」当前图表显示窗口。
+        /// 完整趋势缓存仍由趋势卡片的独立复制按钮和 CSV 导出提供。
+        /// </summary>
+        private string BuildWholeCopyText()
+        {
+            string text = _plainText.ToString();
+            string trend = BuildTrendVisibleText();
+            if (string.IsNullOrEmpty(trend))
+            {
+                return text;
+            }
+
+            string trimmed = text.TrimEnd();
+            string marker = "【硬件温度】";
+            int at = trimmed.IndexOf(marker, StringComparison.Ordinal);
+            if (at >= 0)
+            {
+                return trimmed.Insert(at, trend + Environment.NewLine + Environment.NewLine);
+            }
+
+            return trimmed + Environment.NewLine + Environment.NewLine + trend;
+        }
+
+        private sealed class SheetTable
+        {
+            public string Name { get; set; }
+            public List<List<string>> Rows { get; } = new List<List<string>>();
+        }
+
+        private int WriteDeviceWorkbook(string fileName, string text)
+        {
+            List<SheetTable> sheets = ParseWorkbookSheets(text);
+            if (sheets.Count == 0)
+            {
+                throw new InvalidOperationException("没有可导出的内容");
+            }
+
+            WriteXlsxWorkbook(fileName, sheets);
+            return sheets.Count;
+        }
+
+        /// <summary>按【标题】拆成工作表，首个标题前的概览内容单独放一个「概览」工作表。</summary>
+        private static List<SheetTable> ParseWorkbookSheets(string text)
+        {
+            List<SheetTable> sheets = new List<SheetTable>();
+            SheetTable current = null;
+            const string overviewName = "概览";
+
+            foreach (string raw in text.Split('\n'))
+            {
+                string line = raw.TrimEnd('\r');
+                string trimmed = line.Trim();
+                if (trimmed.Length == 0)
+                {
+                    continue;
+                }
+
+                if (trimmed.Length >= 3 && trimmed[0] == '【' && trimmed[trimmed.Length - 1] == '】')
+                {
+                    string name = trimmed.Substring(1, trimmed.Length - 2).Trim();
+                    current = new SheetTable { Name = string.IsNullOrEmpty(name) ? overviewName : name };
+                    sheets.Add(current);
+                    continue;
+                }
+
+                if (trimmed.StartsWith("---", StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                if (current == null)
+                {
+                    current = new SheetTable { Name = overviewName };
+                    sheets.Add(current);
+                }
+
+                current.Rows.Add(ParseSheetRow(line));
+            }
+
+            return sheets;
+        }
+
+        /// <summary>制表符分隔的行按列拆开；标签：值 拆成两列；其余整行放第一列。</summary>
+        private static List<string> ParseSheetRow(string line)
+        {
+            List<string> cells = new List<string>();
+            if (line.IndexOf('\t') >= 0)
+            {
+                foreach (string part in line.Split('\t'))
+                {
+                    cells.Add(part.Trim());
+                }
+                return cells;
+            }
+
+            int colon = line.IndexOf('：');
+            if (colon > 0)
+            {
+                cells.Add(line.Substring(0, colon).Trim());
+                cells.Add(line.Substring(colon + 1).Trim());
+                return cells;
+            }
+
+            cells.Add(line.Trim());
+            return cells;
+        }
+
+        private static void WriteXlsxWorkbook(string fileName, List<SheetTable> sheets)
+        {
+            HashSet<string> usedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            List<string> names = new List<string>();
+            foreach (SheetTable sheet in sheets)
+            {
+                names.Add(SanitizeSheetName(sheet.Name, usedNames));
+            }
+
+            using (FileStream stream = new FileStream(fileName, FileMode.Create, FileAccess.Write))
+            using (ZipArchive archive = new ZipArchive(stream, ZipArchiveMode.Create))
+            {
+                WriteZipEntry(archive, "[Content_Types].xml", BuildContentTypes(names.Count));
+                WriteZipEntry(archive, "_rels/.rels", BuildPackageRels());
+                WriteZipEntry(archive, "xl/workbook.xml", BuildWorkbookXml(names));
+                WriteZipEntry(archive, "xl/_rels/workbook.xml.rels", BuildWorkbookRels(names.Count));
+                WriteZipEntry(archive, "xl/styles.xml", BuildStylesXml());
+                for (int i = 0; i < sheets.Count; i++)
+                {
+                    WriteZipEntry(archive,
+                        "xl/worksheets/sheet" + (i + 1).ToString(CultureInfo.InvariantCulture) + ".xml",
+                        BuildWorksheetXml(sheets[i].Rows));
+                }
+            }
+        }
+
+        private static void WriteZipEntry(ZipArchive archive, string path, string content)
+        {
+            ZipArchiveEntry entry = archive.CreateEntry(path, CompressionLevel.Optimal);
+            using (Stream stream = entry.Open())
+            using (StreamWriter writer = new StreamWriter(stream, new UTF8Encoding(false)))
+            {
+                writer.Write(content);
+            }
+        }
+
+        private static string BuildContentTypes(int sheetCount)
+        {
+            StringBuilder b = new StringBuilder();
+            b.Append("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>");
+            b.Append("<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">");
+            b.Append("<Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/>");
+            b.Append("<Default Extension=\"xml\" ContentType=\"application/xml\"/>");
+            b.Append("<Override PartName=\"/xl/workbook.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml\"/>");
+            b.Append("<Override PartName=\"/xl/styles.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml\"/>");
+            for (int i = 1; i <= sheetCount; i++)
+            {
+                b.Append("<Override PartName=\"/xl/worksheets/sheet").Append(i)
+                    .Append(".xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/>");
+            }
+            b.Append("</Types>");
+            return b.ToString();
+        }
+
+        private static string BuildPackageRels()
+        {
+            return "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
+                + "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">"
+                + "<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"xl/workbook.xml\"/>"
+                + "</Relationships>";
+        }
+
+        private static string BuildWorkbookXml(List<string> sheetNames)
+        {
+            StringBuilder b = new StringBuilder();
+            b.Append("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>");
+            b.Append("<workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" ");
+            b.Append("xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"><sheets>");
+            for (int i = 0; i < sheetNames.Count; i++)
+            {
+                b.Append("<sheet name=\"");
+                AppendXmlEscaped(b, sheetNames[i]);
+                b.Append("\" sheetId=\"").Append(i + 1).Append("\" r:id=\"rId").Append(i + 1).Append("\"/>");
+            }
+            b.Append("</sheets></workbook>");
+            return b.ToString();
+        }
+
+        private static string BuildWorkbookRels(int sheetCount)
+        {
+            StringBuilder b = new StringBuilder();
+            b.Append("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>");
+            b.Append("<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">");
+            for (int i = 1; i <= sheetCount; i++)
+            {
+                b.Append("<Relationship Id=\"rId").Append(i)
+                    .Append("\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet")
+                    .Append(i).Append(".xml\"/>");
+            }
+            b.Append("<Relationship Id=\"rId").Append(sheetCount + 1)
+                .Append("\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles\" Target=\"styles.xml\"/>");
+            b.Append("</Relationships>");
+            return b.ToString();
+        }
+
+        private static string BuildStylesXml()
+        {
+            return "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
+                + "<styleSheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">"
+                + "<fonts count=\"1\"><font><sz val=\"11\"/><name val=\"Calibri\"/><family val=\"2\"/></font></fonts>"
+                + "<fills count=\"2\"><fill><patternFill patternType=\"none\"/></fill><fill><patternFill patternType=\"gray125\"/></fill></fills>"
+                + "<borders count=\"1\"><border><left/><right/><top/><bottom/><diagonal/></border></borders>"
+                + "<cellStyleXfs count=\"1\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\"/></cellStyleXfs>"
+                + "<cellXfs count=\"1\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\"/></cellXfs>"
+                + "<cellStyles count=\"1\"><cellStyle name=\"Normal\" xfId=\"0\" builtinId=\"0\"/></cellStyles>"
+                + "</styleSheet>";
+        }
+
+        private static string BuildWorksheetXml(List<List<string>> rows)
+        {
+            int columnCount = 0;
+            foreach (List<string> row in rows)
+            {
+                if (row.Count > columnCount) columnCount = row.Count;
+            }
+
+            int[] widths = new int[columnCount];
+            foreach (List<string> row in rows)
+            {
+                for (int c = 0; c < row.Count; c++)
+                {
+                    int width = DisplayWidth(row[c]);
+                    if (width > widths[c]) widths[c] = width;
+                }
+            }
+
+            StringBuilder b = new StringBuilder();
+            b.Append("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>");
+            b.Append("<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">");
+
+            if (columnCount > 0)
+            {
+                b.Append("<cols>");
+                for (int c = 0; c < columnCount; c++)
+                {
+                    int width = Math.Max(10, Math.Min(60, widths[c] + 2));
+                    b.Append("<col min=\"").Append(c + 1).Append("\" max=\"").Append(c + 1)
+                        .Append("\" width=\"").Append(width).Append("\" customWidth=\"1\"/>");
+                }
+                b.Append("</cols>");
+            }
+
+            b.Append("<sheetData>");
+            for (int r = 0; r < rows.Count; r++)
+            {
+                b.Append("<row r=\"").Append(r + 1).Append("\">");
+                List<string> cells = rows[r];
+                for (int c = 0; c < cells.Count; c++)
+                {
+                    b.Append("<c r=\"").Append(ColumnName(c + 1)).Append(r + 1)
+                        .Append("\" t=\"inlineStr\"><is><t xml:space=\"preserve\">");
+                    AppendXmlEscaped(b, cells[c]);
+                    b.Append("</t></is></c>");
+                }
+                b.Append("</row>");
+            }
+            b.Append("</sheetData></worksheet>");
+            return b.ToString();
+        }
+
+        private static int DisplayWidth(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return 0;
+            int width = 0;
+            foreach (char ch in text)
+            {
+                width += ch > 0xFF ? 2 : 1;
+            }
+            return width;
+        }
+
+        private static string ColumnName(int column)
+        {
+            StringBuilder name = new StringBuilder();
+            int value = column;
+            while (value > 0)
+            {
+                value--;
+                name.Insert(0, (char)('A' + value % 26));
+                value /= 26;
+            }
+            return name.ToString();
+        }
+
+        private static void AppendXmlEscaped(StringBuilder builder, string text)
+        {
+            if (string.IsNullOrEmpty(text)) return;
+            foreach (char ch in text)
+            {
+                switch (ch)
+                {
+                    case '&': builder.Append("&amp;"); break;
+                    case '<': builder.Append("&lt;"); break;
+                    case '>': builder.Append("&gt;"); break;
+                    case '"': builder.Append("&quot;"); break;
+                    case '\'': builder.Append("&apos;"); break;
+                    default:
+                        if (ch == '\t' || ch == '\n' || ch == '\r' || ch >= ' ')
+                        {
+                            builder.Append(ch);
+                        }
+                        else
+                        {
+                            builder.Append(' ');
+                        }
+                        break;
+                }
+            }
+        }
+
+        /// <summary>工作表名去掉 Excel 禁用字符、裁到 31 个字符，并保证重名时自动加序号。</summary>
+        private static string SanitizeSheetName(string name, HashSet<string> usedNames)
+        {
+            string source = string.IsNullOrWhiteSpace(name) ? "Sheet" : name.Trim();
+            StringBuilder clean = new StringBuilder();
+            foreach (char ch in source)
+            {
+                if (ch == ':' || ch == '\\' || ch == '/' || ch == '?' || ch == '*'
+                    || ch == '[' || ch == ']' || ch == '\'' || ch < ' ')
+                {
+                    clean.Append(' ');
+                }
+                else
+                {
+                    clean.Append(ch);
+                }
+            }
+
+            string result = clean.ToString().Trim();
+            if (result.Length == 0) result = "Sheet";
+            if (result.Length > 31) result = result.Substring(0, 31).Trim();
+            string baseName = result;
+            int suffix = 2;
+            while (!usedNames.Add(result))
+            {
+                string tail = " (" + suffix.ToString(CultureInfo.InvariantCulture) + ")";
+                int keep = 31 - tail.Length;
+                result = (baseName.Length > keep ? baseName.Substring(0, keep) : baseName) + tail;
+                suffix++;
+            }
+            return result;
         }
 
         private void closeButton_Click(object sender, RoutedEventArgs e)
