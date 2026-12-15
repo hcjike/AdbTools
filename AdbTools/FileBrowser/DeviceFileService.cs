@@ -136,6 +136,11 @@ namespace AdbTools.FileBrowser
     /// <summary>文件夹递归统计结果，大小按逻辑字节与磁盘占用分别记录。</summary>
     public sealed class DeviceTreeStats
     {
+        public DeviceTreeStats()
+        {
+            InaccessiblePaths = new List<string>();
+        }
+
         public long LogicalBytes { get; set; }
         public long DiskBytes { get; set; }
         public int FileCount { get; set; }
@@ -150,6 +155,9 @@ namespace AdbTools.FileBrowser
 
         /// <summary>统计成功但存在无法访问的子项时的提示。</summary>
         public string Warning { get; set; }
+
+        /// <summary>无权限访问的具体路径，供界面悬停展示。</summary>
+        public List<string> InaccessiblePaths { get; set; }
     }
 
     /// <summary>路径所在分区的容量信息，字节为单位。</summary>
@@ -233,7 +241,11 @@ namespace AdbTools.FileBrowser
             // 结尾加斜杠：/sdcard 这类符号链接只有带斜杠时才会列出目录内容，而不是打印链接本身
             string lsTarget = target == "/" ? "/" : target + "/";
 
-            string output = RunShell("LC_ALL=C " + AsRunAs("ls -al " + Quote(lsTarget)), 15000, out error);
+            string listCommand = "LC_ALL=C " + AsRunAs("ls -al " + Quote(lsTarget));
+
+            // 普通目录先用原始 shell：像 /sdcard 这种无需 root 的目录不必先做 su 探测，
+            // TV 上 su 探测或授权等待可能非常慢。只有读失败且像是权限问题时才尝试提权。
+            string output = RunShellRaw(listCommand, 15000, out error);
             if (output == null)
             {
                 error = ErrorText.Describe(error, "读取目录失败");
@@ -241,13 +253,27 @@ namespace AdbTools.FileBrowser
             }
 
             List<DeviceFileEntry> entries = ParseListing(target, output);
+            bool protectedPath = target.StartsWith("/data/", StringComparison.OrdinalIgnoreCase);
+            if (entries.Count == 0
+                && (LooksLikePermissionFailure(output, error)
+                    || (protectedPath && !string.IsNullOrWhiteSpace(error))))
+            {
+                string elevatedError;
+                string elevated = RunElevatedShell(listCommand, 30000, out elevatedError);
+                if (elevated != null)
+                {
+                    output = elevated;
+                    error = elevatedError;
+                    entries = ParseListing(target, output);
+                }
+            }
 
             // 目录里有符号链接时再跑一次 ls -alL：解引用后能判断链接指向目录还是文件，
             // 列表里据此显示「文件夹 + 链接」图标，双击也能直接进入而不必现场再查一次。
             if (entries.Exists(o => o.IsLink))
             {
                 string resolveError;
-                string resolved = RunShell("LC_ALL=C " + AsRunAs("ls -alL " + Quote(lsTarget)), 15000, out resolveError);
+                string resolved = RunShellRaw("LC_ALL=C " + AsRunAs("ls -alL " + Quote(lsTarget)), 15000, out resolveError);
                 if (resolved != null) ApplyLinkTargets(entries, resolved);
             }
 
@@ -257,6 +283,34 @@ namespace AdbTools.FileBrowser
                 if (ErrorText.TryDescribe(output, out friendly)) error = friendly;
             }
             return entries;
+        }
+
+        /// <summary>原始 shell 的输出是否像是权限不足，需要再试一次提权。</summary>
+        private static bool LooksLikePermissionFailure(string output, string error)
+        {
+            string text = (output ?? string.Empty) + "\n" + (error ?? string.Empty);
+            return text.IndexOf("permission denied", StringComparison.OrdinalIgnoreCase) >= 0
+                || text.IndexOf("operation not permitted", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        /// <summary>从 du/find 的英文报错里尽量取出具体路径，取不到返回 null。</summary>
+        private static string ExtractInaccessiblePath(string line)
+        {
+            if (string.IsNullOrEmpty(line)) return null;
+
+            int firstQuote = line.IndexOf('\'');
+            int lastQuote = line.LastIndexOf('\'');
+            if (firstQuote >= 0 && lastQuote > firstQuote)
+                return line.Substring(firstQuote + 1, lastQuote - firstQuote - 1);
+
+            int du = line.IndexOf("du:", StringComparison.OrdinalIgnoreCase);
+            string rest = du >= 0 ? line.Substring(du + 3).Trim() : line;
+            int marker = rest.IndexOf("cannot access ", StringComparison.OrdinalIgnoreCase);
+            if (marker >= 0) rest = rest.Substring(marker + "cannot access ".Length).Trim();
+
+            int colon = rest.LastIndexOf(':');
+            if (colon > 0) rest = rest.Substring(0, colon).Trim();
+            return string.IsNullOrEmpty(rest) ? null : rest;
         }
 
         private static List<DeviceFileEntry> ParseListing(string parent, string output)
@@ -420,7 +474,8 @@ namespace AdbTools.FileBrowser
             };
 
             string dumpError;
-            string dump = RunShell("dumpsys mount", 15000, out dumpError);
+            // dumpsys mount 不需要 root，避免存储探测再触发 su
+            string dump = RunShellRaw("dumpsys mount", 15000, out dumpError);
 
             List<StorageRoot> external;
             if (string.IsNullOrEmpty(dump) || dump.IndexOf("VolumeInfo{", StringComparison.Ordinal) < 0)
@@ -615,7 +670,7 @@ namespace AdbTools.FileBrowser
         {
             var roots = new List<StorageRoot>();
             string shellError;
-            string output = RunShell("ls -1 /storage", 10000, out shellError);
+            string output = RunShellRaw("ls -1 /storage", 10000, out shellError);
             if (string.IsNullOrEmpty(output)) return roots;
 
             foreach (string raw in output.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
@@ -652,7 +707,7 @@ namespace AdbTools.FileBrowser
             string command = "for d in " + string.Join(" ", paths)
                 + "; do if [ -r \"$d\" ] && [ -x \"$d\" ]; then echo \"ok:$d\"; fi; done";
             string shellError;
-            string output = RunShell(command, 15000, out shellError);
+            string output = RunShellRaw(command, 15000, out shellError);
             if (output == null)
             {
                 if (!string.IsNullOrEmpty(shellError)) error = shellError;
@@ -683,11 +738,12 @@ namespace AdbTools.FileBrowser
         /// </summary>
         public Dictionary<string, bool> ProbeWritablePaths(IList<string> paths, out string error)
         {
-            return ProbeWritablePaths(paths, null, null, out error);
+            // 位置菜单只判断根目录：按设备当前可用身份真实写探针，root 设备也能正确识别 /
+            return ProbeWritablePaths(paths, null, null, out error, true);
         }
 
         /// <summary>按指定身份（run-as 包名）批量探测写权限，供属性窗口等只读查询使用。</summary>
-        public Dictionary<string, bool> ProbeWritablePaths(IList<string> paths, string package, Func<bool> cancelled, out string error)
+        public Dictionary<string, bool> ProbeWritablePaths(IList<string> paths, string package, Func<bool> cancelled, out string error, bool elevate = false)
         {
             error = null;
             var result = new Dictionary<string, bool>(StringComparer.Ordinal);
@@ -707,8 +763,14 @@ namespace AdbTools.FileBrowser
             // 不再按 uid=0 直接放行：root 身份下 [ -w ] 对只读挂载分区与 SELinux 受限目录并不代表真能写入，
             // 目录改为真正创建并删除探针文件，失败即判只读
             string raw = BuildWritableProbeScript(quoted);
+            string script = AsPackageScript(raw, package);
+            if (elevate)
+            {
+                ResolveRootMode();
+                script = Elevate(script);
+            }
             string shellError;
-            string output = RunShellIsolated(AsPackageScript(raw, package), 20000, cancelled, out shellError);
+            string output = RunShellIsolated(script, 20000, cancelled, out shellError);
             if (output == null)
             {
                 if (!string.IsNullOrEmpty(shellError)) error = shellError;
@@ -829,7 +891,7 @@ namespace AdbTools.FileBrowser
 
             // 应用私有目录与 su 提权后的受保护目录不能走 adb push/pull（那是 adbd 的身份）：
             // 读用 exec-out 以对应身份 cat，写先 push 到 /data/local/tmp 再以对应身份 cp 进目录。
-            if (!string.IsNullOrEmpty(RunAsPackage) || UsesSu())
+            if (!string.IsNullOrEmpty(RunAsPackage) || HasSuCredential)
             {
                 return upload
                     ? UploadAsRunAs(localPath, devicePath, out message)
@@ -1261,7 +1323,7 @@ namespace AdbTools.FileBrowser
             message = null;
             string command = !string.IsNullOrEmpty(RunAsPackage)
                 ? "run-as " + RunAsPackage + " cat " + Quote(devicePath)
-                : Elevate("cat " + Quote(devicePath));
+                : ElevateForPath("cat " + Quote(devicePath), devicePath);
 
             try
             {
@@ -1393,7 +1455,7 @@ namespace AdbTools.FileBrowser
 
         public bool Mkdir(string path, out string message)
         {
-            return RunShellOk(AsRunAs("mkdir -p " + Quote(path)), out message);
+            return RunShellOk(AsRunAs("mkdir -p " + Quote(path)), path, out message);
         }
 
         /// <summary>重命名：同一目录下 mv 到新名称。</summary>
@@ -1407,12 +1469,12 @@ namespace AdbTools.FileBrowser
             }
 
             string parent = ParentPath(path);
-            return RunShellOk(AsRunAs("mv " + Quote(path) + " " + Quote(JoinDevicePath(parent, newName))), out message);
+            return RunShellOk(AsRunAs("mv " + Quote(path) + " " + Quote(JoinDevicePath(parent, newName))), path, out message);
         }
 
         public bool Delete(string path, out string message)
         {
-            return RunShellOk(AsRunAs("rm -rf " + Quote(path)), out message);
+            return RunShellOk(AsRunAs("rm -rf " + Quote(path)), path, out message);
         }
 
         /// <summary>
@@ -1422,7 +1484,7 @@ namespace AdbTools.FileBrowser
         public bool IsDirectory(string path)
         {
             string error;
-            string output = RunShell("LC_ALL=C " + AsRunAs("ls -ldL " + Quote(path)), 8000, out error);
+            string output = RunShellForPath("LC_ALL=C " + AsRunAs("ls -ldL " + Quote(path)), path, RunAsPackage, 8000, out error);
             return output != null && output.TrimStart().StartsWith("d", StringComparison.Ordinal);
         }
 
@@ -1503,14 +1565,24 @@ namespace AdbTools.FileBrowser
             {
                 if (_rootMode != RootModeUnknown) return _rootMode;
 
-                const string probe = "echo @@ID; id"
-                    + "; echo @@SUC; su -c id 2>/dev/null"
+                string error;
+
+                // 先单独判断 adb shell 自身是否 root。原提交把 id 和 su 放在同一条脚本里，
+                // TV 上 su 卡授权时整条脚本超时，RunShellRaw 返回 null，连本来已经是 root 的
+                // shell 也被误判成普通权限，第三方私有目录因此消失。
+                string idOutput = RunShellRaw("id", 3000, out error);
+                if (idOutput != null && idOutput.IndexOf("uid=0(", StringComparison.Ordinal) >= 0)
+                {
+                    _rootMode = RootModeShell;
+                    return RootModeShell;
+                }
+
+                const string probe = "echo @@SUC; su -c id 2>/dev/null"
                     + "; echo @@SU0; su 0 id 2>/dev/null"
                     + "; :";
-                string error;
-                string output = RunShellRaw(probe, 10000, out error);
+                // 只有 shell 不是 root 时才等 su；后台预热，且给一个较短上限避免 TV 长时间挂起。
+                string output = RunShellRaw(probe, 15000, out error);
 
-                bool shellRoot = false;
                 bool suCommand = false;
                 bool suUser = false;
                 if (!string.IsNullOrEmpty(output))
@@ -1531,16 +1603,14 @@ namespace AdbTools.FileBrowser
 
                         if (line.IndexOf("uid=0(", StringComparison.Ordinal) < 0) continue;
 
-                        if (string.Equals(section, "ID", StringComparison.OrdinalIgnoreCase)) shellRoot = true;
-                        else if (string.Equals(section, "SUC", StringComparison.OrdinalIgnoreCase)) suCommand = true;
+                        if (string.Equals(section, "SUC", StringComparison.OrdinalIgnoreCase)) suCommand = true;
                         else if (string.Equals(section, "SU0", StringComparison.OrdinalIgnoreCase)) suUser = true;
                     }
                 }
 
-                int resolved = shellRoot ? RootModeShell
-                    : suCommand ? RootModeSuCommand
-                        : suUser ? RootModeSuUser
-                            : RootModeNone;
+                int resolved = suCommand ? RootModeSuCommand
+                    : suUser ? RootModeSuUser
+                        : RootModeNone;
                 _rootMode = resolved;
                 return resolved;
             }
@@ -1553,16 +1623,39 @@ namespace AdbTools.FileBrowser
             return mode == RootModeSuCommand || mode == RootModeSuUser;
         }
 
-        /// <summary>按探测到的 su 形式包裹命令；shell 自身已是 root 或普通权限时原样返回。</summary>
+        /// <summary>只读取已缓存结果，不为了普通传输触发 su 探测。</summary>
+        private bool HasSuCredential
+        {
+            get { return _rootMode == RootModeSuCommand || _rootMode == RootModeSuUser; }
+        }
+
+        /// <summary>是否已确认当前具备 root 能力；未知时不猜，不触发新探测。</summary>
+        public bool IsRootAvailable
+        {
+            get { return _rootMode != RootModeUnknown && _rootMode != RootModeNone; }
+        }
+
+        /// <summary>
+        /// 按已缓存的 su 形式包裹命令；不触发探测。
+        /// 真正需要 root 的地方先调用 ResolveRootMode()，再由 RunElevatedShell* 执行。
+        /// </summary>
         private string Elevate(string command)
         {
-            int mode = ResolveRootMode();
+            int mode = _rootMode;
             if (mode != RootModeSuCommand && mode != RootModeSuUser) return command;
 
             string quoted = (command ?? string.Empty).Replace("'", "'\\''");
             return mode == RootModeSuUser
                 ? "su 0 sh -c '" + quoted + "'"
                 : "su -c '" + quoted + "'";
+        }
+
+        /// <summary>只有受保护路径才显式探测并包裹；普通文件保持原始 cat。</summary>
+        private string ElevateForPath(string command, string path)
+        {
+            if (!NeedsElevation(path)) return command;
+            ResolveRootMode();
+            return Elevate(command);
         }
 
         /// <summary>
@@ -1572,7 +1665,8 @@ namespace AdbTools.FileBrowser
         public Dictionary<string, string> ListPackageApkPaths(out string error)
         {
             var map = new Dictionary<string, string>(StringComparer.Ordinal);
-            string output = RunShell("pm list packages -f", 20000, out error);
+            // pm 不需要 root，用原始 shell，避免为了拿 APK 路径再触发一次 su 探测
+            string output = RunShellRaw("pm list packages -f", 20000, out error);
             if (output == null)
             {
                 if (string.IsNullOrEmpty(error)) error = "读取 APK 路径失败";
@@ -1650,10 +1744,10 @@ namespace AdbTools.FileBrowser
 
         #region 《命令执行》
 
-        private bool RunShellOk(string command, out string message)
+        private bool RunShellOk(string command, string path, out string message)
         {
             string error;
-            string output = RunShell(command, 15000, out error);
+            string output = RunShellForPath(command, path, RunAsPackage, 15000, out error);
             return JudgeShellResult(output, error, out message);
         }
 
@@ -1683,10 +1777,10 @@ namespace AdbTools.FileBrowser
             return true;
         }
 
-        /// <summary>执行一条设备端 shell 命令：设备可提权时先按 su 形式包裹，再自动包成 adb shell "..."。</summary>
+        /// <summary>以普通 shell 执行命令，不做提权，也不会触发 root 探测。</summary>
         private string RunShell(string command, int timeoutMs, out string error)
         {
-            return RunShellRaw(Elevate(command), timeoutMs, out error);
+            return RunShellRaw(command, timeoutMs, out error);
         }
 
         /// <summary>以原始身份执行设备端 shell 命令，不做提权包裹，供提权探测本身使用。</summary>
@@ -1703,16 +1797,20 @@ namespace AdbTools.FileBrowser
 
                     try
                     {
+                        // 先启动异步读取再等待退出：若 adb / 设备端不关闭 stdout，
+                        // 同步 ReadToEnd 会卡住，WaitForExit(timeoutMs) 永远到不了。
+                        Task<string> outputTask = process.StandardOutput.ReadToEndAsync();
                         Task<string> errorTask = process.StandardError.ReadToEndAsync();
-                        string output = process.StandardOutput.ReadToEnd();
 
                         if (!process.WaitForExit(timeoutMs))
                         {
                             try { process.Kill(); } catch { }
+                            try { Task.WaitAll(new Task[] { outputTask, errorTask }, 500); } catch { }
                             error = "命令执行超时";
                             return null;
                         }
 
+                        string output = outputTask.Result;
                         string errorText = errorTask.Result;
                         if (!string.IsNullOrWhiteSpace(errorText)) error = errorText.Trim();
                         return output + errorText;
@@ -1730,6 +1828,48 @@ namespace AdbTools.FileBrowser
             }
         }
 
+        /// <summary>真正需要 root 的命令：显式探测后用 su 包裹执行。</summary>
+        private string RunElevatedShell(string command, int timeoutMs, out string error)
+        {
+            ResolveRootMode();
+            return RunShellRaw(Elevate(command), timeoutMs, out error);
+        }
+
+        private string RunElevatedShellIsolated(string command, int timeoutMs, Func<bool> cancelled, out string error)
+        {
+            ResolveRootMode();
+            return RunShellIsolated(Elevate(command), timeoutMs, cancelled, out error);
+        }
+
+        /// <summary>普通 shell 读不到、需要 root/su 才能访问的设备路径。</summary>
+        private static bool NeedsElevation(string path)
+        {
+            if (string.IsNullOrEmpty(path)) return false;
+            string p = Normalize(path);
+            return p.Equals("/data", StringComparison.OrdinalIgnoreCase)
+                || p.StartsWith("/data/", StringComparison.OrdinalIgnoreCase)
+                || p.Equals("/system", StringComparison.OrdinalIgnoreCase)
+                || p.StartsWith("/system/", StringComparison.OrdinalIgnoreCase)
+                || p.StartsWith("/vendor/", StringComparison.OrdinalIgnoreCase)
+                || p.StartsWith("/root/", StringComparison.OrdinalIgnoreCase);
+        }
+
+        /// <summary>按路径决定是否提权；run-as 身份由命令自身携带，不再额外 su。</summary>
+        private string RunShellForPath(string command, string path, string package, int timeoutMs, out string error)
+        {
+            if (string.IsNullOrEmpty(package) && NeedsElevation(path))
+                return RunElevatedShell(command, timeoutMs, out error);
+            return RunShell(command, timeoutMs, out error);
+        }
+
+        private string RunShellIsolatedForPath(string command, string path, string package, int timeoutMs,
+            Func<bool> cancelled, out string error)
+        {
+            if (string.IsNullOrEmpty(package) && NeedsElevation(path))
+                return RunElevatedShellIsolated(command, timeoutMs, cancelled, out error);
+            return RunShellIsolated(command, timeoutMs, cancelled, out error);
+        }
+
         /// <summary>
         /// 执行一条独立的设备端 shell 命令，不占用传输或预览进程，也不改写共享进程字段；
         /// 用于属性窗口这类只读查询。可轮询取消，超时或取消时结束 adb 进程并尽快返回。
@@ -1739,8 +1879,7 @@ namespace AdbTools.FileBrowser
             error = null;
             try
             {
-                string elevated = Elevate(command ?? string.Empty);
-                string args = "shell \"" + elevated.Replace("\"", "\\\"") + "\"";
+                string args = "shell \"" + (command ?? string.Empty).Replace("\"", "\\\"") + "\"";
                 using (Process process = new Process { StartInfo = CreateInfo(args) })
                 {
                     process.Start();
@@ -1859,7 +1998,7 @@ namespace AdbTools.FileBrowser
             // cat 是设备上必然存在的命令；需要应用身份时加 run-as 前缀，su 提权时按 su 包装。
             // 读够字节后由本机主动结束进程，不依赖设备端有没有 head / dd。
             string command = string.IsNullOrEmpty(RunAsPackage)
-                ? Elevate("cat " + Quote(devicePath))
+                ? ElevateForPath("cat " + Quote(devicePath), devicePath)
                 : "run-as " + RunAsPackage + " cat " + Quote(devicePath);
 
             try
@@ -2394,7 +2533,7 @@ namespace AdbTools.FileBrowser
 
         private bool MkdirRaw(string path, out string message)
         {
-            return RunShellOk("mkdir -p " + Quote(path), out message);
+            return RunShellOk("mkdir -p " + Quote(path), path, out message);
         }
 
         private static long SafeFileSize(string path)
@@ -2731,7 +2870,7 @@ namespace AdbTools.FileBrowser
 
             if (string.Equals(sourcePackage ?? string.Empty, targetPackage ?? string.Empty, StringComparison.Ordinal))
             {
-                return RunShellAsOk("cp " + Quote(source) + " " + Quote(target), targetPackage, timeout, out message);
+                return RunShellAsOk("cp " + Quote(source) + " " + Quote(target), targetPackage, timeout, out message, target);
             }
 
             string temp = "/data/local/tmp/adbtools_" + Guid.NewGuid().ToString("N");
@@ -2739,12 +2878,12 @@ namespace AdbTools.FileBrowser
             {
                 // 读源以源身份执行，重定向与外层 shell 落盘，临时文件固定 shell 所有、0644
                 if (!RunShellAsOk("cat " + Quote(source) + " > " + Quote(temp) + " && chmod 644 " + Quote(temp),
-                        sourcePackage, timeout, out message))
+                        sourcePackage, timeout, out message, source))
                 {
                     return false;
                 }
                 return RunShellAsOk("cp " + Quote(temp) + " " + Quote(target),
-                    targetPackage, timeout, out message);
+                    targetPackage, timeout, out message, target);
             }
             finally
             {
@@ -2799,7 +2938,7 @@ namespace AdbTools.FileBrowser
             }
 
             return RunShellAsOk("ln -s " + Quote(linkText) + " " + Quote(entry.TargetPath),
-                entry.TargetPackage, 20000, out message);
+                entry.TargetPackage, 20000, out message, entry.TargetPath);
         }
 
         /// <summary>读取符号链接指向的原始文本；悬空链接同样能读到。</summary>
@@ -2846,10 +2985,10 @@ namespace AdbTools.FileBrowser
         }
 
         /// <summary>按指定身份执行写命令并统一归纳错误；与 <see cref="RunShellOk"/> 判据一致。</summary>
-        private bool RunShellAsOk(string command, string package, int timeoutMs, out string message)
+        private bool RunShellAsOk(string command, string package, int timeoutMs, out string message, string path = null)
         {
             string error;
-            string output = RunShell(AsPackage(command, package), timeoutMs, out error);
+            string output = RunShellForPath(AsPackage(command, package), path, package, timeoutMs, out error);
 
             if (_cancelled)
             {
@@ -2861,13 +3000,13 @@ namespace AdbTools.FileBrowser
 
         private bool MkdirAs(string path, string package, out string message)
         {
-            return RunShellAsOk("mkdir -p " + Quote(path), package, 20000, out message);
+            return RunShellAsOk("mkdir -p " + Quote(path), package, 20000, out message, path);
         }
 
         /// <summary>按指定身份删除，剪切收尾删除源文件时源与目标的身份可能不同。</summary>
         public bool DeleteAs(string path, string package, out string message)
         {
-            return RunShellAsOk("rm -rf " + Quote(path), package, 30000, out message);
+            return RunShellAsOk("rm -rf " + Quote(path), package, 30000, out message, path);
         }
 
         /// <summary>
@@ -2879,7 +3018,7 @@ namespace AdbTools.FileBrowser
             string error;
             string command = AsPackageScript(
                 BuildWritableProbeScript(new List<string> { Quote(path) }), package);
-            string output = RunShell(command, 10000, out error);
+            string output = RunShellForPath(command, path, package, 10000, out error);
             if (output == null) return false;
             foreach (string rawLine in output.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
             {
@@ -2895,17 +3034,27 @@ namespace AdbTools.FileBrowser
         /// </summary>
         public DeviceTreeStats ScanTree(string path, string package, Func<bool> cancelled, out string error)
         {
+            return ScanTree(path, package, cancelled, false, out error);
+        }
+
+        private DeviceTreeStats ScanTree(string path, string package, Func<bool> cancelled, bool elevated, out string error)
+        {
             error = null;
             string target = Quote(Normalize(path));
-            string script = "echo @@SB; du -sb " + target + " 2>&1; "
+
+            // 先用一次 find 输出类型标记，把原来的 3 次 find 全树遍历合并成 1 次；
+            // @@SYNC 探测 find -printf 是否可用，不支持时再回退到原来的 wc -l 脚本。
+            string script = "echo @@SYNC; find " + target + " -maxdepth 0 -printf 'Y\\n' 2>/dev/null; "
+                + "echo @@SB; du -sb " + target + " 2>&1; "
                 + "echo @@SK; du -sk " + target + " 2>&1; "
-                + "echo @@NF; find " + target + " -mindepth 1 -type f 2>/dev/null | wc -l; "
-                + "echo @@ND; find " + target + " -mindepth 1 -type d 2>/dev/null | wc -l; "
-                + "echo @@NL; find " + target + " -mindepth 1 -type l 2>/dev/null | wc -l; "
+                + "echo @@CNT; find " + target + " -mindepth 1 "
+                + "\\( -type f -printf 'F\\n' -o -type d -printf 'D\\n' -o -type l -printf 'L\\n' \\) 2>/dev/null; "
                 + "echo @@END";
 
             string shellError;
-            string output = RunShellIsolated(AsPackageScript(script, package), 300000, cancelled, out shellError);
+            string output = elevated
+                ? RunElevatedShellIsolated(AsPackageScript(script, package), 300000, cancelled, out shellError)
+                : RunShellIsolatedForPath(AsPackageScript(script, package), path, package, 300000, cancelled, out shellError);
             var stats = new DeviceTreeStats();
             if (output == null)
             {
@@ -2916,7 +3065,13 @@ namespace AdbTools.FileBrowser
 
             bool hasLogical = false;
             bool hasDisk = false;
+            bool printfSupported = false;
+            bool hasCnt = false;
+            int fileCount = 0;
+            int dirCount = 0;
+            int linkCount = 0;
             string firstProblem = null;
+            string logicalProblem = null;
             string section = null;
             foreach (string raw in output.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
             {
@@ -2930,6 +3085,9 @@ namespace AdbTools.FileBrowser
 
                 switch (section)
                 {
+                    case "@@SYNC":
+                        if (line.IndexOf('Y') >= 0) printfSupported = true;
+                        break;
                     case "@@SB":
                     case "@@SK":
                     {
@@ -2948,12 +3106,35 @@ namespace AdbTools.FileBrowser
                                 hasDisk = true;
                             }
                         }
-                        else if (firstProblem == null)
+                        else
                         {
-                            firstProblem = line;
+                            string inaccessiblePath = ExtractInaccessiblePath(line);
+                            if (!string.IsNullOrEmpty(inaccessiblePath)
+                                && !stats.InaccessiblePaths.Contains(inaccessiblePath))
+                            {
+                                stats.InaccessiblePaths.Add(inaccessiblePath);
+                            }
+                            if (LooksLikePermissionFailure(line, null))
+                            {
+                                if (section == "@@SB")
+                                {
+                                    if (logicalProblem == null) logicalProblem = line;
+                                    if (firstProblem == null) firstProblem = line;
+                                }
+                                else if (section == "@@SK" && firstProblem == null)
+                                {
+                                    firstProblem = line;
+                                }
+                            }
                         }
                         break;
                     }
+                    case "@@CNT":
+                        hasCnt = true;
+                        if (line == "F") fileCount++;
+                        else if (line == "D") dirCount++;
+                        else if (line == "L") linkCount++;
+                        break;
                     case "@@NF":
                     {
                         int count;
@@ -2975,14 +3156,66 @@ namespace AdbTools.FileBrowser
                 }
             }
 
+            if (printfSupported && hasCnt)
+            {
+                stats.FileCount = fileCount;
+                stats.DirCount = dirCount;
+                stats.LinkCount = linkCount;
+            }
+            else
+            {
+                // 老设备 toybox 不支持 find -printf：回退到 3 次 find | wc -l
+                string fallback = "echo @@NF; find " + target + " -mindepth 1 -type f 2>/dev/null | wc -l; "
+                    + "echo @@ND; find " + target + " -mindepth 1 -type d 2>/dev/null | wc -l; "
+                    + "echo @@NL; find " + target + " -mindepth 1 -type l 2>/dev/null | wc -l; "
+                    + "echo @@END";
+                string fallbackError;
+                string fallbackOutput = RunShellIsolatedForPath(AsPackageScript(fallback, package), path, package, 300000, cancelled, out fallbackError);
+                if (fallbackOutput != null)
+                {
+                    string fallbackSection = null;
+                    foreach (string raw in fallbackOutput.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+                    {
+                        string line = raw.Trim();
+                        if (line.StartsWith("@@", StringComparison.Ordinal))
+                        {
+                            fallbackSection = line;
+                            continue;
+                        }
+                        int count;
+                        if (!int.TryParse(line, NumberStyles.Integer, CultureInfo.InvariantCulture, out count)) continue;
+                        if (fallbackSection == "@@NF") stats.FileCount = count;
+                        else if (fallbackSection == "@@ND") stats.DirCount = count;
+                        else if (fallbackSection == "@@NL") stats.LinkCount = count;
+                    }
+                }
+            }
+
+            // 部分设备的 toybox du 不支持 -b：逻辑大小退回用 du -sk 的结果近似，
+            // 不再让右侧显示 0 B，也不因此标记“部分统计”。
+            if (!hasLogical && hasDisk)
+            {
+                stats.LogicalBytes = stats.DiskBytes;
+                logicalProblem = null;
+            }
+
             if (!hasLogical && !hasDisk)
             {
-                stats.Error = ErrorText.Describe(firstProblem ?? "无法读取目录", "无法统计目录大小");
+                stats.Error = ErrorText.Describe(firstProblem ?? logicalProblem ?? "无法读取目录", "无法统计目录大小");
                 error = stats.Error;
                 return stats;
             }
             if (firstProblem != null)
             {
+                // 只有普通身份真的撞到权限错误才重试提权；root shell 或普通目录不付这次成本。
+                if (!elevated && LooksLikePermissionFailure(firstProblem, null))
+                {
+                    string elevatedError;
+                    DeviceTreeStats elevatedStats = ScanTree(path, package, cancelled, true, out elevatedError);
+                    if (elevatedStats != null && elevatedStats.Error == null && !elevatedStats.Incomplete)
+                        return elevatedStats;
+                }
+
                 stats.Incomplete = true;
                 stats.Warning = ErrorText.Describe(firstProblem, "部分子目录无法访问");
             }
@@ -2995,7 +3228,7 @@ namespace AdbTools.FileBrowser
             error = null;
             string command = AsPackageScript("df -k " + Quote(Normalize(path)) + " 2>&1", package);
             string shellError;
-            string output = RunShellIsolated(command, 8000, cancelled, out shellError);
+            string output = RunShellIsolatedForPath(command, path, package, 8000, cancelled, out shellError);
             if (output == null)
             {
                 error = string.IsNullOrEmpty(shellError) ? "读取分区信息失败" : shellError;
@@ -3041,7 +3274,7 @@ namespace AdbTools.FileBrowser
             error = null;
             string command = AsPackageScript("readlink -f " + Quote(Normalize(path)) + " 2>/dev/null", package);
             string shellError;
-            string output = RunShellIsolated(command, 8000, cancelled, out shellError);
+            string output = RunShellIsolatedForPath(command, path, package, 8000, cancelled, out shellError);
             if (output == null)
             {
                 if (!string.IsNullOrEmpty(shellError)) error = shellError;

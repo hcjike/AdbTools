@@ -837,7 +837,7 @@
                     <!-- 面板头部分隔线 -->
                     <Rectangle Height="1" Fill="#FFE5E7EB" VerticalAlignment="Bottom" IsHitTestVisible="False" SnapsToDevicePixels="True"/>
                 </Grid>
-            <ListBox x:Name="deviceList" Grid.Row="1" Margin="1,1,1,0" ToolTip="右键连接的设备进行操作，支持拖入APK文件安装" Background="White" BorderThickness="0" Padding="0" HorizontalContentAlignment="Stretch" ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.HorizontalScrollBarVisibility="Hidden" AllowDrop="True">
+            <ListBox x:Name="deviceList" Grid.Row="1" Margin="1,1,1,0" ToolTip="右键连接的设备进行操作，支持拖入APK文件安装" Background="White" BorderThickness="0" Padding="0" HorizontalContentAlignment="Stretch" ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.HorizontalScrollBarVisibility="Hidden" AllowDrop="True" d:ItemsSource="{d:SampleData ItemCount=5}">
                 <ListBox.ItemsPanel>
                     <ItemsPanelTemplate>
                         <VirtualizingStackPanel Orientation="Vertical" />
@@ -903,10 +903,12 @@
                                             <ColumnDefinition Width="Auto"/>
                                         </Grid.ColumnDefinitions>
                                         <TextBlock Grid.Column="0" Text="{Binding Path=DeviceInfo, Mode=Default}" FontSize="13.5" FontWeight="SemiBold" Foreground="Black" TextTrimming="CharacterEllipsis" ToolTip="{Binding Path=DeviceInfo, Mode=Default}"/>
-                                        <Border Grid.Column="1" VerticalAlignment="Center" Margin="6,0,0,0" Padding="5,1" CornerRadius="4"
-                                                Background="#FFDC2626" ToolTip="检测到 su，设备已 root"
+                                        <Border Grid.Column="1" VerticalAlignment="Center" Margin="5,0,0,0"
+                                                Width="16" Height="16" CornerRadius="4"
+                                                Background="#FFDC2626" ToolTip="已 Root（检测到 su）"
                                                 Visibility="{Binding Path=IsRooted, Converter={StaticResource BooleanToVisibilityConverter}}">
-                                            <TextBlock Text="ROOT" Foreground="White" FontSize="9.5" FontWeight="Bold"/>
+                                            <TextBlock Text="R" Foreground="White" FontSize="10" FontWeight="Bold"
+                                                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                         </Border>
                                     </Grid>
                                     <TextBlock Text="{Binding Path=DeviceMark, Mode=Default}" FontSize="11" Foreground="#FF6B7280" Margin="0,1,0,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding Path=DeviceMark, Mode=Default}" Visibility="{Binding Path=DeviceMarkVisible, Converter={StaticResource BooleanToVisibilityConverter}}"/>
