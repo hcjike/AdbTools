@@ -879,7 +879,7 @@
                             <Grid Margin="12,9,12,9">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto"/>
-                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="*" MinWidth="0"/>
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
                                 <!-- 设备图标（15%连接色圆角底 + 机身淡色填充 + 同色描边，形状按手机/平板/TV 切换） -->
@@ -894,12 +894,15 @@
                                         </Grid>
                                     </Viewbox>
                                 </Grid>
-                                <!-- 设备信息 -->
-                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="8,0,0,0">
-                                    <!-- 名称后跟 ROOT 徽标：两列都按内容取宽，名字短时徽标紧贴名字，名字过长时名字先截断 -->
-                                    <Grid HorizontalAlignment="Left">
+                                <!-- 设备信息：名称列可收缩，ROOT 与右侧徽标始终占位 -->
+                                <Grid Grid.Column="1" VerticalAlignment="Center" Margin="8,0,0,0">
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/>
+                                    </Grid.RowDefinitions>
+                                    <Grid>
                                         <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="*" MinWidth="0"/>
                                             <ColumnDefinition Width="Auto"/>
                                         </Grid.ColumnDefinitions>
                                         <TextBlock Grid.Column="0" Text="{Binding Path=DeviceInfo, Mode=Default}" FontSize="13.5" FontWeight="SemiBold" Foreground="Black" TextTrimming="CharacterEllipsis" ToolTip="{Binding Path=DeviceInfo, Mode=Default}"/>
@@ -911,8 +914,8 @@
                                                        HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                         </Border>
                                     </Grid>
-                                    <TextBlock Text="{Binding Path=DeviceMark, Mode=Default}" FontSize="11" Foreground="#FF6B7280" Margin="0,1,0,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding Path=DeviceMark, Mode=Default}" Visibility="{Binding Path=DeviceMarkVisible, Converter={StaticResource BooleanToVisibilityConverter}}"/>
-                                </StackPanel>
+                                    <TextBlock Grid.Row="1" Text="{Binding Path=DeviceMark, Mode=Default}" FontSize="11" Foreground="#FF6B7280" Margin="0,1,0,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding Path=DeviceMark, Mode=Default}" Visibility="{Binding Path=DeviceMarkVisible, Converter={StaticResource BooleanToVisibilityConverter}}"/>
+                                </Grid>
                                 <!-- 连接方式与 SDK 徽章（上下堆叠，未读到 SDK 时隐藏） -->
                                 <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="6,0,0,0">
                                     <!-- 两枚徽章固定同宽：宽度随文字变化会让右边缘参差不齐 -->
