@@ -900,6 +900,8 @@ namespace AdbTools.Windows
                 string ip = address.Split(':')[0];
                 List<string> history = Globals.AppSettings.DEVICE_ADDRESS_HISTORY.Where(item => !item.StartsWith(ip)).ToList();
                 history.Insert(0, address);
+                // 历史记录只保留最近 20 条，避免连接过的地址无限写进配置文件
+                if (history.Count > 20) history.RemoveRange(20, history.Count - 20);
                 Globals.AppSettings.DEVICE_ADDRESS_HISTORY = history;
                 refreshDeviceAddressHistory();
                 deviceAddress.Text = Globals.AppSettings.LAST_DEVICE_ADDRESS;
@@ -3679,6 +3681,8 @@ namespace AdbTools.Windows
 
                 if (e.Error != null)
                 {
+                    // 失败时删掉半截安装包，不等下次启动才清
+                    try { if (File.Exists(targetPath)) File.Delete(targetPath); } catch { }
                     Dialogs.Show("下载更新失败：" + e.Error.Message, "错误", MessageBoxImage.Error, this);
                     return;
                 }
@@ -3697,6 +3701,8 @@ namespace AdbTools.Windows
                 }
                 catch (Exception ex)
                 {
+                    // 安装器没能启动，下载的安装包留着也没用，顺手清掉
+                    try { if (File.Exists(targetPath)) File.Delete(targetPath); } catch { }
                     Dialogs.Show("启动安装程序失败：" + ex.Message, "错误", MessageBoxImage.Error, this);
                     return;
                 }
@@ -3715,6 +3721,7 @@ namespace AdbTools.Windows
                 updateDownloading = false;
                 updateVersion.ToolTip = null;
                 HideUpdatePercent();
+                try { if (File.Exists(targetPath)) File.Delete(targetPath); } catch { }
                 Dialogs.Show("下载更新失败：" + ex.Message, "错误", MessageBoxImage.Error, this);
             }
         }

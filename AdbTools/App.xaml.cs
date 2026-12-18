@@ -145,6 +145,8 @@ namespace AdbTools
             Globals.CleanupCacheDirectory();
             // 截屏临时文件异常退出时可能残留，同样在启动时清掉
             RemoteControl.RemoteCaptureStorage.CleanupTempFiles();
+            // 诊断包工作目录与旧的设备日志按保留份数回收
+            Common.LogCollector.CleanupOnStartup();
 
             //UI线程未捕获异常处理事件（UI主线程）
             Current.DispatcherUnhandledException += Current_DispatcherUnhandledException;

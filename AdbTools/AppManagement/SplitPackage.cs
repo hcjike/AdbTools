@@ -49,7 +49,20 @@ namespace AdbTools.AppManagement
         {
             string workDir = Globals.GetCacheFilePath("split-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(workDir);
+            try
+            {
+                return ExtractCore(packagePath, workDir);
+            }
+            catch
+            {
+                // 压缩包损坏、磁盘写入失败等中途异常也要清掉已解出的半成品
+                TryDeleteDirectory(workDir);
+                throw;
+            }
+        }
 
+        private static Extracted ExtractCore(string packagePath, string workDir)
+        {
             List<string> extracted = new List<string>();
             string basePath = null;
             long baseSize = -1;
