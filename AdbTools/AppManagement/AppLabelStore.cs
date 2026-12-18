@@ -460,6 +460,82 @@ namespace AdbTools
             }
         }
 
+        /// <summary>
+        /// 删除该设备上已不在应用列表里的缓存行（已卸载或不再出现的包），返回删除条数。
+        /// 只清理当前设备，不动其它设备的数据；列表为空时视为读取异常，不做删除。
+        /// </summary>
+        public static int PruneMissing(string deviceKey, IEnumerable<string> keepPackages)
+        {
+            if (keepPackages == null)
+            {
+                return 0;
+            }
+
+            HashSet<string> keep = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (string name in keepPackages)
+            {
+                if (!string.IsNullOrEmpty(name)) keep.Add(name);
+            }
+            if (keep.Count == 0)
+            {
+                return 0;
+            }
+
+            try
+            {
+                using (SQLiteConnection connection = AppStore.OpenConnection())
+                {
+                    if (connection == null) return 0;
+
+                    List<string> missing = new List<string>();
+                    using (SQLiteCommand query = connection.CreateCommand())
+                    {
+                        query.CommandText = "SELECT package FROM app_label WHERE device_key = @d;";
+                        query.Parameters.AddWithValue("@d", Key(deviceKey));
+                        using (SQLiteDataReader reader = query.ExecuteReader())
+                        {
+                            while (reader.Read())
+                            {
+                                string package = reader.GetString(0);
+                                if (!keep.Contains(package)) missing.Add(package);
+                            }
+                        }
+                    }
+
+                    if (missing.Count == 0)
+                    {
+                        return 0;
+                    }
+
+                    using (SQLiteTransaction transaction = connection.BeginTransaction())
+                    {
+                        using (SQLiteCommand delete = connection.CreateCommand())
+                        {
+                            delete.Transaction = transaction;
+                            delete.CommandText = "DELETE FROM app_label WHERE device_key = @d AND package = @p;";
+                            delete.Parameters.AddWithValue("@d", Key(deviceKey));
+                            SQLiteParameter packageParameter = delete.Parameters.Add("@p", System.Data.DbType.String);
+
+                            foreach (string package in missing)
+                            {
+                                packageParameter.Value = package;
+                                delete.ExecuteNonQuery();
+                            }
+                        }
+
+                        transaction.Commit();
+                    }
+
+                    return missing.Count;
+                }
+            }
+            catch (Exception ex)
+            {
+                AppLog.Write("清理应用缓存行失败：{0}", ex.Message);
+                return 0;
+            }
+        }
+
         private static List<string> Collect(IEnumerable<string> packages)
         {
             List<string> names = new List<string>();

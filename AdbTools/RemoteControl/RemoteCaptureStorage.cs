@@ -64,6 +64,28 @@ namespace AdbTools.RemoteControl
             return DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
         }
 
+        /// <summary>
+        /// 清理截图过程中残留的临时文件（shot_*.tmp），只动 .tmp，不动用户的截图与录像。
+        /// 启动时调用一次，覆盖上次异常退出留下的半截文件。
+        /// </summary>
+        public static void CleanupTempFiles()
+        {
+            try
+            {
+                string root = Path.Combine(Common.Globals.AppDataDirectory, RootFolderName);
+                if (!Directory.Exists(root)) return;
+
+                foreach (string file in Directory.EnumerateFiles(root, "*.tmp", SearchOption.AllDirectories))
+                {
+                    try { File.Delete(file); } catch { }
+                }
+            }
+            catch
+            {
+                // 清理失败不影响启动
+            }
+        }
+
         private static string EnsureDirectory(string dir)
         {
             try

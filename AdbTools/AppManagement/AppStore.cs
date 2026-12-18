@@ -216,6 +216,29 @@ namespace AdbTools
         }
 
         /// <summary>
+        /// 回收删除后留下的空闲页，缩小数据库文件体积。
+        /// 只在确实清理过数据时调用，避免每次打开列表都重写整个库文件。
+        /// </summary>
+        public static void Compact()
+        {
+            try
+            {
+                using (SQLiteConnection connection = OpenRaw())
+                {
+                    using (SQLiteCommand command = connection.CreateCommand())
+                    {
+                        command.CommandText = "VACUUM;";
+                        command.ExecuteNonQuery();
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                AppLog.Write("压缩应用数据数据库失败：{0}", ex.Message);
+            }
+        }
+
+        /// <summary>
         /// 旧版本可能留下同版本号但结构不同的库文件（例如早期没有 device_key 的表），
         /// 缺列/缺表时整库重建，避免后续 SQL 全部失败。数据可重新解析，不做迁移。
         /// 注意：以后给 app_label 加列时，对应的 ColumnExists 检查也要加在这里。

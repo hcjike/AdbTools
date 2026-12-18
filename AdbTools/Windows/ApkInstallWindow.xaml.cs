@@ -687,6 +687,14 @@ namespace AdbTools.Windows
                 _knownPaths.Remove(item.FilePath);
                 _items.Remove(item);
                 if (apkList.SelectedItems.Contains(item)) apkList.SelectedItems.Remove(item);
+
+                // 拆分安装包的解包目录随项移除一起清理，不必等窗口关闭
+                if (!string.IsNullOrEmpty(item.SplitDirectory))
+                {
+                    SplitPackage.Cleanup(item.SplitDirectory);
+                    item.SplitDirectory = null;
+                }
+                item.SplitApkPaths = null;
             }
 
             UpdateSummary();
