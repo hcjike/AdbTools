@@ -30,6 +30,8 @@ namespace AdbTools.Tray
         private readonly List<MenuItem> _notifyItems = new List<MenuItem>();
         private readonly MenuItem _autoStartMenuItem;
         private readonly List<MenuItem> _autoStartItems = new List<MenuItem>();
+        private readonly MenuItem _cacheRetentionMenuItem;
+        private readonly List<MenuItem> _cacheRetentionItems = new List<MenuItem>();
         /// <summary>托盘菜单顶部动态插入的设备项（每台设备一个二级菜单），每次打开菜单重建。</summary>
         private readonly List<MenuItem> _deviceEntries = new List<MenuItem>();
         /// <summary>设备区之后的固定菜单项，与设备区一起按顺序重建。</summary>
@@ -68,6 +70,19 @@ namespace AdbTools.Tray
             AddAutoStartItem("静默启动", "silent", "IconMinimize");
             _autoStartMenuItem.SubmenuOpened += (s, e) => UpdateAutoStartChecks();
 
+            // 缓存清理子菜单：单选，与主界面「设置 → 缓存清理」共用同一配置
+            _cacheRetentionMenuItem = CreateMenuItem("缓存清理", "IconTrash");
+            _cacheRetentionMenuItem.ToolTip = "启动时清理超期未使用的应用与图标缓存";
+            AddCacheRetentionItem("每天", 1, "IconClock");
+            AddCacheRetentionItem("3天", 3, "IconClock");
+            AddCacheRetentionItem("7天", 7, "IconClock");
+            AddCacheRetentionItem("15天", 15, "IconClock");
+            AddCacheRetentionItem("30天", 30, "IconClock");
+            AddCacheRetentionItem("60天", 60, "IconClock");
+            AddCacheRetentionItem("90天", 90, "IconClock");
+            AddCacheRetentionItem("180天", 180, "IconClock");
+            _cacheRetentionMenuItem.SubmenuOpened += (s, e) => UpdateCacheRetentionChecks();
+
             // 设备区之后的固定项：单台设备的操作都收进各自的二级菜单，这里只放全局动作
             _staticItems.Add(new Separator());
             _staticItems.Add(CreateItem("刷新设备", (s, e) => App.MainWindowInstance?.TrayRefreshDevices(), "IconRefresh"));
@@ -76,6 +91,7 @@ namespace AdbTools.Tray
             _staticItems.Add(_refreshIntervalMenuItem);
             _staticItems.Add(_notifyMenuItem);
             _staticItems.Add(_autoStartMenuItem);
+            _staticItems.Add(_cacheRetentionMenuItem);
             // adb 服务相关的全局动作，与上面的日常操作分开一段
             _staticItems.Add(new Separator());
             // 断开全部设备属于全局动作，直接放在一级菜单，设备二级菜单里不再重复这一项
@@ -438,6 +454,36 @@ namespace AdbTools.Tray
                     case "normal": item.IsChecked = mode == AutoStartMode.Normal; break;
                     case "silent": item.IsChecked = mode == AutoStartMode.Silent; break;
                 }
+            }
+        }
+
+        /// <summary>向缓存清理子菜单追加一个保留期限选项（天）。</summary>
+        private void AddCacheRetentionItem(string header, int days, string iconKey)
+        {
+            MenuItem item = new MenuItem
+            {
+                Header = header,
+                IsCheckable = true,
+                Tag = days,
+                ToolTip = days == 1 ? "保留最近 1 天" : "保留最近 " + days + " 天"
+            };
+            MenuIcon.SetIcon(item, iconKey);
+            item.Click += (s, e) =>
+            {
+                App.MainWindowInstance?.TraySetAppCacheRetentionDays(days);
+                UpdateCacheRetentionChecks();
+            };
+            _cacheRetentionItems.Add(item);
+            _cacheRetentionMenuItem.Items.Add(item);
+        }
+
+        /// <summary>同步缓存清理勾选状态：与设置菜单、配置文件共用同一份数据。</summary>
+        private void UpdateCacheRetentionChecks()
+        {
+            int current = Globals.AppSettings.APP_CACHE_RETENTION_DAYS;
+            foreach (MenuItem item in _cacheRetentionItems)
+            {
+                item.IsChecked = item.Tag is int && (int)item.Tag == current;
             }
         }
 

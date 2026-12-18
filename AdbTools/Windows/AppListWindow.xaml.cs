@@ -683,6 +683,12 @@ namespace AdbTools.Windows
                 AppStore.Compact();
             }
 
+            // 打开列表即视为这台设备的应用缓存最近被使用，供启动时的过期清理判断保留期限
+            if (entries.Count > 0)
+            {
+                AppLabelStore.TouchDevice(_deviceKey);
+            }
+
             _apps.Clear();
             foreach (KeyValuePair<string, string> entry in entries)
             {

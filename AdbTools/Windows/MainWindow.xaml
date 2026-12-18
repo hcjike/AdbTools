@@ -428,6 +428,18 @@
                                         <Path Grid.Column="1" Style="{StaticResource PopupItemArrow}"/>
                                     </Grid>
                                 </Button>
+                                <!-- 缓存清理：鼠标划过展开二级菜单，单选应用数据库缓存的保留期限 -->
+                                <Button x:Name="cacheRetentionBtn" Style="{StaticResource PopupButtonStyle}" Margin="0,1,0,0" ToolTip="启动时清理超期未使用的应用与图标缓存" MouseEnter="cacheRetentionBtn_MouseEnter" MouseLeave="optionItem_MouseLeave"
+                                        common:MenuIcon.Data="{StaticResource IconTrash}">
+                                    <Grid MinWidth="96">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="缓存清理" VerticalAlignment="Center"/>
+                                        <Path Grid.Column="1" Style="{StaticResource PopupItemArrow}"/>
+                                    </Grid>
+                                </Button>
                                 <!-- 全局动作：与上方配置项用分隔线隔开，不依赖选中的设备 -->
                                 <Rectangle Height="1" Fill="#FFE5E7EB" Margin="8,5" SnapsToDevicePixels="True"/>
                                 <Button x:Name="restartAdbButton" Style="{StaticResource PopupButtonStyle}"
@@ -575,6 +587,62 @@
                                             common:MenuIcon.Data="{StaticResource IconMinimize}">
                                         <Grid MinWidth="126">
                                             <TextBlock Text="静默启动" VerticalAlignment="Center"/>
+                                        </Grid>
+                                    </Button>
+                                </StackPanel>
+                            </Border>
+                        </customcontrol:MenuCard>
+                        <!-- 缓存清理二级菜单：单选，启动时按保留期限清理过期的设备应用与图标缓存 -->
+                        <customcontrol:MenuCard x:Name="cacheRetentionColumn" Grid.Column="1" Visibility="Collapsed" Margin="4,39,0,0"
+                                                VerticalAlignment="Top">
+                            <Border MouseEnter="optionColumn_MouseEnter" MouseLeave="optionItem_MouseLeave">
+                                <StackPanel x:Name="cacheRetentionPanel" MinWidth="96">
+                                    <Button Tag="1" Style="{StaticResource PopupOptionButtonStyle}" ToolTip="保留最近 1 天" Click="cacheRetention_Click"
+                                            common:MenuIcon.Data="{StaticResource IconClock}">
+                                        <Grid MinWidth="96">
+                                            <TextBlock Text="每天" VerticalAlignment="Center"/>
+                                        </Grid>
+                                    </Button>
+                                    <Button Tag="3" Style="{StaticResource PopupOptionButtonStyle}" Margin="0,1,0,0" ToolTip="保留最近 3 天" Click="cacheRetention_Click"
+                                            common:MenuIcon.Data="{StaticResource IconClock}">
+                                        <Grid MinWidth="96">
+                                            <TextBlock Text="3天" VerticalAlignment="Center"/>
+                                        </Grid>
+                                    </Button>
+                                    <Button Tag="7" Style="{StaticResource PopupOptionButtonStyle}" Margin="0,1,0,0" ToolTip="保留最近 7 天" Click="cacheRetention_Click"
+                                            common:MenuIcon.Data="{StaticResource IconClock}">
+                                        <Grid MinWidth="96">
+                                            <TextBlock Text="7天" VerticalAlignment="Center"/>
+                                        </Grid>
+                                    </Button>
+                                    <Button Tag="15" Style="{StaticResource PopupOptionButtonStyle}" Margin="0,1,0,0" ToolTip="保留最近 15 天" Click="cacheRetention_Click"
+                                            common:MenuIcon.Data="{StaticResource IconClock}">
+                                        <Grid MinWidth="96">
+                                            <TextBlock Text="15天" VerticalAlignment="Center"/>
+                                        </Grid>
+                                    </Button>
+                                    <Button Tag="30" Style="{StaticResource PopupOptionButtonStyle}" Margin="0,1,0,0" ToolTip="保留最近 30 天" Click="cacheRetention_Click"
+                                            common:MenuIcon.Data="{StaticResource IconClock}">
+                                        <Grid MinWidth="96">
+                                            <TextBlock Text="30天" VerticalAlignment="Center"/>
+                                        </Grid>
+                                    </Button>
+                                    <Button Tag="60" Style="{StaticResource PopupOptionButtonStyle}" Margin="0,1,0,0" ToolTip="保留最近 60 天" Click="cacheRetention_Click"
+                                            common:MenuIcon.Data="{StaticResource IconClock}">
+                                        <Grid MinWidth="96">
+                                            <TextBlock Text="60天" VerticalAlignment="Center"/>
+                                        </Grid>
+                                    </Button>
+                                    <Button Tag="90" Style="{StaticResource PopupOptionButtonStyle}" Margin="0,1,0,0" ToolTip="保留最近 90 天" Click="cacheRetention_Click"
+                                            common:MenuIcon.Data="{StaticResource IconClock}">
+                                        <Grid MinWidth="96">
+                                            <TextBlock Text="90天" VerticalAlignment="Center"/>
+                                        </Grid>
+                                    </Button>
+                                    <Button Tag="180" Style="{StaticResource PopupOptionButtonStyle}" Margin="0,1,0,0" ToolTip="保留最近 180 天" Click="cacheRetention_Click"
+                                            common:MenuIcon.Data="{StaticResource IconClock}">
+                                        <Grid MinWidth="96">
+                                            <TextBlock Text="180天" VerticalAlignment="Center"/>
                                         </Grid>
                                     </Button>
                                 </StackPanel>
