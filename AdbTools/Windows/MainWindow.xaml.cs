@@ -257,6 +257,55 @@ namespace AdbTools.Windows
             backgroundWorkStarted = true;
 
             Timer_Tick(null, null);
+            StartAppCacheCleanup();
+        }
+
+        /// <summary>启动时清理过期应用缓存的互斥键</summary>
+        private const string AppCacheCleanupLockKey = "app-cache-cleanup";
+
+        /// <summary>
+        /// 启动时在后台清理过期的应用数据库缓存：删除超过保留期限未使用的设备应用记录，
+        /// 再清掉因此失去关联的图标并压缩数据库。任务登记到主界面后台状态位。
+        /// </summary>
+        private void StartAppCacheCleanup()
+        {
+            int days = Globals.AppSettings.APP_CACHE_RETENTION_DAYS;
+            OperationScope operation = OperationHub.Begin("清理应用缓存",
+                "正在清理超过 " + days + " 天未使用的应用缓存", null, AppCacheCleanupLockKey);
+            if (operation == null) return;
+
+            Task.Run(() =>
+            {
+                AppCacheCleanupResult result = null;
+                string error = null;
+                try
+                {
+                    result = AppLabelStore.CleanupExpired(days);
+                }
+                catch (Exception ex)
+                {
+                    error = ex.Message;
+                }
+
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    if (error != null)
+                    {
+                        AppLog.Write("启动清理应用缓存失败：{0}", error);
+                        operation.Fail("清理应用缓存", "启动时清理过期的应用缓存", error);
+                        return;
+                    }
+
+                    if (result != null && result.Total > 0)
+                    {
+                        operation.Succeed("已清理过期应用缓存");
+                    }
+                    else
+                    {
+                        operation.Succeed();
+                    }
+                }));
+            });
         }
 
         private void Window_Loaded(object sender, RoutedEventArgs e)
@@ -707,10 +756,10 @@ namespace AdbTools.Windows
         }
 
         /// <summary>
-        /// 复核前的等待时间：只要覆盖一次 adb 快照抖动即可，太大会明显拖慢上下线提示。
-        /// adb devices -l 本身通常几十毫秒到一两百毫秒，加上这段等待，总延迟在半秒左右。
+        /// 复核前的等待时间：覆盖一次 adb 快照抖动与短时重连，又不至于明显拖慢上下线提示。
+        /// adb devices -l 本身通常几十毫秒到一两百毫秒，加上这段等待，总延迟在 1 秒左右。
         /// </summary>
-        private const int DeviceChangeVerifyDelayMs = 400;
+        private const int DeviceChangeVerifyDelayMs = 800;
 
         /// <summary>
         /// 安排一次延迟复核：隔一小会儿再查一次 adb devices -l，
@@ -2171,6 +2220,15 @@ namespace AdbTools.Windows
             refreshIntervalSeconds = seconds;
             Globals.AppSettings.REFRESH_INTERVAL = seconds;
             ApplyRefreshInterval(seconds > 0);
+        }
+
+        /// <summary>托盘菜单：设置应用数据库缓存保留期限（天），与主界面设置共用同一配置。</summary>
+        internal void TraySetAppCacheRetentionDays(int days)
+        {
+            if (!Globals.AppSettings.IsValidAppCacheRetentionDays(days)) return;
+
+            Globals.AppSettings.APP_CACHE_RETENTION_DAYS = days;
+            UpdateCacheRetentionUi();
         }
 
         /// <summary>托盘菜单：发现设备，复用主窗口 F6 / 发现按钮的入口。</summary>
@@ -3937,6 +3995,7 @@ namespace AdbTools.Windows
             HideOptionColumns();
             UpdateNotifyUi();
             UpdateExitModeUi();
+            UpdateCacheRetentionUi();
             setup_popup.IsOpen = true;
         }
 
@@ -4156,6 +4215,48 @@ namespace AdbTools.Windows
             ShowOptionColumn(autoStartColumn, autoStartBtn);
         }
 
+        /// <summary>鼠标进入「缓存清理」：展开应用数据库缓存保留期限的二级菜单</summary>
+        private void cacheRetentionBtn_MouseEnter(object sender, MouseEventArgs e)
+        {
+            UpdateCacheRetentionUi();
+            ShowOptionColumn(cacheRetentionColumn, cacheRetentionBtn);
+        }
+
+        /// <summary>选择应用数据库缓存的保留期限（天），下次启动时按该期限清理</summary>
+        private void cacheRetention_Click(object sender, RoutedEventArgs e)
+        {
+            Button item = sender as Button;
+            if (item == null) return;
+
+            int days;
+            if (!int.TryParse(item.Tag as string, out days)) return;
+            if (!Globals.AppSettings.IsValidAppCacheRetentionDays(days)) return;
+
+            Globals.AppSettings.APP_CACHE_RETENTION_DAYS = days;
+            UpdateCacheRetentionUi();
+
+            HideOptionColumns();
+            setup_popup.IsOpen = false;
+        }
+
+        /// <summary>同步缓存清理二级菜单的对号：当前保留期限打勾（单选）</summary>
+        private void UpdateCacheRetentionUi()
+        {
+            if (cacheRetentionPanel == null) return;
+
+            int current = Globals.AppSettings.APP_CACHE_RETENTION_DAYS;
+            foreach (UIElement child in cacheRetentionPanel.Children)
+            {
+                Button item = child as Button;
+                if (item == null || item.Tag == null) continue;
+
+                int days;
+                if (!int.TryParse(item.Tag.ToString(), out days)) continue;
+
+                MenuIcon.SetChecked(item, days == current);
+            }
+        }
+
         /// <summary>鼠标进入已展开的二级菜单：取消收起</summary>
         private void optionColumn_MouseEnter(object sender, MouseEventArgs e)
         {
@@ -4178,6 +4279,7 @@ namespace AdbTools.Windows
             if (notifyColumn != column) notifyColumn.Visibility = Visibility.Collapsed;
             if (exitColumn != column) exitColumn.Visibility = Visibility.Collapsed;
             if (autoStartColumn != column) autoStartColumn.Visibility = Visibility.Collapsed;
+            if (cacheRetentionColumn != column) cacheRetentionColumn.Visibility = Visibility.Collapsed;
 
             AlignOptionColumn(column, anchor);
             column.Visibility = Visibility.Visible;
@@ -4220,6 +4322,7 @@ namespace AdbTools.Windows
             notifyColumn.Visibility = Visibility.Collapsed;
             exitColumn.Visibility = Visibility.Collapsed;
             autoStartColumn.Visibility = Visibility.Collapsed;
+            cacheRetentionColumn.Visibility = Visibility.Collapsed;
             _activeOptionColumn = null;
             _activeOptionAnchor = null;
         }

@@ -319,6 +319,7 @@ namespace AdbTools.Common
             private static string _LOG_WRAP_LINES;
             private static string _WINDOW_TOPMOST;
             private static string _COMMAND_TIMEOUT_SECONDS;
+            private static string _APP_CACHE_RETENTION_DAYS;
 
             /// <summary>配置读取失败只记一次日志，避免每次取值都刷同一条。</summary>
             private static bool _readErrorLogged;
@@ -553,6 +554,30 @@ namespace AdbTools.Common
             {
                 get => GetBool(ref _WINDOW_TOPMOST, "WINDOW_TOPMOST", false);
                 set => SetValue("WINDOW_TOPMOST", value ? "true" : "false", v => _WINDOW_TOPMOST = v);
+            }
+
+            /// <summary>
+            /// 应用数据库缓存的保留期限（天）：启动时清理超过该天数未使用的设备应用与图标缓存。
+            /// 默认 90 天；只认设置菜单里的档位，配置被手工改坏时回到 90。
+            /// </summary>
+            public static int APP_CACHE_RETENTION_DAYS
+            {
+                get
+                {
+                    string value = GetString(ref _APP_CACHE_RETENTION_DAYS, "APP_CACHE_RETENTION_DAYS", "90");
+                    int days;
+                    if (!int.TryParse(value, out days)) return 90;
+                    return IsValidAppCacheRetentionDays(days) ? days : 90;
+                }
+                set => SetValue("APP_CACHE_RETENTION_DAYS", value.ToString(),
+                    v => _APP_CACHE_RETENTION_DAYS = v);
+            }
+
+            /// <summary>合法的缓存保留期限档位（天）</summary>
+            public static bool IsValidAppCacheRetentionDays(int days)
+            {
+                return days == 1 || days == 3 || days == 7 || days == 15 || days == 30
+                    || days == 60 || days == 90 || days == 180;
             }
 
             /// <summary>

@@ -3348,6 +3348,9 @@ namespace AdbTools.FileBrowser
                 return;   // 缓存库不可用：保持包名 + 文件夹图标
             }
 
+            // 文件管理展示应用信息也算使用过缓存，刷新该设备所有缓存行的使用时间
+            AppLabelStore.TouchDevice(_deviceKey);
+
             // 多个目录可能推断出同一个包名（如 com.foo 与 com.foo (1)），待办按包名去重
             var pending = new HashSet<string>(StringComparer.Ordinal);
             foreach (DeviceFileEntry entry in candidates)

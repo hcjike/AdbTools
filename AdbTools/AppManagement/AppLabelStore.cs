@@ -5,6 +5,21 @@ using System.Text;
 
 namespace AdbTools
 {
+    /// <summary>启动时清理过期应用缓存的结果。</summary>
+    internal sealed class AppCacheCleanupResult
+    {
+        /// <summary>删除的设备应用缓存行数。</summary>
+        public int AppRows { get; set; }
+
+        /// <summary>删除的失去关联的图标数。</summary>
+        public int Icons { get; set; }
+
+        public int Total
+        {
+            get { return AppRows + Icons; }
+        }
+    }
+
     /// <summary>
     /// app_label 表（设备 + 包名 → 展示信息）的读写。
     /// 一个包在不同设备上可能名称/图标/服务判定都不同，所以所有查询都带 device_key。
@@ -534,6 +549,83 @@ namespace AdbTools
                 AppLog.Write("清理应用缓存行失败：{0}", ex.Message);
                 return 0;
             }
+        }
+
+        /// <summary>
+        /// 标记该设备的应用缓存最近被使用：把该设备所有缓存行的 updated_at 刷成当前时间，
+        /// 供启动时的过期清理判断保留期限。打开应用列表时调用。
+        /// </summary>
+        public static void TouchDevice(string deviceKey)
+        {
+            try
+            {
+                using (SQLiteConnection connection = AppStore.OpenConnection())
+                {
+                    if (connection == null) return;
+
+                    using (SQLiteCommand command = connection.CreateCommand())
+                    {
+                        command.CommandText =
+                            "UPDATE app_label SET updated_at = @t WHERE device_key = @d;";
+                        command.Parameters.AddWithValue("@t", DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+                        command.Parameters.AddWithValue("@d", Key(deviceKey));
+                        command.ExecuteNonQuery();
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                AppLog.Write("更新应用缓存使用时间失败：{0}", ex.Message);
+            }
+        }
+
+        /// <summary>
+        /// 删除 updated_at 早于 cutoff 的缓存行，返回删除条数。
+        /// updated_at 为空的旧数据无法判断使用时间，一并清理。
+        /// </summary>
+        public static int DeleteExpired(long cutoffUnixSeconds)
+        {
+            try
+            {
+                using (SQLiteConnection connection = AppStore.OpenConnection())
+                {
+                    if (connection == null) return 0;
+
+                    using (SQLiteCommand command = connection.CreateCommand())
+                    {
+                        command.CommandText =
+                            "DELETE FROM app_label WHERE updated_at IS NULL OR updated_at < @cutoff;";
+                        command.Parameters.AddWithValue("@cutoff", cutoffUnixSeconds);
+                        return command.ExecuteNonQuery();
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                AppLog.Write("删除过期应用缓存失败：{0}", ex.Message);
+                return 0;
+            }
+        }
+
+        /// <summary>
+        /// 清理超过保留期限未使用的设备应用缓存：先删过期的 app_label 行，
+        /// 再清掉因此失去关联的图标，有删除时压缩数据库。启动时后台调用。
+        /// </summary>
+        public static AppCacheCleanupResult CleanupExpired(int retentionDays)
+        {
+            AppCacheCleanupResult result = new AppCacheCleanupResult();
+            if (retentionDays <= 0) return result;
+
+            long cutoff = DateTimeOffset.UtcNow.AddDays(-retentionDays).ToUnixTimeSeconds();
+            result.AppRows = DeleteExpired(cutoff);
+            result.Icons = AppIconStore.CleanupOrphans();
+            if (result.AppRows > 0 || result.Icons > 0)
+            {
+                AppStore.Compact();
+                AppLog.Write("清理过期应用缓存：删除 {0} 条应用记录、{1} 个图标",
+                    result.AppRows, result.Icons);
+            }
+            return result;
         }
 
         private static List<string> Collect(IEnumerable<string> packages)
