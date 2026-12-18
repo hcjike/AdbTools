@@ -99,7 +99,7 @@ namespace AdbTools.bean
 
         /// <summary>
         /// 设备是否已 root：系统里能查到 su 即视为已 root，只读检测、不触发授权弹窗。
-        /// 随品牌型号一起读取，主界面列表在设备名后显示 ROOT 徽标。
+        /// 随品牌型号一起读取，主界面列表在设备图标右上角显示 ROOT 角标。
         /// </summary>
         public bool IsRooted
         {
