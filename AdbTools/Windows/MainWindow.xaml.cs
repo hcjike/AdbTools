@@ -92,6 +92,16 @@ namespace AdbTools.Windows
         /// <summary>设备列表是否已完成首次刷新：首次刷新只建立基线，不弹“设备已连接”通知。</summary>
         private bool deviceListInitialized;
 
+        /// <summary>
+        /// 已确认在线的设备基线：设备标识 → 设备名。上下线通知只和这份基线比，
+        /// 而不是和界面上一次的列表比，避免设备瞬时掉线又恢复时把同一台设备当成重新上线。
+        /// </summary>
+        private readonly Dictionary<string, string> confirmedDevices =
+            new Dictionary<string, string>(StringComparer.Ordinal);
+
+        /// <summary>上下线复核是否已排队：多次刷新发现变化时只保留一次复核。</summary>
+        private bool deviceVerifyScheduled;
+
         /// <summary>后台首轮刷新是否已发出：静默启动与首次显示窗口共用同一轮，避免重复。</summary>
         private bool backgroundWorkStarted;
 
@@ -446,22 +456,128 @@ namespace AdbTools.Windows
             }
         }
 
-        /// <summary>从 "product:xx model:yy device:zz" 里取指定前缀的值，取不到返回 null。</summary>
-        private static string ExtractField(string fields, string prefix)
-        {
-            if (string.IsNullOrEmpty(fields))
+        /// <summary>
+        /// adb devices -l 里可能出现的状态词。只有「序列号 + 状态词」这种结构才算一台设备，
+        /// 命令行回显、错误提示之类的噪声不会被当成设备。
+        /// </summary>
+        private static readonly HashSet<string> DeviceStates = new HashSet<string>(
+            new[]
             {
-                return null;
-            }
+                "device", "offline", "unauthorized", "authorizing", "connecting",
+                "recovery", "sideload", "bootloader", "host", "rescue", "no", "unknown"
+            },
+            StringComparer.OrdinalIgnoreCase);
 
-            foreach (string part in fields.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries))
+        /// <summary>adb devices -l 状态词之后的附加字段名。</summary>
+        private static bool IsDeviceListField(string name)
+        {
+            return string.Equals(name, "product", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(name, "model", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(name, "device", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(name, "transport_id", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(name, "usb", StringComparison.OrdinalIgnoreCase);
+        }
+
+        /// <summary>输出里是否带 adb devices 的固定表头：没有表头说明命令没正常执行，不能当成空列表。</summary>
+        private static bool LooksLikeDeviceList(string content)
+        {
+            return !string.IsNullOrEmpty(content)
+                && content.IndexOf("List of devices attached", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        /// <summary>序列号不含引号、反斜杠、重定向符号与盘符，排除错误信息与命令行回显被误当成设备。</summary>
+        private static bool IsPlausibleSerial(string serial)
+        {
+            if (string.IsNullOrEmpty(serial)) return false;
+            if (serial.IndexOf('"') >= 0 || serial.IndexOf('\\') >= 0 || serial.IndexOf('>') >= 0) return false;
+            if (serial.Length >= 2 && char.IsLetter(serial[0]) && serial[1] == ':') return false;
+            if (serial.IndexOf("adb.exe", StringComparison.OrdinalIgnoreCase) >= 0) return false;
+            return true;
+        }
+
+        /// <summary>
+        /// 解析 adb devices -l 的输出，返回状态为 device 的「设备标识 → 型号」。
+        /// 序列号可能含空格，附加字段的值也可能含空格，所以先定位状态词：
+        /// 状态词之前的 token 都属于序列号，之后按 "key:value" 拆字段。
+        /// </summary>
+        private static Dictionary<string, string> ParseReadyDevices(string content)
+        {
+            Dictionary<string, string> result = new Dictionary<string, string>(StringComparer.Ordinal);
+            if (string.IsNullOrEmpty(content)) return result;
+
+            foreach (string raw in content.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
             {
-                if (part.StartsWith(prefix, StringComparison.Ordinal))
+                string line = raw.Trim();
+                if (line.Length == 0) continue;
+
+                string[] parts = line.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
+                if (parts.Length < 2) continue;
+
+                // 从第二个 token 起找状态词：之前的是序列号，之后的都是附加字段
+                int stateIndex = -1;
+                for (int i = 1; i < parts.Length; i++)
                 {
-                    return part.Substring(prefix.Length);
+                    if (DeviceStates.Contains(parts[i]))
+                    {
+                        stateIndex = i;
+                        break;
+                    }
+                }
+                if (stateIndex < 1) continue;
+
+                // 状态词后面要么没有内容，要么紧跟 "key:value" 字段，否则多半是错误文本
+                if (stateIndex + 1 < parts.Length && parts[stateIndex + 1].IndexOf(':') <= 0) continue;
+
+                // 只认就绪状态；offline、unauthorized 等非就绪状态跳过
+                if (!string.Equals(parts[stateIndex], "device", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                string address = string.Join(" ", parts, 0, stateIndex);
+                if (!IsPlausibleSerial(address)) continue;
+
+                string model = ParseDeviceListModel(parts, stateIndex + 1);
+                if (!result.ContainsKey(address))
+                {
+                    result[address] = model;
                 }
             }
-            return null;
+
+            return result;
+        }
+
+        /// <summary>从状态词之后的附加字段里取 model 的值；字段值带空格时把后续 token 拼回去。</summary>
+        private static string ParseDeviceListModel(string[] parts, int start)
+        {
+            string field = null;
+            string value = null;
+            string model = null;
+
+            for (int i = start; i < parts.Length; i++)
+            {
+                string token = parts[i];
+                int colon = token.IndexOf(':');
+                if (colon > 0 && IsDeviceListField(token.Substring(0, colon)))
+                {
+                    if (string.Equals(field, "model", StringComparison.OrdinalIgnoreCase))
+                    {
+                        model = value;
+                    }
+                    field = token.Substring(0, colon);
+                    value = token.Substring(colon + 1);
+                }
+                else if (field != null)
+                {
+                    value = string.IsNullOrEmpty(value) ? token : value + " " + token;
+                }
+            }
+
+            if (string.Equals(field, "model", StringComparison.OrdinalIgnoreCase))
+            {
+                model = value;
+            }
+            return model;
         }
 
         /// <summary>
@@ -469,65 +585,30 @@ namespace AdbTools.Windows
         /// </summary>
         private void RefreshDeviceList(string content)
         {
-            if (string.IsNullOrWhiteSpace(content))
+            if (!LooksLikeDeviceList(content))
             {
-                // 命令执行失败或被中断时保留当前列表，避免误清空
-                // （正常执行时至少有cmd横幅与"List of devices attached"输出，不会为空）
+                // 命令失败、被中断或输出异常时保留当前列表，避免误清空并连带误报掉线
                 return;
             }
 
+            // 先把当前列表里已拿到的设备名同步到基线：掉线通知用它，
+            // 而不是 ShowDeviceName 那种给列表卡片用的拼接文本
+            foreach (Device exist in deviceAddressList)
+            {
+                if (confirmedDevices.ContainsKey(exist.DeviceMark) && !string.IsNullOrWhiteSpace(exist.DeviceInfo))
+                {
+                    confirmedDevices[exist.DeviceMark] = exist.DeviceInfo;
+                }
+            }
+
+            Dictionary<string, string> readyDevices = ParseReadyDevices(content);
             int index = 0;
             List<string> deviceMarks = new List<string>();
 
-            // 记下刷新前的设备，用于判断谁上线/下线；
-            // 存设备名（品牌型号）而不是 ShowDeviceName：后者的“型号 · 连接方式 (序列号)”
-            // 是给列表卡片用的拼接文本，放进通知里会显示成一串连接符
-            Dictionary<string, string> beforeNames = new Dictionary<string, string>(StringComparer.Ordinal);
-            foreach (Device exist in deviceAddressList)
+            foreach (KeyValuePair<string, string> pair in readyDevices)
             {
-                beforeNames[exist.DeviceMark] = exist.DeviceInfo;
-            }
-
-            foreach (string line in content.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
-            {
-                string trimmed = line.TrimEnd();
-                if (trimmed.Length == 0)
-                {
-                    continue;
-                }
-
-                // adb devices -l 的格式：<序列号> <状态> [product:.. model:.. device:.. transport_id:..]
-                // Windows 下 adb 用空格分隔（不是 tab），且序列号本身可能含空格（mDNS 连接名），
-                // 所以从行尾剥掉 "key:value" 附加字段：剩下的最后一个是状态，之前的都是序列号。
-                string[] parts = trimmed.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
-
-                int end = parts.Length - 1;
-                while (end >= 0 && parts[end].IndexOf(':') > 0)
-                {
-                    end--;
-                }
-
-                if (end < 1)
-                {
-                    continue; // 既没有序列号也没有状态，多半是 cmd 回显行
-                }
-
-                // 跳过 unauthorized、offline、no permissions 等非就绪状态
-                if (!string.Equals(parts[end], "device", StringComparison.Ordinal))
-                {
-                    continue;
-                }
-
-                string address = string.Join(" ", parts, 0, end);
-                if (address.Length == 0)
-                {
-                    continue;
-                }
-
-                string props = end + 1 < parts.Length
-                    ? string.Join(" ", parts, end + 1, parts.Length - end - 1)
-                    : string.Empty;
-                string model = ExtractField(props, "model:");
+                string address = pair.Key;
+                string model = pair.Value;
                 deviceMarks.Add(address);
 
                 Device exist = deviceAddressList.FirstOrDefault(o => o.DeviceMark == address);
@@ -555,7 +636,7 @@ namespace AdbTools.Windows
             }
 
             // 移除已不存在的设备
-            foreach (Device device in deviceAddressList.Where(o => !deviceMarks.Contains(o.DeviceMark)).ToList())
+            foreach (Device device in deviceAddressList.Where(o => !readyDevices.ContainsKey(o.DeviceMark)).ToList())
             {
                 deviceAddressList.Remove(device);
             }
@@ -573,53 +654,133 @@ namespace AdbTools.Windows
 
             // 托盘提示与设备上下线通知
             App.UpdateTrayStatus(deviceAddressList.Count);
-            NotifyDeviceChanges(beforeNames, deviceMarks);
+            NotifyDeviceChanges(deviceMarks);
         }
 
         /// <summary>
-        /// 比对刷新前后的设备列表，把上线/下线用托盘通知提示出来。
+        /// 比对已确认的基线，发现设备增减时不立即提示，先安排一次复核：
+        /// 设备瞬时掉线、adb 输出抖动或无线连接短暂重连都不该被当成真正的上下线。
         /// 首次刷新只建立基线，避免启动时把已有设备全部报一遍。
         /// </summary>
-        private void NotifyDeviceChanges(Dictionary<string, string> beforeNames, List<string> afterMarks)
+        private void NotifyDeviceChanges(List<string> afterMarks)
         {
             if (!deviceListInitialized)
             {
                 deviceListInitialized = true;
+                ResetConfirmedDevices(afterMarks);
                 return;
             }
+
+            // 通知都关闭时基线也要跟着刷新，避免重新打开后把历史变化当成新事件补发
+            if (!Globals.AppSettings.NOTIFY_DEVICE_CHANGE && !Globals.AppSettings.NOTIFY_REMOTE_DISCONNECT)
+            {
+                ResetConfirmedDevices(afterMarks);
+                return;
+            }
+
+            if (!HasDeviceChange(afterMarks)) return;
+
+            ScheduleDeviceChangeVerify();
+        }
+
+        /// <summary>按当前列表重建基线，已有的设备名保留下来。</summary>
+        private void ResetConfirmedDevices(List<string> marks)
+        {
+            Dictionary<string, string> old = new Dictionary<string, string>(confirmedDevices, StringComparer.Ordinal);
+            confirmedDevices.Clear();
+            foreach (string mark in marks)
+            {
+                string name;
+                confirmedDevices[mark] = old.TryGetValue(mark, out name) ? name : null;
+            }
+        }
+
+        /// <summary>本轮就绪设备与已确认基线是否不一致。</summary>
+        private bool HasDeviceChange(List<string> afterMarks)
+        {
+            if (confirmedDevices.Count != afterMarks.Count) return true;
+            foreach (string mark in afterMarks)
+            {
+                if (!confirmedDevices.ContainsKey(mark)) return true;
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// 复核前的等待时间：只要覆盖一次 adb 快照抖动即可，太大会明显拖慢上下线提示。
+        /// adb devices -l 本身通常几十毫秒到一两百毫秒，加上这段等待，总延迟在半秒左右。
+        /// </summary>
+        private const int DeviceChangeVerifyDelayMs = 400;
+
+        /// <summary>
+        /// 安排一次延迟复核：隔一小会儿再查一次 adb devices -l，
+        /// 以复核结果为准发送上线/下线通知并更新基线。
+        /// </summary>
+        private void ScheduleDeviceChangeVerify()
+        {
+            if (deviceVerifyScheduled) return;
+            deviceVerifyScheduled = true;
+
+            DispatcherTimer timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(DeviceChangeVerifyDelayMs) };
+            timer.Tick += (s, e) =>
+            {
+                timer.Stop();
+                deviceVerifyScheduled = false;
+
+                CmdExecutor.ExecuteCommandAndReturnAsync($"{adbPath} devices -l",
+                    content =>
+                    {
+                        // 复核输出异常时保留基线，等下一次正常刷新再判断
+                        if (!LooksLikeDeviceList(content)) return;
+
+                        Dictionary<string, string> ready = ParseReadyDevices(content);
+                        ApplyConfirmedDeviceChanges(new List<string>(ready.Keys));
+
+                        // 复核结果与界面列表可能不一致（瞬时掉线的设备刚回来），用同一份输出同步界面，
+                        // 不再另发一次 adb 命令，避免在设备反复抖动时形成刷新循环
+                        RefreshDeviceList(content);
+                    },
+                    err =>
+                    {
+                        // 复核命令失败不改基线，避免把失败当成设备消失
+                        return true;
+                    });
+            };
+            timer.Start();
+        }
+
+        /// <summary>按复核结果更新基线，并发出确认后的上下线通知。</summary>
+        private void ApplyConfirmedDeviceChanges(List<string> afterMarks)
+        {
             // 三类通知各自受设置项控制：设备上下线、远程控制断开
             bool notifyDevice = Globals.AppSettings.NOTIFY_DEVICE_CHANGE;
             bool notifyRemote = Globals.AppSettings.NOTIFY_REMOTE_DISCONNECT;
-            if (!notifyDevice && !notifyRemote) return;
 
             HashSet<string> now = new HashSet<string>(afterMarks, StringComparer.Ordinal);
 
-            if (notifyDevice)
+            // 确认上线的设备先记入基线，再安排“已连接”提示
+            List<string> added = new List<string>();
+            foreach (string mark in afterMarks)
             {
-                foreach (string mark in afterMarks)
+                if (confirmedDevices.ContainsKey(mark)) continue;
+                confirmedDevices[mark] = null;
+                added.Add(mark);
+            }
+
+            // 确认离线的设备移出基线并提示
+            foreach (string mark in confirmedDevices.Keys.Where(k => !now.Contains(k)).ToList())
+            {
+                string name = confirmedDevices[mark];
+                confirmedDevices.Remove(mark);
+
+                if (string.IsNullOrWhiteSpace(name))
                 {
-                    if (beforeNames.ContainsKey(mark)) continue;
-
-                    // 品牌是 devices -l 之后再用 getprop 异步补的：刷新瞬间往往只有
-                    // "23043RP34C" 这种型号代号，稍等取全名再提示
-                    NotifyDeviceConnected(mark);
+                    Device device = deviceAddressList.FirstOrDefault(d => d.DeviceMark == mark);
+                    if (device != null) name = device.DeviceInfo;
                 }
-            }
+                if (string.IsNullOrWhiteSpace(name)) name = mark;
 
-            // 全部设备一起消失可能是 adb 服务重启/刷新瞬间的临时状态：
-            // 先复核一次再决定是否提示（只连一台设备时，否则断开永远收不到提示）
-            if (afterMarks.Count == 0)
-            {
-                VerifyAllDevicesDisconnected(beforeNames, notifyDevice, notifyRemote);
-                return;
-            }
-
-            foreach (KeyValuePair<string, string> pair in beforeNames)
-            {
-                if (now.Contains(pair.Key)) continue;
-
-                string name = string.IsNullOrEmpty(pair.Value) ? pair.Key : pair.Value;
-                if (RemoteControlWindow.IsOpenFor(pair.Key))
+                if (RemoteControlWindow.IsOpenFor(mark))
                 {
                     // 掉线打断了正在看的远程控制：优先用专门的提示
                     if (notifyRemote)
@@ -629,13 +790,22 @@ namespace AdbTools.Windows
                     }
                     else if (notifyDevice)
                     {
-                        App.Notify("设备已断开\r\n" + name + "\r\n" + pair.Key);
+                        App.Notify("设备已断开\r\n" + name + "\r\n" + mark);
                     }
                 }
                 else if (notifyDevice)
                 {
-                    App.Notify("设备已断开\r\n" + name + "\r\n" + pair.Key);
+                    App.Notify("设备已断开\r\n" + name + "\r\n" + mark);
                 }
+            }
+
+            if (!notifyDevice) return;
+
+            foreach (string mark in added)
+            {
+                // 品牌是 devices -l 之后再用 getprop 异步补的：刷新瞬间往往只有
+                // "23043RP34C" 这种型号代号，稍等取全名再提示
+                NotifyDeviceConnected(mark);
             }
         }
 
@@ -647,94 +817,52 @@ namespace AdbTools.Windows
         {
             if (string.IsNullOrEmpty(mark)) return;
 
-            const int maxAttempts = 3;      // 最多等 3 秒，取不到品牌也照实提示，不能一直拖着
+            const int tickMs = 400;             // 取品牌用短周期轮询，不必固定等满 1 秒
+            const int maxBrandAttempts = 8;     // 在列表里等品牌最多约 3 秒，取不到也照实提示
+            const int maxListAttempts = 25;     // 复核已确认在线但列表还没刷出来时最多约 10 秒
             int attempts = 0;
+            int brandWaits = 0;
 
             DispatcherTimer timer = null;
-            timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1000) };
+            timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(tickMs) };
             timer.Tick += (s, e) =>
             {
                 attempts++;
 
-                // 等待期间设备又掉线：不再提示“已连接”（断开提示会另行处理）
                 Device device = deviceAddressList.FirstOrDefault(d => d.DeviceMark == mark);
                 if (device == null)
                 {
+                    // 等待期间设备已被确认掉线：不再提示“已连接”（断开提示会另行处理）
+                    if (!confirmedDevices.ContainsKey(mark))
+                    {
+                        timer.Stop();
+                        return;
+                    }
+
+                    // 复核确认在线但界面列表还没刷出来：继续等，避免漏掉提示
+                    if (attempts < maxListAttempts) return;
+
                     timer.Stop();
+                    App.Notify("设备已连接\r\n" + mark + "\r\n" + mark);
                     return;
                 }
 
                 // getprop 还没回来：再等一轮，避免通知里只剩型号代号
-                if (string.IsNullOrWhiteSpace(device.DeviceBrand) && attempts < maxAttempts) return;
+                if (string.IsNullOrWhiteSpace(device.DeviceBrand) && brandWaits < maxBrandAttempts)
+                {
+                    brandWaits++;
+                    return;
+                }
 
                 timer.Stop();
                 string name = string.IsNullOrWhiteSpace(device.DeviceInfo) ? mark : device.DeviceInfo;
+                if (confirmedDevices.ContainsKey(mark))
+                {
+                    confirmedDevices[mark] = name;
+                }
                 App.Notify("设备已连接\r\n" + name + "\r\n" + mark);
             };
             timer.Start();
-        }
-
-        /// <summary>
-        /// 全部设备同时消失时的复核：延迟一小会儿再查一次 adb devices，
-        /// 第二次仍然没有任何就绪设备才补发断线提示。
-        /// 这样既能覆盖“只连一台设备，断开后列表清空”的场景（原来被整段跳过），
-        /// 又不会把 adb 服务重启的瞬时空列表当成断线刷屏。
-        /// </summary>
-        private void VerifyAllDevicesDisconnected(Dictionary<string, string> beforeNames,
-            bool notifyDevice, bool notifyRemote)
-        {
-            if (beforeNames == null || beforeNames.Count == 0) return;
-
-            DispatcherTimer timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1500) };
-            timer.Tick += (s, e) =>
-            {
-                timer.Stop();
-
-                CmdExecutor.ExecuteCommandAndReturnAsync($"{adbPath} devices", content =>
-                {
-                    // 复核时设备已经回来（adb 服务重启等瞬时状态）：不提示，交给正常刷新
-                    if (HasReadyDeviceLine(content)) return;
-
-                    foreach (KeyValuePair<string, string> pair in beforeNames)
-                    {
-                        string name = string.IsNullOrEmpty(pair.Value) ? pair.Key : pair.Value;
-
-                        if (notifyRemote && RemoteControlWindow.IsOpenFor(pair.Key))
-                        {
-                            App.Notify("远程控制已断开\r\n" + name + "\r\n设备连接已中断",
-                                BalloonIcon.Error);
-                        }
-                        else if (notifyDevice)
-                        {
-                            App.Notify("设备已断开\r\n" + name + "\r\n" + pair.Key);
-                        }
-                    }
-                }, err => false);
-            };
-            timer.Start();
-        }
-
-        /// <summary>adb devices 输出里是否至少有一台就绪（状态为 device）的设备。</summary>
-        private static bool HasReadyDeviceLine(string content)
-        {
-            if (string.IsNullOrWhiteSpace(content)) return false;
-
-            foreach (string raw in content.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
-            {
-                string[] parts = raw.Trim().Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
-
-                // 从行尾剥掉 "key:value" 附加字段，剩下的最后一个是状态
-                int end = parts.Length - 1;
-                while (end >= 0 && parts[end].IndexOf(':') > 0)
-                {
-                    end--;
-                }
-
-                if (end < 1) continue;
-                if (string.Equals(parts[end], "device", StringComparison.Ordinal)) return true;
-            }
-
-            return false;
         }
 
         private void connectDevice_Click(object sender, RoutedEventArgs e)
@@ -772,6 +900,8 @@ namespace AdbTools.Windows
                 string ip = address.Split(':')[0];
                 List<string> history = Globals.AppSettings.DEVICE_ADDRESS_HISTORY.Where(item => !item.StartsWith(ip)).ToList();
                 history.Insert(0, address);
+                // 历史记录只保留最近 20 条，避免连接过的地址无限写进配置文件
+                if (history.Count > 20) history.RemoveRange(20, history.Count - 20);
                 Globals.AppSettings.DEVICE_ADDRESS_HISTORY = history;
                 refreshDeviceAddressHistory();
                 deviceAddress.Text = Globals.AppSettings.LAST_DEVICE_ADDRESS;
@@ -3551,6 +3681,8 @@ namespace AdbTools.Windows
 
                 if (e.Error != null)
                 {
+                    // 失败时删掉半截安装包，不等下次启动才清
+                    try { if (File.Exists(targetPath)) File.Delete(targetPath); } catch { }
                     Dialogs.Show("下载更新失败：" + e.Error.Message, "错误", MessageBoxImage.Error, this);
                     return;
                 }
@@ -3569,6 +3701,8 @@ namespace AdbTools.Windows
                 }
                 catch (Exception ex)
                 {
+                    // 安装器没能启动，下载的安装包留着也没用，顺手清掉
+                    try { if (File.Exists(targetPath)) File.Delete(targetPath); } catch { }
                     Dialogs.Show("启动安装程序失败：" + ex.Message, "错误", MessageBoxImage.Error, this);
                     return;
                 }
@@ -3587,6 +3721,7 @@ namespace AdbTools.Windows
                 updateDownloading = false;
                 updateVersion.ToolTip = null;
                 HideUpdatePercent();
+                try { if (File.Exists(targetPath)) File.Delete(targetPath); } catch { }
                 Dialogs.Show("下载更新失败：" + ex.Message, "错误", MessageBoxImage.Error, this);
             }
         }

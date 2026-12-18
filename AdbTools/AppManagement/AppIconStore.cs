@@ -19,9 +19,6 @@ namespace AdbTools
     {
         private const int MaxParametersPerQuery = 400;
 
-        /// <summary>未被任何设备引用的图标内容只清理一次。</summary>
-        private static bool _orphansCleaned;
-
         /// <summary>批量取某设备下这些包的图标，用于列表首次加载。</summary>
         public static Dictionary<string, ImageSource> GetIcons(string deviceKey, IEnumerable<string> packages)
         {
@@ -245,20 +242,17 @@ namespace AdbTools
             }
         }
 
-        /// <summary>清理没有任何设备引用的图标内容（应用被卸载、映射被更新后留下）。</summary>
-        public static void CleanupOrphansOnce()
+        /// <summary>
+        /// 清理没有任何设备引用的图标内容（应用被卸载、映射被更新后留下），返回清理条数。
+        /// 每次加载应用列表时调用一次，删除量很小，不会明显拖慢列表打开。
+        /// </summary>
+        public static int CleanupOrphans()
         {
-            if (_orphansCleaned)
-            {
-                return;
-            }
-
             try
             {
                 using (SQLiteConnection connection = AppStore.OpenConnection())
                 {
-                    // 库暂时不可用时不要标记，下次打开列表再试
-                    if (connection == null) return;
+                    if (connection == null) return 0;
 
                     using (SQLiteCommand command = connection.CreateCommand())
                     {
@@ -270,14 +264,14 @@ namespace AdbTools
                         {
                             AppLog.Write("已清理 {0} 个无人引用的图标缓存", removed);
                         }
+                        return removed;
                     }
-
-                    _orphansCleaned = true;
                 }
             }
             catch (Exception ex)
             {
                 AppLog.Write("清理图标缓存失败：{0}", ex.Message);
+                return 0;
             }
         }
 

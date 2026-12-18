@@ -673,7 +673,15 @@ namespace AdbTools.Windows
                 AppLabelStore.GetResolvedNames(_deviceKey, entries.Select(x => x.Key));
             Dictionary<string, ImageSource> cachedIcons =
                 AppIconStore.GetIcons(_deviceKey, entries.Select(x => x.Key));
-            AppIconStore.CleanupOrphansOnce();
+
+            // 清掉这台设备上已经卸载/不再出现的包的缓存行与无人引用的图标，
+            // 有删除时再压缩数据库，避免库文件只增不减
+            int pruned = AppLabelStore.PruneMissing(_deviceKey, entries.Select(x => x.Key));
+            int orphanIcons = AppIconStore.CleanupOrphans();
+            if (pruned > 0 || orphanIcons > 0)
+            {
+                AppStore.Compact();
+            }
 
             _apps.Clear();
             foreach (KeyValuePair<string, string> entry in entries)
