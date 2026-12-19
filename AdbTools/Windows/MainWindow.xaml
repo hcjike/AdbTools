@@ -60,7 +60,7 @@
             <Setter Property="SnapsToDevicePixels" Value="True"/>
         </Style>
         <!--
-            设备列表里的形态图标：默认手机，Kind 为平板 / TV 时换成对应轮廓。
+            设备列表里的形态图标：默认手机，Kind 为手表 / 平板 / TV 时换成对应轮廓。
             描边色跟随连接方式（USB 橙 / WiFi 绿），形状与颜色各自表达一件事。
         -->
         <Style x:Key="DeviceKindIcon" TargetType="{x:Type Path}">
@@ -75,6 +75,9 @@
             <Setter Property="SnapsToDevicePixels" Value="True"/>
             <Setter Property="Data" Value="{StaticResource IconDevicePhone}"/>
             <Style.Triggers>
+                <DataTrigger Binding="{Binding Path=Kind, Mode=Default}" Value="{x:Static bean:DeviceKind.Watch}">
+                    <Setter Property="Data" Value="{StaticResource IconDeviceWatch}"/>
+                </DataTrigger>
                 <DataTrigger Binding="{Binding Path=Kind, Mode=Default}" Value="{x:Static bean:DeviceKind.Tablet}">
                     <Setter Property="Data" Value="{StaticResource IconDeviceTablet}"/>
                 </DataTrigger>
@@ -951,7 +954,9 @@
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
                                 <!-- 设备图标（15%连接色圆角底 + 机身淡色填充 + 同色描边，形状按手机/平板/TV 切换） -->
-                                <Grid Grid.Column="0" Width="32" Height="32" VerticalAlignment="Center">
+                                <Grid Grid.Column="0" Width="32" Height="32" VerticalAlignment="Center"
+                                      Background="Transparent" ToolTip="点击查看设备信息"
+                                      MouseLeftButtonUp="deviceIcon_MouseLeftButtonUp">
                                     <Border CornerRadius="8" Background="{Binding Path=ConnectWayColor, Mode=Default}" Opacity="0.15"/>
                                     <!-- Viewbox 统一放大：描边与听筒条、按键等细节一起缩放，不会出现细线变粗点 -->
                                     <Viewbox Width="22" Height="22">
@@ -962,12 +967,12 @@
                                         </Grid>
                                     </Viewbox>
                                     <!-- ROOT 角标压在图标右上角，白描边与底色分离；名称列因此不再被挤占 -->
-                                    <Border HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-4,-4,0"
-                                            Width="14" Height="14" CornerRadius="4"
+                                    <Border HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-5,-5,0"
+                                            Width="16" Height="16" CornerRadius="5"
                                             Background="#FFDC2626" BorderBrush="White" BorderThickness="1.5"
                                             ToolTip="已 Root（检测到 su）"
                                             Visibility="{Binding Path=IsRooted, Converter={StaticResource BooleanToVisibilityConverter}}">
-                                        <TextBlock Text="R" Foreground="White" FontSize="9" FontWeight="Bold"
+                                        <TextBlock Text="R" Foreground="White" FontSize="10.5" FontWeight="Bold"
                                                    HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                     </Border>
                                 </Grid>

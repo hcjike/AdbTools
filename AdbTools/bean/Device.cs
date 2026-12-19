@@ -66,7 +66,7 @@ namespace AdbTools.bean
         private DeviceKind _kind = DeviceKind.Phone;
 
         /// <summary>
-        /// 设备形态：手机 / 平板 / TV。首次读设备信息时随品牌型号一起判定，
+        /// 设备形态：手表 / 手机 / 平板 / TV。首次读设备信息时随品牌型号一起判定，
         /// 判不出来的一律按手机显示，不影响其它功能。
         /// </summary>
         public DeviceKind Kind
@@ -88,6 +88,7 @@ namespace AdbTools.bean
             {
                 switch (_kind)
                 {
+                    case DeviceKind.Watch: return "IconDeviceWatch";
                     case DeviceKind.Tablet: return "IconDeviceTablet";
                     case DeviceKind.Tv: return "IconDeviceTv";
                     default: return "IconDevicePhone";
@@ -173,14 +174,15 @@ namespace AdbTools.bean
                 _rootQueried = true;
             }
 
-            // 形态判定：先取系统自报的 characteristics（tv / tablet），
-            // 再取 wm size 与 wm density 作为平板判定的兜底，都不额外增加 adb 往返
-            // root 检测用 sh 内建的 command -v：老设备没有 which 命令也能用，且不触发 su 授权弹窗
+            // 形态判定：先取系统自报的 characteristics（watch / tv / tablet），
+            // 再用系统特性 android.hardware.type.watch 兜底手表，最后取 wm size 与 wm density 兜底平板，
+            // 全部合并在同一条命令里；root 检测用 sh 内建的 command -v，老设备没有 which 命令也能用，且不触发 su 授权弹窗
             string command = MainWindow.adbPath + " -s " + SerialArg
                 + " shell \"echo @@B; getprop ro.product.brand; echo @@M; getprop ro.product.model"
                 + "; echo @@S; getprop ro.serialno; echo @@K; getprop ro.boot.serialno"
                 + "; echo @@V; getprop ro.build.version.sdk"
                 + "; echo @@C; getprop ro.build.characteristics"
+                + "; echo @@F; pm list features 2>/dev/null | grep '^feature:android.hardware.type.watch'"
                 + "; echo @@Z; wm size; echo @@W; wm density"
                 + "; echo @@R; command -v su\"";
 
@@ -218,7 +220,8 @@ namespace AdbTools.bean
 
                 if (needKind)
                 {
-                    Kind = DetectKind(props.Characteristics, props.ScreenWidth, props.ScreenHeight, props.Density);
+                    Kind = DetectKind(props.Characteristics, props.HasWatchFeature,
+                        props.ScreenWidth, props.ScreenHeight, props.Density);
                     changed = true;
                 }
 
@@ -266,6 +269,7 @@ namespace AdbTools.bean
             public string BootSerial;
             public int Sdk;
             public string Characteristics;
+            public bool HasWatchFeature;
             public int ScreenWidth;
             public int ScreenHeight;
             public int Density;
@@ -302,6 +306,7 @@ namespace AdbTools.bean
                 if (line == "@@K") { section = "k"; continue; }
                 if (line == "@@V") { section = "v"; continue; }
                 if (line == "@@C") { section = "c"; continue; }
+                if (line == "@@F") { section = "f"; continue; }
                 if (line == "@@Z") { section = "z"; continue; }
                 if (line == "@@W") { section = "w"; continue; }
                 if (line == "@@R") { section = "r"; continue; }
@@ -319,6 +324,13 @@ namespace AdbTools.bean
                     if (int.TryParse(line, out value)) props.Sdk = value;
                 }
                 else if (section == "c") props.Characteristics = line;
+                else if (section == "f")
+                {
+                    if (line.IndexOf("android.hardware.type.watch", StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        props.HasWatchFeature = true;
+                    }
+                }
                 else if (section == "z")
                 {
                     // wm size 可能连打 Physical / Override 两行，取第一行物理尺寸
@@ -353,12 +365,15 @@ namespace AdbTools.bean
         }
 
         /// <summary>
-        /// 判定设备形态：先看系统自报的 ro.build.characteristics（tv / tablet），
-        /// 没有明确声明时再按最小宽度 600dp 的官方口径，用 wm size 与 wm density 区分平板和手机。
+        /// 判定设备形态：先看系统自报的 ro.build.characteristics（watch / tv / tablet），
+        /// 再用手表系统特性 android.hardware.type.watch 兜底，
+        /// 没有明确声明时按最小宽度 600dp 的官方口径，用 wm size 与 wm density 区分平板和手机。
         /// 都判不出来的一律按手机处理，图标退回手机轮廓。
         /// </summary>
-        private static DeviceKind DetectKind(string characteristics, int width, int height, int density)
+        private static DeviceKind DetectKind(string characteristics, bool hasWatchFeature,
+            int width, int height, int density)
         {
+            if (HasCharacteristic(characteristics, "watch") || hasWatchFeature) return DeviceKind.Watch;
             if (HasCharacteristic(characteristics, "tv")) return DeviceKind.Tv;
             if (HasCharacteristic(characteristics, "tablet")) return DeviceKind.Tablet;
 
@@ -462,12 +477,15 @@ namespace AdbTools.bean
     }
 
     /// <summary>
-    /// 设备形态：设备列表与托盘按它挑选手机 / 平板 / TV 图标，连接方式仍由颜色区分。
+    /// 设备形态：设备列表与托盘按它挑选手表 / 手机 / 平板 / TV 图标，连接方式仍由颜色区分。
     /// </summary>
     public enum DeviceKind
     {
         /// <summary>手机，也是判定不出形态时的默认值。</summary>
         Phone,
+
+        /// <summary>手表：系统声明 watch，或具备 android.hardware.type.watch 特性。</summary>
+        Watch,
 
         /// <summary>平板：系统声明 tablet，或最小宽度达到 600dp。</summary>
         Tablet,
