@@ -197,14 +197,24 @@
                                         <GradientStop Color="#FF7C3AED" Offset="1"/>
                                     </LinearGradientBrush>
                                 </Border.Background>
-                                <!-- 设备类型图标：手机 / 平板 / 电视，几何与主界面设备列表同源，
-                                     白描边压在蓝紫渐变底上保证清晰 -->
-                                <Path x:Name="heroKindIcon" Width="22" Height="22"
-                                      HorizontalAlignment="Center" VerticalAlignment="Center"
-                                      Stretch="Uniform" Stroke="White" StrokeThickness="1.6"
-                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round"
-                                      StrokeLineJoin="Round"
-                                      Data="{StaticResource IconDevicePhone}"/>
+                                <Grid>
+                                    <!-- 设备类型图标：手机 / 平板 / 电视，几何与主界面设备列表同源，
+                                         白描边压在蓝紫渐变底上保证清晰 -->
+                                    <Path x:Name="heroKindIcon" Width="22" Height="22"
+                                          HorizontalAlignment="Center" VerticalAlignment="Center"
+                                          Stretch="Uniform" Stroke="White" StrokeThickness="1.6"
+                                          StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                          StrokeLineJoin="Round"
+                                          Data="{StaticResource IconDevicePhone}"/>
+                                    <!-- ROOT 角标与主界面设备列表一致，压在标题图标右上角 -->
+                                    <Border x:Name="heroRootBadge" HorizontalAlignment="Right" VerticalAlignment="Top"
+                                            Margin="0,-5,-5,0" Width="18" Height="18" CornerRadius="5"
+                                            Background="#FFDC2626" BorderBrush="White" BorderThickness="1.5"
+                                            ToolTip="已 Root（检测到 su）" Visibility="Collapsed">
+                                        <TextBlock Text="R" Foreground="White" FontSize="11.5" FontWeight="Bold"
+                                                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    </Border>
+                                </Grid>
                             </Border>
                             <StackPanel Grid.Column="1" Margin="12,0,12,0" VerticalAlignment="Center">
                                 <!-- 名称保持单行，放不下时省略号收尾，悬停看完整内容 -->

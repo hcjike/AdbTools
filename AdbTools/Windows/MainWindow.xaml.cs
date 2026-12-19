@@ -2933,7 +2933,26 @@ namespace AdbTools.Windows
         /// </summary>
         private void deviceInfoItem_Click(object sender, RoutedEventArgs e)
         {
-            Device device = GetSelectedDevice();
+            OpenDeviceInfo(GetSelectedDevice());
+        }
+
+        /// <summary>点击设备图标直接打开该设备的设备信息窗口，并同步列表选中项。</summary>
+        private void deviceIcon_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+        {
+            FrameworkElement element = sender as FrameworkElement;
+            Device device = element == null ? null : element.DataContext as Device;
+            if (device == null)
+            {
+                return;
+            }
+
+            deviceList.SelectedItem = device;
+            OpenDeviceInfo(device);
+            e.Handled = true;
+        }
+
+        private void OpenDeviceInfo(Device device)
+        {
             if (device == null)
             {
                 return;
@@ -2943,7 +2962,7 @@ namespace AdbTools.Windows
             DeviceInfoWindow.ShowSingle(new DeviceInfoWindow(
                 adbPath, device.DeviceMark, device.ShowDeviceName,
                 string.IsNullOrEmpty(device.HardwareKey) ? device.DeviceMark : device.HardwareKey,
-                device.KindIconKey));
+                device.KindIconKey, device.IsRooted, device.Kind));
         }
 
         /// <summary>端口转发：打开该设备的转发面板，查看、添加与删除 forward / reverse 规则。</summary>

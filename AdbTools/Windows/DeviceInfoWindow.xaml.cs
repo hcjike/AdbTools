@@ -1,4 +1,5 @@
 using AdbTools.Common;
+using AdbTools.bean;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -38,6 +39,9 @@ namespace AdbTools.Windows
         public string BatteryLevel { get; set; }
         public string BatteryStatus { get; set; }
         public string BatteryPower { get; set; }
+
+        /// <summary>是否接着外部电源，AC、USB、无线任一为真。</summary>
+        public bool BatteryPlugged { get; set; }
         public string BatteryTemperature { get; set; }
         public string BatteryVoltage { get; set; }
         public string BatteryHealth { get; set; }
@@ -45,11 +49,14 @@ namespace AdbTools.Windows
         /// <summary>电池健康度（当前满电容量 / 设计容量），设备不给设计容量时为空。</summary>
         public string BatteryHealthPercent { get; set; }
 
-        /// <summary>当前满电容量，形如「2946 mAh」；来自 sysfs，拿不到时用充电计数估算。</summary>
+        /// <summary>当前满电容量，形如「2946 mAh」；优先取设备电量计，缺失时用系统学习值或充电计数反推。</summary>
         public string BatteryCapacity { get; set; }
 
-        /// <summary>满电容量是否为「充电计数 ÷ 电量百分比」估算出来的。</summary>
+        /// <summary>满电容量不是设备电量计直接上报，而是估算或系统学习得到的。</summary>
         public bool BatteryCapacityEstimated { get; set; }
+
+        /// <summary>满电容量取自 dumpsys batterystats 的系统学习值，而不是充电计数反推。</summary>
+        public bool BatteryCapacitySystemLearned { get; set; }
 
         /// <summary>设计容量，形如「2940 mAh」；设备未提供时为空。</summary>
         public string BatteryDesign { get; set; }
@@ -74,6 +81,9 @@ namespace AdbTools.Windows
 
         /// <summary>充电时的电池输入功率，由电池电压 × 电流计算。</summary>
         public string PowerCharge { get; set; }
+
+        /// <summary>充放电状态未知时的电池侧功率，由电池电压 × 电流计算。</summary>
+        public string PowerBattery { get; set; }
 
         /// <summary>非电池供电轨的输入功率，形如「USB 5.12 V · 0.45 A · 2.30 W」。</summary>
         public string PowerInput { get; set; }
@@ -109,6 +119,7 @@ namespace AdbTools.Windows
                 || !string.IsNullOrWhiteSpace(info.PowerCurrent)
                 || !string.IsNullOrWhiteSpace(info.PowerTotal)
                 || !string.IsNullOrWhiteSpace(info.PowerCharge)
+                || !string.IsNullOrWhiteSpace(info.PowerBattery)
                 || !string.IsNullOrWhiteSpace(info.PowerInput));
         }
 
@@ -365,13 +376,17 @@ namespace AdbTools.Windows
                 + "; echo @@TO; settings get system screen_off_timeout"
                 + "; echo @@AR; settings get system accelerometer_rotation"
                 + "; echo @@BAT; dumpsys battery"
-                + "; echo @@BATF; cat /sys/class/power_supply/battery/charge_full 2>/dev/null"
-                + " || cat /sys/class/power_supply/bms/charge_full 2>/dev/null"
-                + "; echo @@BATD; cat /sys/class/power_supply/battery/charge_full_design 2>/dev/null"
-                + " || cat /sys/class/power_supply/bms/charge_full_design 2>/dev/null"
+                // 满电与设计容量一次扫全部供电轨，battery 读不到时还能从 bms / fuel_gauge / mtk-gauge 取
+                + "; echo @@BATF; grep -H . /sys/class/power_supply/*/charge_full 2>/dev/null"
+                + "; echo @@BATD; grep -H . /sys/class/power_supply/*/charge_full_design 2>/dev/null"
                 // 电量计与供电轨一次批量读，字段名自带 POWER_SUPPLY_ 前缀；
                 // 只取真实节点，不支持的机型输出为空，后续整卡隐藏
                 + "; echo @@PWR; grep -H . /sys/class/power_supply/*/uevent 2>/dev/null"
+                // 容量兜底：属性文件与 uevent 都拿不到时，才读系统按充放电积分学到的容量，
+                // 避免每次都跑 batterystats 拖慢读取
+                + "; echo @@BATS; if ! grep -q . /sys/class/power_supply/*/charge_full 2>/dev/null"
+                + " && ! grep -q 'POWER_SUPPLY_CHARGE_FULL=' /sys/class/power_supply/*/uevent 2>/dev/null;"
+                + " then dumpsys batterystats 2>/dev/null | grep 'Estimated battery capacity'; fi"
                 // 部分 MTK 机型的 battery/uevent 把电流报成 0，真实电流只在 mtk-gauge 节点里且需要 root
                 + "; echo @@GAUGE; cat /sys/class/power_supply/mtk-gauge/current_now 2>/dev/null"
                 + "; echo @@MEM; cat /proc/meminfo"
@@ -422,11 +437,9 @@ namespace AdbTools.Windows
             string script =
                 "echo @@T; cat /proc/uptime"
                 + "; echo @@BAT; dumpsys battery"
-                // 满电容量与设计容量一起读：健康度要两者都在才能算，且这两个文件读起来几乎不耗时
-                + "; echo @@BATF; cat /sys/class/power_supply/battery/charge_full 2>/dev/null"
-                + " || cat /sys/class/power_supply/bms/charge_full 2>/dev/null"
-                + "; echo @@BATD; cat /sys/class/power_supply/battery/charge_full_design 2>/dev/null"
-                + " || cat /sys/class/power_supply/bms/charge_full_design 2>/dev/null"
+                // 满电容量与设计容量一起读：全供电轨扫描与全量命令保持一致，健康度要两者都在才能算
+                + "; echo @@BATF; grep -H . /sys/class/power_supply/*/charge_full 2>/dev/null"
+                + "; echo @@BATD; grep -H . /sys/class/power_supply/*/charge_full_design 2>/dev/null"
                 + "; echo @@PWR; grep -H . /sys/class/power_supply/*/uevent 2>/dev/null"
                 // MTK 电流兜底节点与全量命令保持一致，定时刷新也能读到功耗
                 + "; echo @@GAUGE; cat /sys/class/power_supply/mtk-gauge/current_now 2>/dev/null"
@@ -759,10 +772,18 @@ namespace AdbTools.Windows
                 case "BATF":
                 case "BATD":
                     // 健康度要等 BATF/BATD 到了才能算，三个段落都走同一次解析
-                    ParseBattery(value, Text(multi, "BAT"), Get(simple, "BATF"), Get(simple, "BATD"));
+                    ParseBattery(value, Text(multi, "BAT"), Text(multi, "BATF"), Text(multi, "BATD"),
+                        Text(multi, "PWR"), Text(multi, "BATS"));
                     break;
                 case "PWR":
                     ParsePower(value, Text(multi, "PWR"));
+                    // uevent 里也可能带 CHARGE_FULL，解析完供电轨后重算一次容量与健康度
+                    ParseBattery(value, Text(multi, "BAT"), Text(multi, "BATF"), Text(multi, "BATD"),
+                        Text(multi, "PWR"), Text(multi, "BATS"));
+                    break;
+                case "BATS":
+                    ParseBattery(value, Text(multi, "BAT"), Text(multi, "BATF"), Text(multi, "BATD"),
+                        Text(multi, "PWR"), Text(multi, "BATS"));
                     break;
                 case "GAUGE":
                     // MTK 机型的电池电流兜底：PWR 段已解析完，只有电池电流缺失时才会生效
@@ -831,8 +852,6 @@ namespace AdbTools.Windows
                 case "BM":
                 case "TO":
                 case "AR":
-                case "BATF":
-                case "BATD":
                 case "SOC":
                 case "BRD":
                 case "HW":
@@ -866,7 +885,8 @@ namespace AdbTools.Windows
         }
 
 
-        private static void ParseBattery(DeviceInfoSnapshot value, string text, string chargeFullText, string chargeDesignText)
+        private static void ParseBattery(DeviceInfoSnapshot value, string text, string chargeFullText,
+            string chargeDesignText, string powerText, string batteryStatsText)
         {
             if (string.IsNullOrWhiteSpace(text))
             {
@@ -923,6 +943,7 @@ namespace AdbTools.Windows
             if (usb) powers.Add("USB");
             if (ac) powers.Add("电源适配器");
             if (wireless) powers.Add("无线充电");
+            value.BatteryPlugged = powers.Count > 0;
             value.BatteryPower = powers.Count == 0 ? "未接电源" : string.Join(" + ", powers) + " 供电";
 
             int millivolts;
@@ -937,13 +958,18 @@ namespace AdbTools.Windows
                 value.BatteryTemperature = (tenths / 10.0).ToString("0.0", CultureInfo.InvariantCulture) + " ℃";
             }
 
-            long full = ParseMicro(chargeFullText);
-            long designRaw = ParseMicro(chargeDesignText);
+            // 容量优先读 sysfs 属性；属性没权限时从同一批 uevent 里的 CHARGE_FULL 取
+            long full = PickCapacityMicro(chargeFullText, powerText, "charge_full", "CHARGE_FULL");
+            long designRaw = PickCapacityMicro(chargeDesignText, powerText, "charge_full_design", "CHARGE_FULL_DESIGN");
             long design = NormalizeDesign(designRaw);
+            long learnedMilli = ParseLearnedCapacity(batteryStatsText);
 
             bool estimated;
-            value.BatteryCapacity = DescribeCapacity(full, counter, level, scale, out estimated);
+            bool systemLearned;
+            value.BatteryCapacity = DescribeCapacity(full, design, counter, level, scale, learnedMilli,
+                out estimated, out systemLearned);
             value.BatteryCapacityEstimated = estimated;
+            value.BatteryCapacitySystemLearned = systemLearned;
             value.BatteryDesign = FormatMilliAmpHours(design / 1000);
             value.BatteryCapacitySuspect = designRaw > 0 && designRaw < MinPlausibleDesignMicro;
             value.BatteryHealthPercent = DescribeHealthPercent(full, design);
@@ -1073,6 +1099,10 @@ namespace AdbTools.Windows
                             value.PowerGaugeDetail = "充电中 · 电池输入";
                             value.PowerGaugeWatt = watts;
                         }
+                        else
+                        {
+                            AssignUnclassifiedPower(value, watts);
+                        }
                     }
                 }
             }
@@ -1147,6 +1177,24 @@ namespace AdbTools.Windows
                 value.PowerGaugeDetail = "充电中 · 电池输入";
                 value.PowerGaugeWatt = watts;
             }
+            else
+            {
+                AssignUnclassifiedPower(value, watts);
+            }
+        }
+
+        /// <summary>
+        /// 状态既非充电也非放电时的功率处理：仍按电池电压 × 电流计算并保留功耗指标，
+        /// 外接供电时在说明里标明这是电池净功率。
+        /// </summary>
+        private static void AssignUnclassifiedPower(DeviceInfoSnapshot value, double watts)
+        {
+            value.PowerBattery = FormatWatts(watts);
+            value.PowerGaugeValue = value.PowerBattery;
+            value.PowerGaugeDetail = value.BatteryPlugged
+                ? "外接供电 · 电池净功率"
+                : "状态未知 · 电池侧功率";
+            value.PowerGaugeWatt = watts;
         }
 
         private static void ParsePowerInput(DeviceInfoSnapshot value,
@@ -1308,8 +1356,9 @@ namespace AdbTools.Windows
         }
 
         /// <summary>
-        /// 电流单位可能是 µA 或 mA：只接受 5 mA~25 A 的候选值，
-        /// 两种量级都落在区间时优先 µA，并用 POWER_NOW 做反向校验消歧。
+        /// 电流单位可能是 µA 或 mA，Android 约定为 µA。
+        /// 两种解释都合理时优先 µA，只有 POWER_NOW 反推结果明确贴近 mA 时才按 mA 解释，
+        /// 避免几千 µA 的小电流被放大成几安。
         /// </summary>
         private static bool TryReadCurrentAmps(string currentText, string powerText,
             long voltageMicroVolts, out double amps)
@@ -1328,32 +1377,36 @@ namespace AdbTools.Windows
                 return false;
             }
 
+            const double minAmps = 0.00001;
+            const double maxAmps = 25;
+
             double micro = magnitude / 1000000.0;
             double milli = magnitude / 1000.0;
-            bool microOk = micro >= 0.005 && micro <= 25;
-            bool milliOk = milli >= 0.005 && milli <= 25;
+            bool microOk = micro >= minAmps && micro <= maxAmps;
+            bool milliOk = milli >= minAmps && milli <= maxAmps;
 
-            double chosen;
-            if (microOk && milliOk)
+            double powerRaw = 0;
+            bool hasPower = voltageMicroVolts > 0
+                && double.TryParse((powerText ?? string.Empty).Trim(), NumberStyles.Float,
+                    CultureInfo.InvariantCulture, out powerRaw)
+                && Math.Abs(powerRaw) > 0;
+            double implied = hasPower ? Math.Abs(powerRaw) / voltageMicroVolts : 0;
+
+            // POWER_NOW 能唯一对应某一种解释时优先采纳，量级校验不再依赖区间拍脑袋
+            if (hasPower)
             {
-                chosen = micro;
-                long powerRaw;
-                if (voltageMicroVolts > 0
-                    && long.TryParse((powerText ?? string.Empty).Trim(), NumberStyles.Integer,
-                        CultureInfo.InvariantCulture, out powerRaw) && powerRaw > 0)
+                double tolerance = Math.Max(implied * 0.25, 0.00001);
+                bool powerMicro = microOk && Math.Abs(implied - micro) <= tolerance;
+                bool powerMilli = milliOk && Math.Abs(implied - milli) <= tolerance;
+                if (powerMicro != powerMilli)
                 {
-                    double implied = powerRaw / (double)voltageMicroVolts;
-                    if (Math.Abs(implied - milli) <= milli * 0.25)
-                    {
-                        chosen = milli;
-                    }
-                    else if (Math.Abs(implied - micro) <= micro * 0.25)
-                    {
-                        chosen = micro;
-                    }
+                    amps = raw < 0 ? -(powerMicro ? micro : milli) : (powerMicro ? micro : milli);
+                    return true;
                 }
             }
-            else if (microOk)
+
+            double chosen;
+            if (microOk)
             {
                 chosen = micro;
             }
@@ -1375,15 +1428,25 @@ namespace AdbTools.Windows
         {
             charging = false;
             discharging = false;
-            string status = GetPowerField(battery, "STATUS");
-            if (string.IsNullOrWhiteSpace(status))
-            {
-                status = batteryStatus;
-            }
 
-            if (string.IsNullOrWhiteSpace(status))
+            // uevent 可能给出 Not charging / Full / Unknown 这类非充放电状态，
+            // 这时继续用 dumpsys battery 的中文状态兜底，避免明明在充电却不计算功率
+            string railStatus = GetPowerField(battery, "STATUS");
+            if (ApplyChargeDirection(railStatus, out charging, out discharging))
             {
                 return;
+            }
+
+            ApplyChargeDirection(batteryStatus, out charging, out discharging);
+        }
+
+        private static bool ApplyChargeDirection(string status, out bool charging, out bool discharging)
+        {
+            charging = false;
+            discharging = false;
+            if (string.IsNullOrWhiteSpace(status))
+            {
+                return false;
             }
 
             status = status.Trim();
@@ -1391,12 +1454,17 @@ namespace AdbTools.Windows
                 || string.Equals(status, "充电中", StringComparison.Ordinal))
             {
                 charging = true;
+                return true;
             }
-            else if (status.Equals("Discharging", StringComparison.OrdinalIgnoreCase)
+
+            if (status.Equals("Discharging", StringComparison.OrdinalIgnoreCase)
                 || string.Equals(status, "放电中", StringComparison.Ordinal))
             {
                 discharging = true;
+                return true;
             }
+
+            return false;
         }
 
         private static string DescribePowerRail(string rail, string type)
@@ -1434,6 +1502,11 @@ namespace AdbTools.Windows
         private static string FormatAmps(double amps)
         {
             double value = Math.Abs(amps);
+            if (value < 0.01)
+            {
+                return (value * 1000).ToString("0.##", CultureInfo.InvariantCulture) + " mA";
+            }
+
             if (value < 1)
             {
                 return Math.Round(value * 1000).ToString("0", CultureInfo.InvariantCulture) + " mA";
@@ -1465,29 +1538,216 @@ namespace AdbTools.Windows
         }
 
         /// <summary>
-        /// 满电容量：sysfs 的 charge_full 单位是 µAh；读不到（SELinux 拦截）时
-        /// 用「充电计数 ÷ 电量百分比」估算，并用 estimated 标记，界面上显示成「估算」标签。
+        /// 满电容量：sysfs 的 charge_full 单位是 µAh，一次扫描全部供电轨。
+        /// 直接读属性被 SELinux 拦截时，先取 uevent 里的 CHARGE_FULL，再退到 dumpsys batterystats 的系统学习值；
+        /// 都没有时才用「充电计数 ÷ 电量百分比」反推，并校验量级，避免出现 4 mAh 这类离谱结果。
         /// </summary>
-        private static string DescribeCapacity(long fullMicro, long counter, int level, int scale, out bool estimated)
+        private static string DescribeCapacity(long fullMicro, long designMicro, long counter, int level, int scale,
+            long learnedMilli, out bool estimated, out bool systemLearned)
         {
             estimated = false;
+            systemLearned = false;
 
             if (fullMicro > 0)
             {
                 return FormatMilliAmpHours(fullMicro / 1000);
             }
 
+            double designMilli = designMicro / 1000.0;
+            if (learnedMilli > 0 && IsPlausibleCapacity(learnedMilli, designMilli))
+            {
+                estimated = true;
+                systemLearned = true;
+                return FormatMilliAmpHours(learnedMilli);
+            }
+
             if (counter > 0 && level > 0)
             {
-                long full = (long)Math.Round(counter * (double)Math.Max(1, scale) / level);
-                if (full > 0)
+                double rawMilli = counter * (double)Math.Max(1, scale) / level / 1000.0;
+                double candidate = rawMilli;
+
+                // 个别机型把 Charge counter 报成 mAh 而不是 µAh，反推结果会小 1000 倍；
+                // 只有设计容量能印证时才按 ×1000 修正，没有参照就宁可显示未知
+                if (designMilli > 0 && !IsPlausibleCapacity(candidate, designMilli)
+                    && IsPlausibleCapacity(candidate * 1000.0, designMilli))
+                {
+                    candidate = candidate * 1000.0;
+                }
+
+                if (IsPlausibleCapacity(candidate, designMilli))
                 {
                     estimated = true;
-                    return FormatMilliAmpHours(full / 1000);
+                    return FormatMilliAmpHours((long)Math.Round(candidate));
                 }
             }
 
             return null;
+        }
+
+        /// <summary>手机 / 平板的电池容量合理区间；有设计容量时再要求与设计值同量级。</summary>
+        private const double MinPlausibleCapacityMilli = 100;
+        private const double MaxPlausibleCapacityMilli = 30000;
+
+        private static bool IsPlausibleCapacity(double milliampHours, double designMilli)
+        {
+            if (milliampHours < MinPlausibleCapacityMilli || milliampHours > MaxPlausibleCapacityMilli)
+            {
+                return false;
+            }
+
+            if (designMilli > 0)
+            {
+                double ratio = milliampHours / designMilli;
+                if (ratio < 0.4 || ratio > 1.5)
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        /// 从 BATF / BATD 的属性扫描结果里挑满电或设计容量，格式为「路径:数值」；
+        /// 同一批 uevent 里带 POWER_SUPPLY_CHARGE_FULL 时也能兜底，按 battery、bms、fuel_gauge、mtk-gauge 顺序取第一个。
+        /// </summary>
+        private static long PickCapacityMicro(string attrText, string powerText, string attrName, string ueventName)
+        {
+            long best = 0;
+            int bestRank = int.MaxValue;
+
+            foreach (string raw in (attrText ?? string.Empty).Split('\n'))
+            {
+                string line = raw.Trim();
+                if (line.Length == 0) continue;
+
+                int colon = line.IndexOf(':');
+                if (colon <= 0) continue;
+
+                string path = line.Substring(0, colon);
+                if (!path.EndsWith("/" + attrName, StringComparison.Ordinal)) continue;
+
+                long parsed = ParsePositiveLong(line.Substring(colon + 1));
+                if (parsed <= 0) continue;
+
+                int rank = RailRank(PowerRailFromPath(path));
+                if (rank < bestRank)
+                {
+                    best = parsed;
+                    bestRank = rank;
+                }
+            }
+
+            string ueventKey = "POWER_SUPPLY_" + ueventName;
+            foreach (string raw in (powerText ?? string.Empty).Split('\n'))
+            {
+                string line = raw.Trim();
+                int colon = line.IndexOf(':');
+                if (colon <= 0) continue;
+
+                string path = line.Substring(0, colon);
+                if (!path.EndsWith("/uevent", StringComparison.Ordinal)) continue;
+
+                string body = line.Substring(colon + 1).Trim();
+                int equal = body.IndexOf('=');
+                if (equal <= 0) continue;
+
+                string key = body.Substring(0, equal).Trim();
+                if (!key.Equals(ueventKey, StringComparison.OrdinalIgnoreCase)) continue;
+
+                long parsed = ParsePositiveLong(body.Substring(equal + 1));
+                if (parsed <= 0) continue;
+
+                int rank = RailRank(PowerRailFromPath(path));
+                if (rank < bestRank)
+                {
+                    best = parsed;
+                    bestRank = rank;
+                }
+            }
+
+            return best;
+        }
+
+        private static string PowerRailFromPath(string path)
+        {
+            int marker = path.IndexOf("/power_supply/", StringComparison.Ordinal);
+            if (marker < 0) return null;
+
+            int start = marker + "/power_supply/".Length;
+            int slash = path.IndexOf('/', start);
+            return slash > start ? path.Substring(start, slash - start) : null;
+        }
+
+        private static int RailRank(string rail)
+        {
+            if (string.IsNullOrEmpty(rail)) return 20;
+
+            switch (rail.ToLowerInvariant())
+            {
+                case "battery": return 0;
+                case "bms": return 1;
+                case "fuel_gauge":
+                case "fuelgauge": return 2;
+                case "mtk-gauge": return 3;
+                default: return 10;
+            }
+        }
+
+        private static long ParsePositiveLong(string text)
+        {
+            long value;
+            return long.TryParse((text ?? string.Empty).Trim(), NumberStyles.Integer,
+                CultureInfo.InvariantCulture, out value) && value > 0 ? value : 0;
+        }
+
+        /// <summary>
+        /// 解析 dumpsys batterystats 的「Estimated battery capacity: 4000 mAh」，
+        /// 这是系统根据充放电累计电量学到的满电容量，比单次用充电计数反推稳得多。
+        /// </summary>
+        private static long ParseLearnedCapacity(string text)
+        {
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                return 0;
+            }
+
+            foreach (string raw in text.Split('\n'))
+            {
+                string line = raw.Trim();
+                int marker = line.IndexOf("Estimated battery capacity", StringComparison.OrdinalIgnoreCase);
+                if (marker < 0) continue;
+
+                int colon = line.IndexOf(':', marker);
+                if (colon < 0) continue;
+
+                long value = 0;
+                bool any = false;
+                for (int i = colon + 1; i < line.Length; i++)
+                {
+                    char c = line[i];
+                    if (c >= '0' && c <= '9')
+                    {
+                        any = true;
+                        value = value * 10 + (c - '0');
+                    }
+                    else if (c == ',')
+                    {
+                        continue;
+                    }
+                    else if (any)
+                    {
+                        break;
+                    }
+                }
+
+                if (value > 0)
+                {
+                    return value;
+                }
+            }
+
+            return 0;
         }
 
         private static string FormatMilliAmpHours(long milliampHours)
@@ -1516,19 +1776,6 @@ namespace AdbTools.Windows
             }
 
             return Math.Round(percent).ToString("0", CultureInfo.InvariantCulture) + "%";
-        }
-
-        private static long ParseMicro(string text)
-        {
-            if (string.IsNullOrWhiteSpace(text))
-            {
-                return 0;
-            }
-
-            long value;
-            return long.TryParse(text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out value) && value > 0
-                ? value
-                : 0;
         }
 
         private static string DescribeBatteryStatus(string status)
@@ -3274,6 +3521,12 @@ namespace AdbTools.Windows
         private readonly string _deviceTail;
 
         private readonly string _deviceKey;
+
+        /// <summary>标题栏第二行的设备形态徽标文案：手机、平板或 TV。</summary>
+        private readonly string _deviceKindText;
+
+        /// <summary>主界面已知的 root 状态，数据返回前先据此显示标题图标角标。</summary>
+        private readonly bool _rootedHint;
         private readonly StringBuilder _plainText = new StringBuilder();
 
         /// <summary>流式填充阶段丢弃复制文本（填充顺序和卡片顺序不一致），结束后整体重建。</summary>
@@ -3364,11 +3617,11 @@ namespace AdbTools.Windows
         private static readonly string[] CpuSections = { "CPU", "CPUSTAT2", "FREQ" };
         private static readonly string[] MemorySections = { "MEM" };
         private static readonly string[] NetworkSections = { "IP" };
-        private static readonly string[] BatterySections = { "BAT", "BATF", "BATD" };
+        private static readonly string[] BatterySections = { "BAT", "BATF", "BATD", "PWR", "BATS" };
         private static readonly string[] PowerSections = { "PWR", "BAT" };
         private static readonly string[] StorageSections = { "DISK" };
         private static readonly string[] ScreenSections = { "WM", "BR", "BM", "TO", "AR" };
-        private static readonly string[] HeroSections = { "B", "D", "R", "S", "IP", "BAT" };
+        private static readonly string[] HeroSections = { "B", "D", "R", "S", "SU", "IP", "BAT" };
         private static readonly string[] OverviewSections = { "BAT", "MEM", "DISK", "CPU", "CPUSTAT2", "FREQ", "PWR" };
 
         /// <summary>写复制文本用的目标：静音时写到丢弃区，界面上看不出来。</summary>
@@ -3384,13 +3637,19 @@ namespace AdbTools.Windows
             new Dictionary<string, DeviceInfoWindow>();
 
         public DeviceInfoWindow(string adbPath, string serial, string deviceName, string deviceKey,
-            string kindIconKey)
+            string kindIconKey, bool isRooted = false, DeviceKind kind = DeviceKind.Phone)
         {
             InitializeComponent();
 
             _adbPath = adbPath;
             _serial = serial;
             _deviceName = string.IsNullOrWhiteSpace(deviceName) ? serial : deviceName;
+            _deviceKindText = DescribeDeviceKind(kind);
+            _rootedHint = isRooted;
+            if (_rootedHint)
+            {
+                heroRootBadge.Visibility = Visibility.Visible;
+            }
 
             // 名称是「品牌型号 · 连接方式 (序列号)」，把后半段留住，数据回来后只替换品牌型号
             int tailAt = _deviceName.IndexOf(" · ", StringComparison.Ordinal);
@@ -3398,7 +3657,7 @@ namespace AdbTools.Windows
 
             _deviceKey = string.IsNullOrEmpty(deviceKey) ? serial : deviceKey;
 
-            // 顶部图标跟主界面设备列表用同一套几何：手机、平板、电视各按实际类型显示
+            // 顶部图标跟主界面设备列表用同一套几何：手表、手机、平板、电视各按实际类型显示
             Geometry kindIcon = null;
             if (!string.IsNullOrEmpty(kindIconKey))
             {
@@ -3852,6 +4111,7 @@ namespace AdbTools.Windows
             heroCard.Visibility = Visibility.Visible;
             heroTitle.Text = _deviceName;
             heroChips.Children.Clear();
+            AddChip(heroChips, _deviceKindText, AccentAmber, ChipAmberBg);
             BuildOverview(new DeviceInfoSnapshot());
 
             AddPendingCard("device", leftColumn, AddCard(leftColumn, "设备", AccentBlue, ChipBlueBg, IconDevice));
@@ -4082,6 +4342,11 @@ namespace AdbTools.Windows
                 "电量计电压，取自系统 battery 服务，缺失时回退供电节点。");
             AddPowerRow(body, "电流", "power.current", info.PowerCurrent,
                 "电量计电流，按量级校验单位，并按充放电状态给出方向。", suspectTags);
+            string batteryPowerTip = info.BatteryPlugged
+                ? "充放电状态未明确时按电池电压 × 电池净电流计算。外接供电且未充放电时系统由适配器直接供电，"
+                    + "电池净功率接近 0，不代表屏幕等整机功耗。"
+                : "充放电状态未明确时按电池电压 × 电池电流计算的电池侧净功率。";
+            AddPowerRow(body, "电池净功率", "power.battery", info.PowerBattery, batteryPowerTip, suspectTags);
             AddPowerRow(body, "整机功耗", "power.total", info.PowerTotal,
                 "放电时由电池电压 × 电流计算，等于整机当前总功耗。", suspectTags);
             AddPowerRow(body, "充电功率", "power.charge", info.PowerCharge,
@@ -4130,6 +4395,7 @@ namespace AdbTools.Windows
 
             UpdatePowerRow("power.voltage", info.PowerVoltage);
             UpdatePowerRow("power.current", info.PowerCurrent);
+            UpdatePowerRow("power.battery", info.PowerBattery);
             UpdatePowerRow("power.total", info.PowerTotal);
             UpdatePowerRow("power.charge", info.PowerCharge);
             UpdatePowerRow("power.input", info.PowerInput);
@@ -4196,7 +4462,7 @@ namespace AdbTools.Windows
             ScheduleColumnBalance();
         }
 
-        /// <summary>容量值旁边的小标签：估算 / 设备上报 / 固件数据可疑，各自带悬停说明。</summary>
+        /// <summary>容量值旁边的小标签：系统估算 / 估算 / 设备上报 / 固件数据可疑，各自带悬停说明。</summary>
         private static List<RowTag> BatteryCapacityTags(DeviceInfoSnapshot info)
         {
             List<RowTag> tags = new List<RowTag>();
@@ -4205,13 +4471,24 @@ namespace AdbTools.Windows
                 return tags;
             }
 
-            if (info.BatteryCapacityEstimated)
+            if (info.BatteryCapacityEstimated && info.BatteryCapacitySystemLearned)
+            {
+                tags.Add(new RowTag
+                {
+                    Text = "系统估算",
+                    Tip = "设备没有开放 charge_full，这里取 dumpsys batterystats 学到的满电容量。"
+                        + "系统会按充放电累计电量逐渐修正，通常比单次反推稳定，但仍不是电池规格书上的标称值。",
+                    Foreground = AccentSky,
+                    Background = ChipSkyBg
+                });
+            }
+            else if (info.BatteryCapacityEstimated)
             {
                 tags.Add(new RowTag
                 {
                     Text = "估算",
-                    Tip = "设备没有提供 charge_full，这里用「充电计数 ÷ 电量百分比」反推的满电容量，"
-                        + "会随电量、温度波动，仅供参考。",
+                    Tip = "设备没有提供 charge_full，这里用「充电计数 ÷ 电量百分比」反推满电容量，"
+                        + "并校验了量级；明显不合理的结果不会显示。",
                     Foreground = AccentSky,
                     Background = ChipSkyBg
                 });
@@ -5881,6 +6158,7 @@ namespace AdbTools.Windows
         private const double PowerGaugeMaxWatts = 100;
         private const string PowerGaugeTip =
             "功耗由电池电压 × 电流计算：放电时显示整机总功耗，充电时显示进入电池的充电功率。"
+            + "外接供电且电池未充放电时显示电池净功率，系统由适配器直接供电，不代表整机功耗。"
             + "圆环按 100 W 满量程显示当前功率，超过 100 W 时环显示满格。";
 
         /// <summary>功耗被判为疑似固定值时的说明文字：标签悬停与指标圆盘悬停共用。</summary>
@@ -6331,6 +6609,13 @@ namespace AdbTools.Windows
         {
             heroCard.Visibility = Visibility.Visible;
 
+            bool rooted = info.Elevated
+                || string.Equals(info.RootState, "存在 su", StringComparison.Ordinal)
+                || (string.IsNullOrEmpty(info.RootState) && _rootedHint);
+            heroRootBadge.Visibility = rooted ? Visibility.Visible : Visibility.Collapsed;
+            heroRootBadge.ToolTip = info.Elevated && !string.Equals(info.RootState, "存在 su", StringComparison.Ordinal)
+                ? "设备已具备 root 权限" : "已 Root（检测到 su）";
+
             string brand = FirstNonEmpty(info.Brand, info.Manufacturer);
 
             // 标题保持「品牌型号 · 连接方式 (序列号)」：前半段按读到的数据刷新，后半段沿用打开时的串。
@@ -6354,6 +6639,7 @@ namespace AdbTools.Windows
             heroTitle.Text = string.IsNullOrEmpty(brandModel) ? _deviceName : brandModel + _deviceTail;
 
             heroChips.Children.Clear();
+            AddChip(heroChips, _deviceKindText, AccentAmber, ChipAmberBg);
             AddChip(heroChips, Join(
                 string.IsNullOrEmpty(info.AndroidVersion) ? null : "Android " + info.AndroidVersion,
                 string.IsNullOrEmpty(info.SdkVersion) ? null : "SDK " + info.SdkVersion),
@@ -6363,6 +6649,17 @@ namespace AdbTools.Windows
                 string.IsNullOrWhiteSpace(info.BatteryLevel) ? null : "电量 " + info.BatteryLevel,
                 AccentGreen, ChipGreenBg);
             AddChip(heroChips, info.CpuCores, AccentPurple, ChipPurpleBg);
+        }
+
+        private static string DescribeDeviceKind(DeviceKind kind)
+        {
+            switch (kind)
+            {
+                case DeviceKind.Watch: return "手表";
+                case DeviceKind.Tablet: return "平板";
+                case DeviceKind.Tv: return "TV";
+                default: return "手机";
+            }
         }
 
         private static void AddChip(Panel host, string text, Brush foreground, Brush background)
@@ -7244,14 +7541,30 @@ namespace AdbTools.Windows
                 target.BatteryLevel = Keep(target.BatteryLevel, live.BatteryLevel);
                 target.BatteryStatus = live.BatteryStatus;
                 target.BatteryPower = Keep(target.BatteryPower, live.BatteryPower);
+                target.BatteryPlugged = live.BatteryPlugged;
                 target.BatteryTemperature = Keep(target.BatteryTemperature, live.BatteryTemperature);
                 target.BatteryVoltage = Keep(target.BatteryVoltage, live.BatteryVoltage);
                 target.BatteryHealth = Keep(target.BatteryHealth, live.BatteryHealth);
                 target.BatteryHealthPercent = Keep(target.BatteryHealthPercent, live.BatteryHealthPercent);
-                target.BatteryCapacity = Keep(target.BatteryCapacity, live.BatteryCapacity);
-                target.BatteryCapacityEstimated = live.BatteryCapacityEstimated;
-                target.BatteryDesign = Keep(target.BatteryDesign, live.BatteryDesign);
-                target.BatteryCapacitySuspect = live.BatteryCapacitySuspect;
+                // 定时刷新不带 batterystats 段，只有新结果来源同样可靠时才覆盖，
+                // 避免把全量读取得到的系统学习值降级成单次反推值或清掉估算标记
+                if (!string.IsNullOrWhiteSpace(live.BatteryCapacity))
+                {
+                    bool replace = string.IsNullOrWhiteSpace(target.BatteryCapacity)
+                        || CapacityRank(live.BatteryCapacityEstimated, live.BatteryCapacitySystemLearned)
+                            <= CapacityRank(target.BatteryCapacityEstimated, target.BatteryCapacitySystemLearned);
+                    if (replace)
+                    {
+                        target.BatteryCapacity = live.BatteryCapacity;
+                        target.BatteryCapacityEstimated = live.BatteryCapacityEstimated;
+                        target.BatteryCapacitySystemLearned = live.BatteryCapacitySystemLearned;
+                    }
+                }
+                if (!string.IsNullOrWhiteSpace(live.BatteryDesign))
+                {
+                    target.BatteryDesign = live.BatteryDesign;
+                    target.BatteryCapacitySuspect = live.BatteryCapacitySuspect;
+                }
                 target.ChargeCounter = live.ChargeCounter;
             }
 
@@ -7264,6 +7577,7 @@ namespace AdbTools.Windows
                 target.PowerCurrent = live.PowerCurrent;
                 target.PowerTotal = live.PowerTotal;
                 target.PowerCharge = live.PowerCharge;
+                target.PowerBattery = live.PowerBattery;
                 target.PowerGaugeValue = live.PowerGaugeValue;
                 target.PowerGaugeDetail = live.PowerGaugeDetail;
                 target.PowerGaugeWatt = live.PowerGaugeWatt;
@@ -7316,6 +7630,13 @@ namespace AdbTools.Windows
             {
                 target.ThermalStatus = Keep(target.ThermalStatus, live.ThermalStatus);
             }
+        }
+
+        /// <summary>容量来源可信度：设备上报最高，系统学习次之，充电计数反推最低。</summary>
+        private static int CapacityRank(bool estimated, bool systemLearned)
+        {
+            if (!estimated) return 0;
+            return systemLearned ? 1 : 2;
         }
 
         /// <summary>定时刷新读到空值时沿用上一次的值，避免设备偶发返回空让一屏数据变成「未知」。</summary>
