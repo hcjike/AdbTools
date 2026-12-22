@@ -1,6 +1,8 @@
 using System.ComponentModel;
 using System.Windows.Media;
 
+using AdbTools.FileBrowser;
+
 namespace AdbTools.bean
 {
     /// <summary>
@@ -52,7 +54,16 @@ namespace AdbTools.bean
             }
         }
 
-        /// <summary>已解析并缓存的图标；为空时界面显示首字母占位。</summary>
+        /// <summary>图标未读取到或读取失败时使用的默认 Android 图标。</summary>
+        public ImageSource FallbackIcon
+        {
+            get { return FileIcons.GetPackageIcon(true); }
+        }
+
+        /// <summary>该应用的图标状态是否已有结论：已缓存图标，或已确定无法获取。</summary>
+        public bool IconSettled { get; set; }
+
+        /// <summary>已解析并缓存的图标；为空时界面显示默认 Android 图标。</summary>
         public ImageSource Icon
         {
             get { return _icon; }

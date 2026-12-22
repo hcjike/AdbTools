@@ -223,6 +223,8 @@ namespace AdbTools.FileBrowser
             public bool IsSystem { get; set; }
             public bool HasCachedLabel { get; set; }
             public bool HasCachedIcon { get; set; }
+            public bool LabelSettled { get; set; }
+            public bool IconSettled { get; set; }
 
             public string Label
             {
@@ -1005,10 +1007,14 @@ namespace AdbTools.FileBrowser
                 var systemPackages = new HashSet<string>(systemNames, StringComparer.OrdinalIgnoreCase);
                 Dictionary<string, string> labels = null;
                 Dictionary<string, ImageSource> icons = null;
+                HashSet<string> resolvedLabels = null;
+                HashSet<string> failedIcons = null;
                 try
                 {
                     labels = AppLabelStore.GetLabels(_deviceKey, packages);
                     icons = AppIconStore.GetIcons(_deviceKey, packages);
+                    resolvedLabels = AppLabelStore.GetResolvedNames(_deviceKey, packages);
+                    failedIcons = AppLabelStore.GetIconFailed(_deviceKey, packages);
                 }
                 catch { }
 
@@ -1048,7 +1054,11 @@ namespace AdbTools.FileBrowser
                             Label = label,
                             Icon = icon,
                             HasCachedLabel = !string.IsNullOrEmpty(label),
-                            HasCachedIcon = hasIcon
+                            HasCachedIcon = hasIcon,
+                            LabelSettled = !string.IsNullOrEmpty(label)
+                                || (resolvedLabels != null && resolvedLabels.Contains(package)),
+                            IconSettled = hasIcon
+                                || (failedIcons != null && failedIcons.Contains(package))
                         };
                         items.Add(item);
                         _locateByPackage[package] = item;
@@ -1073,7 +1083,7 @@ namespace AdbTools.FileBrowser
             var pending = new List<AppInfo>();
             foreach (PackageLocateItem item in _locateAll)
             {
-                if (item.HasCachedLabel && item.HasCachedIcon) continue;
+                if (item.LabelSettled && item.IconSettled) continue;
                 if (string.IsNullOrEmpty(item.ApkPath)) continue;
                 pending.Add(new AppInfo
                 {
@@ -3883,11 +3893,13 @@ namespace AdbTools.FileBrowser
             Dictionary<string, string> labels;
             Dictionary<string, ImageSource> icons;
             HashSet<string> resolvedEmpty;
+            HashSet<string> failedIcons;
             try
             {
                 labels = AppLabelStore.GetLabels(_deviceKey, names);
                 icons = AppIconStore.GetIcons(_deviceKey, names);
                 resolvedEmpty = AppLabelStore.GetResolvedNames(_deviceKey, names);
+                failedIcons = AppLabelStore.GetIconFailed(_deviceKey, names);
             }
             catch
             {
@@ -3902,19 +3914,23 @@ namespace AdbTools.FileBrowser
             foreach (DeviceFileEntry entry in candidates)
             {
                 string label;
-                if (labels.TryGetValue(entry.PackageHint, out label) && !string.IsNullOrEmpty(label))
+                bool hasLabel = labels.TryGetValue(entry.PackageHint, out label) && !string.IsNullOrEmpty(label);
+                if (hasLabel)
                 {
                     entry.AppLabel = label;
                 }
 
                 ImageSource icon;
-                if (icons.TryGetValue(entry.PackageHint, out icon) && icon != null)
+                bool hasIcon = icons.TryGetValue(entry.PackageHint, out icon) && icon != null;
+                if (hasIcon)
                 {
                     entry.IconOverride = icon;
                 }
 
-                // 已知"确定没有名字"的不再重试，避免每次进目录都拉一遍 APK
-                if (string.IsNullOrEmpty(entry.AppLabel) && !resolvedEmpty.Contains(entry.PackageHint))
+                // 名称或图标任一未缓存且没有失败标记时才进待办，已缓存或确定拿不到的不再重复读取设备
+                bool labelSettled = hasLabel || resolvedEmpty.Contains(entry.PackageHint);
+                bool iconSettled = hasIcon || failedIcons.Contains(entry.PackageHint);
+                if (!labelSettled || !iconSettled)
                 {
                     pending.Add(entry.PackageHint);
                 }

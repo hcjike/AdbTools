@@ -22,25 +22,24 @@
             <Setter Property="Margin" Value="0,0,5,0"/>
         </Style>
 
-        <!-- 包名候选项：观感对齐全局下拉框（UserComboBox 的 ComboBoxItem），
-             只是不吃焦点（焦点必须留在输入框里，否则点击/方向键会打断输入） -->
+        <!-- 包名候选项：圆角行 + 图标徽标 + 主副标题，和文件管理的位置与收藏夹列表保持一致 -->
         <Style x:Key="PackageListItem" TargetType="ListBoxItem">
             <Setter Property="Focusable" Value="False"/>
             <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="MinHeight" Value="25"/>
+            <Setter Property="MinHeight" Value="42"/>
             <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
             <Setter Property="Foreground" Value="#FF1F2937"/>
-            <Setter Property="ToolTip" Value="{Binding}"/>
+            <Setter Property="ToolTip" Value="{Binding Package}"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ListBoxItem">
-                        <Grid Background="Transparent">
-                            <Border x:Name="itemBg" Background="Transparent" CornerRadius="4" Margin="2"/>
-                            <ContentPresenter Margin="12,6" HorizontalAlignment="Left" VerticalAlignment="Center"/>
-                        </Grid>
+                        <Border x:Name="itemBg" Background="Transparent" CornerRadius="7"
+                                Padding="8,6" Margin="1" SnapsToDevicePixels="True">
+                            <ContentPresenter HorizontalAlignment="Stretch" VerticalAlignment="Center"/>
+                        </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsSelected" Value="True">
-                                <Setter TargetName="itemBg" Property="Background" Value="#FFEFF6FF"/>
+                                <Setter TargetName="itemBg" Property="Background" Value="#FFEAF3FF"/>
                                 <Setter Property="Foreground" Value="#FF2A9FFF"/>
                             </Trigger>
                             <MultiTrigger>
@@ -49,13 +48,50 @@
                                     <Condition Property="IsMouseOver" Value="True"/>
                                 </MultiTrigger.Conditions>
                                 <Setter TargetName="itemBg" Property="Background" Value="#FFEFF6FF"/>
-                                <Setter Property="Foreground" Value="#FF2A9FFF"/>
                             </MultiTrigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
         </Style>
+
+        <!-- 应用下拉的一行：图标徽标、包名与说明 -->
+        <DataTemplate x:Key="PackageItemTemplate">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="34"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <Border x:Name="badge" Width="26" Height="26" CornerRadius="7"
+                        Background="#FFEAF3FF" VerticalAlignment="Center"
+                        HorizontalAlignment="Left">
+                    <Grid>
+                        <Image x:Name="appIcon" Source="{Binding Icon}" Width="20" Height="20"
+                               Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
+                        <Path x:Name="allIcon" Data="{StaticResource IconList}"
+                              Width="14" Height="14" Stretch="Uniform"
+                              Stroke="#FF0EA5E9" StrokeThickness="1.5"
+                              StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                              StrokeLineJoin="Round" Visibility="Collapsed"
+                              HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Grid>
+                </Border>
+                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding DisplayName}" FontSize="12.5" FontWeight="SemiBold"
+                               Foreground="#FF1F2937" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Text="{Binding Subtitle}" FontSize="10.5"
+                               Foreground="#FF94A3B8" Margin="0,1,0,0"
+                               TextTrimming="CharacterEllipsis"/>
+                </StackPanel>
+            </Grid>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding IsAll}" Value="True">
+                    <Setter TargetName="appIcon" Property="Visibility" Value="Collapsed"/>
+                    <Setter TargetName="allIcon" Property="Visibility" Value="Visible"/>
+                    <Setter TargetName="badge" Property="Background" Value="#FFE0F2FE"/>
+                </DataTrigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
 
         <!-- 通用按钮：白底 + 描边 + 圆角；悬停/按下用半透明遮罩统一加深，
              这样各色按钮共用一套模板，只靠颜色区分 -->
@@ -379,6 +415,7 @@
                        ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                        ScrollViewer.VerticalScrollBarVisibility="Auto"
                        ItemContainerStyle="{StaticResource PackageListItem}"
+                       ItemTemplate="{StaticResource PackageItemTemplate}"
                        SelectionChanged="ProcessList_SelectionChanged"/>
           </customcontrol:MenuCard>
       </Canvas>

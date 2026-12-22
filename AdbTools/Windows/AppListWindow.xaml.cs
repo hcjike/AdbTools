@@ -673,6 +673,8 @@ namespace AdbTools.Windows
                 AppLabelStore.GetResolvedNames(_deviceKey, entries.Select(x => x.Key));
             Dictionary<string, ImageSource> cachedIcons =
                 AppIconStore.GetIcons(_deviceKey, entries.Select(x => x.Key));
+            HashSet<string> failedIcons =
+                AppLabelStore.GetIconFailed(_deviceKey, entries.Select(x => x.Key));
 
             // 清掉这台设备上已经卸载/不再出现的包的缓存行与无人引用的图标，
             // 有删除时再压缩数据库，避免库文件只增不减
@@ -742,12 +744,14 @@ namespace AdbTools.Windows
                     app.IsService = cachedService;
                 }
 
-                // 已缓存的图标直接用，没有则显示占位，等后台解析补齐
+                // 已缓存的图标直接用；没有则显示默认 Android 图标，等后台解析补齐
                 ImageSource icon;
-                if (cachedIcons.TryGetValue(entry.Key, out icon))
+                bool hasCachedIcon = cachedIcons.TryGetValue(entry.Key, out icon) && icon != null;
+                if (hasCachedIcon)
                 {
                     app.Icon = icon;
                 }
+                app.IconSettled = hasCachedIcon || failedIcons.Contains(entry.Key);
 
                 _apps.Add(app);
             }
@@ -875,7 +879,8 @@ namespace AdbTools.Windows
             // 已卸载的应用不参与自动解析：先恢复才有意义，避免白拉几百 MB 资源
             // 版本首次引入时旧缓存没有该列，VersionName 为 null 的应用也解析一次（写入后不再重复）
             List<AppInfo> pending = _apps
-                .Where(a => !a.IsUninstalled && (!a.NameResolved || a.VersionName == null))
+                .Where(a => !a.IsUninstalled
+                    && (!a.NameResolved || a.VersionName == null || !a.IconSettled))
                 .ToList();
             if (pending.Count == 0)
             {
@@ -935,6 +940,7 @@ namespace AdbTools.Windows
             if (image != null)
             {
                 app.Icon = image;
+                app.IconSettled = true;
             }
         }
 
