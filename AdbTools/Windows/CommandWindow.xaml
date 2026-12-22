@@ -537,6 +537,17 @@
                                     <TextBlock Text="执行" VerticalAlignment="Center"/>
                                 </StackPanel>
                             </Button>
+                            <Button x:Name="stopButton" Height="32" Padding="18,0" Margin="8,0,0,0"
+                                    Style="{StaticResource UserButtonStyle}"
+                                    Background="#FFDC2626" Foreground="White"
+                                    IsEnabled="False" Click="Stop_Click"
+                                    ToolTip="结束当前命令并终止进程">
+                                <StackPanel Orientation="Horizontal">
+                                    <Path Style="{StaticResource MenuIconInlinePath}" Data="{StaticResource IconStop}"
+                                          Margin="0,0,6,0" VerticalAlignment="Center"/>
+                                    <TextBlock Text="停止" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
                         </StackPanel>
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                             <Button Height="32"

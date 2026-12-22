@@ -5,6 +5,7 @@ using System.Globalization;
 using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -12,6 +13,7 @@ using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Shapes;
+using System.Windows.Threading;
 
 using AdbTools;
 using AdbTools.bean;
@@ -81,6 +83,24 @@ namespace AdbTools.Windows
 
         /// <summary>输出上限：超出后从头部丢弃，避免 logcat 这类命令把界面拖慢。</summary>
         private const int MaxOutputChars = 400 * 1024;
+
+        /// <summary>显示行数上限：控制文档里的 Inline 数量，dumpsys 这类海量输出不会拖死界面。</summary>
+        private const int MaxOutputLines = 4000;
+
+        /// <summary>自动滚动到末尾的节流间隔，避免每行都触发一次滚动排版。</summary>
+        private const int ScrollThrottleMs = 100;
+
+        /// <summary>文档宽度重算的节流间隔，避免每遇到一行更长的文本就重排整个文档。</summary>
+        private const int WidthThrottleMs = 200;
+
+        /// <summary>输出渲染定时器的间隔：按帧推进，避免 UI 线程被连续回调占满。</summary>
+        private const int RenderIntervalMs = 60;
+
+        /// <summary>每帧最多渲染的行数，保证输入事件能及时插入。</summary>
+        private const int MaxLinesPerFrame = 300;
+
+        /// <summary>每帧最多渲染的字符数，避免超长行一次占满 UI 线程。</summary>
+        private const int MaxCharsPerFrame = 64 * 1024;
 
         /// <summary>历史记录条数与配置里的分隔符（tab 不会出现在单行命令里）。</summary>
         private const int MaxHistory = 30;
@@ -163,6 +183,12 @@ namespace AdbTools.Windows
         private int _historyIndex = -1;
         private bool _busy;
 
+        /// <summary>正在执行命令的取消源，停止按钮与关闭窗口时触发。</summary>
+        private CancellationTokenSource _cancelSource;
+
+        /// <summary>用户是否点了停止：用于把取消结果与真正的执行失败区分开。</summary>
+        private bool _stopRequested;
+
         /// <summary>按下常用命令按钮时弹层是否已展开：StaysOpen=false 会先自动关闭，点击需据此判断是收起还是重新打开。</summary>
         private bool _presetOpenOnPress;
 
@@ -179,6 +205,29 @@ namespace AdbTools.Windows
 
         /// <summary>当前最长的一行，用来把文档宽度收紧到刚好容纳，避免永远显示横向滚动条。</summary>
         private string _longestLine = string.Empty;
+
+        /// <summary>当前显示的行数，用于按行数裁剪。</summary>
+        private int _displayLineCount;
+
+        /// <summary>是否出现了更长的行，需要重算文档宽度。</summary>
+        private bool _longestLineDirty;
+
+        /// <summary>上次滚动到末尾与重算宽度的时间，用于节流。</summary>
+        private int _lastScrollTick;
+        private int _lastWidthTick;
+
+        /// <summary>后台推来的原始输出，由渲染定时器按帧消费。</summary>
+        private readonly StringBuilder _pendingOutput = new StringBuilder();
+
+        /// <summary>渲染定时器：分帧把缓冲渲染到文档，避免 UI 线程长时间被占满。</summary>
+        private DispatcherTimer _renderTimer;
+
+        /// <summary>命令是否已结束、等待缓冲渲染完后收尾。</summary>
+        private bool _pendingFinish;
+        private string _pendingFinishError;
+
+        /// <summary>窗口已关闭：后台回调不应再启动渲染或操作界面。</summary>
+        private bool _windowClosed;
 
         private readonly Stopwatch _stopwatch = new Stopwatch();
 
@@ -222,6 +271,13 @@ namespace AdbTools.Windows
             // 初始化完成后才允许超时下拉把选择写回配置，避免打开窗口就产生一次写入
             _loadingSettings = false;
             UpdateStatus("就绪，Ctrl+Enter 执行", NormalBrush);
+
+            Closed += (s, e) =>
+            {
+                _windowClosed = true;
+                CancelRunning();
+                StopRenderTimer();
+            };
         }
 
         /// <summary>同一台设备只保留一个命令台窗口，重复打开带到前台。</summary>
@@ -1066,9 +1122,17 @@ namespace AdbTools.Windows
             }
 
             _busy = true;
+            _stopRequested = false;
+            _pendingFinish = false;
+            _pendingFinishError = null;
             runButton.IsEnabled = false;
+            stopButton.IsEnabled = true;
             ResetOutput();
             _stopwatch.Restart();
+            StartRenderTimer();
+
+            _cancelSource = new CancellationTokenSource();
+            CancellationToken token = _cancelSource.Token;
 
             CommandMode mode = CurrentMode();
             string[] fullCommands = new string[commands.Count];
@@ -1085,13 +1149,43 @@ namespace AdbTools.Windows
             CmdExecutor.ExecuteCommandStreamingAsync(
                 fullCommands,
                 AppendOutput,
-                result => FinishRun(null),
+                result => OnRunFinished(null),
                 err =>
                 {
-                    FinishRun(err);
+                    OnRunFinished(err);
                     return true;
                 },
-                SelectedTimeoutSeconds());
+                SelectedTimeoutSeconds(),
+                token);
+        }
+
+        /// <summary>停止当前命令：取消后台执行，进程树由 CmdExecutor 结束。</summary>
+        private void Stop_Click(object sender, RoutedEventArgs e)
+        {
+            if (!_busy) return;
+
+            _stopRequested = true;
+            stopButton.IsEnabled = false;
+            UpdateStatus("正在停止…", NormalBrush);
+
+            CancellationTokenSource source = _cancelSource;
+            if (source != null)
+            {
+                try { source.Cancel(); } catch { }
+            }
+        }
+
+        /// <summary>窗口关闭时取消仍在执行的命令，避免后台线程继续往已关闭的窗口推输出。</summary>
+        private void CancelRunning()
+        {
+            if (!_busy) return;
+
+            _stopRequested = true;
+            CancellationTokenSource source = _cancelSource;
+            if (source != null)
+            {
+                try { source.Cancel(); } catch { }
+            }
         }
 
         /// <summary>与 modeBox 下拉顺序对应的执行方式。</summary>
@@ -1268,8 +1362,11 @@ namespace AdbTools.Windows
         private void ResetOutput()
         {
             _plainOutput.Clear();
+            _pendingOutput.Clear();
             _lineBuffer.Clear();
             _longestLine = string.Empty;
+            _displayLineCount = 0;
+            _longestLineDirty = false;
             if (_outputParagraph != null) _outputParagraph.Inlines.Clear();
             UpdatePageWidth();
         }
@@ -1312,34 +1409,128 @@ namespace AdbTools.Windows
         }
 
         /// <summary>
-        /// 流式输出按行着色：识别为日志的行按日志级别上色，普通指令输出保持默认绿色，
-        /// 匹配到失败特征的行标红。流式回调不保证整行，未收到换行的内容先留在缓冲里，凑满一行再上屏。
+        /// 流式回调只把原始输出放进缓冲，真正的解析、着色与渲染交给渲染定时器按帧完成，
+        /// 避免后台推送快于 UI 渲染时把消息队列和 UI 线程一起拖死。
         /// </summary>
         private void AppendOutput(string chunk)
         {
             if (string.IsNullOrEmpty(chunk)) return;
 
-            _lineBuffer.Append(chunk);
+            _pendingOutput.Append(chunk);
 
-            int newline;
-            while ((newline = IndexOfNewline(_lineBuffer)) >= 0)
+            // 极端情况下渲染长期落后，限制缓冲体积，丢弃最旧的部分
+            const int maxPending = 4 * 1024 * 1024;
+            if (_pendingOutput.Length > maxPending)
             {
-                string line = _lineBuffer.ToString(0, newline);
-                _lineBuffer.Remove(0, newline + 1);
+                _pendingOutput.Remove(0, _pendingOutput.Length - maxPending / 2);
+            }
+        }
+
+        /// <summary>命令执行结束（成功或失败）时只登记结果，由渲染定时器在缓冲清空后收尾。</summary>
+        private void OnRunFinished(string error)
+        {
+            if (_windowClosed) return;
+
+            _pendingFinish = true;
+            _pendingFinishError = error;
+            StartRenderTimer();
+        }
+
+        private void StartRenderTimer()
+        {
+            if (_renderTimer == null)
+            {
+                _renderTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(RenderIntervalMs) };
+                _renderTimer.Tick += RenderTimer_Tick;
+            }
+            if (!_renderTimer.IsEnabled) _renderTimer.Start();
+        }
+
+        private void StopRenderTimer()
+        {
+            if (_renderTimer != null) _renderTimer.Stop();
+        }
+
+        private void RenderTimer_Tick(object sender, EventArgs e)
+        {
+            RenderPendingLines();
+
+            if (!_pendingFinish) return;
+            if (_pendingOutput.Length > 0) return;
+            // 还有完整行没渲染完，下一帧继续
+            if (IndexOfNewline(_lineBuffer) >= 0) return;
+
+            string error = _pendingFinishError;
+            _pendingFinish = false;
+            _pendingFinishError = null;
+            StopRenderTimer();
+            FinishRun(error);
+        }
+
+        /// <summary>每帧从缓冲里取有限的行渲染到文档，让输入事件有机会插入。</summary>
+        private void RenderPendingLines()
+        {
+            if (_pendingOutput.Length > 0)
+            {
+                _lineBuffer.Append(_pendingOutput.ToString());
+                _pendingOutput.Clear();
+            }
+
+            int length = _lineBuffer.Length;
+            if (length == 0) return;
+
+            int linesRendered = 0;
+            int charsRendered = 0;
+            int consumed = 0;
+
+            while (consumed < length && linesRendered < MaxLinesPerFrame && charsRendered < MaxCharsPerFrame)
+            {
+                int newline = -1;
+                for (int i = consumed; i < length; i++)
+                {
+                    if (_lineBuffer[i] == '\n')
+                    {
+                        newline = i;
+                        break;
+                    }
+                }
+                if (newline < 0) break;
+
+                int lineLength = newline - consumed;
+                string line = _lineBuffer.ToString(consumed, lineLength);
                 if (line.EndsWith("\r", StringComparison.Ordinal))
                 {
                     line = line.Substring(0, line.Length - 1);
                 }
+                line = StripAnsiControl(line);
 
                 AppendLine(line, BrushForLine(line));
+                charsRendered += lineLength + 1;
+                linesRendered++;
+                consumed = newline + 1;
             }
 
-            // 长时间没有换行的输出（例如进度条）不能一直攒在内存里
-            if (_lineBuffer.Length > 4096)
+            // 长时间没有换行的超长尾部单独成行，避免一直攒在缓冲里
+            if (consumed < length && linesRendered < MaxLinesPerFrame)
             {
-                string partial = _lineBuffer.ToString();
-                _lineBuffer.Clear();
-                AppendLine(partial, BrushForLine(partial));
+                int tailLength = length - consumed;
+                if (tailLength > 4096)
+                {
+                    string partial = StripAnsiControl(_lineBuffer.ToString(consumed, tailLength));
+                    AppendLine(partial, BrushForLine(partial));
+                    consumed = length;
+                    linesRendered++;
+                }
+            }
+
+            if (consumed > 0)
+            {
+                _lineBuffer.Remove(0, consumed);
+            }
+
+            if (linesRendered > 0)
+            {
+                FinishOutputBatch();
             }
         }
 
@@ -1350,6 +1541,76 @@ namespace AdbTools.Windows
                 if (builder[i] == '\n') return i;
             }
             return -1;
+        }
+
+        /// <summary>
+        /// 剥离终端控制序列：设备上的 top 等交互式命令会输出 ESC[ 开头的 CSI 序列
+        /// 与 ESC] 开头的 OSC 序列，纯文本控件不解析它们，直接显示就是乱码。
+        /// </summary>
+        private static string StripAnsiControl(string line)
+        {
+            if (string.IsNullOrEmpty(line) || line.IndexOf('\u001b') < 0) return line;
+
+            StringBuilder builder = new StringBuilder(line.Length);
+            int i = 0;
+            while (i < line.Length)
+            {
+                char c = line[i];
+                if (c != '\u001b')
+                {
+                    builder.Append(c);
+                    i++;
+                    continue;
+                }
+
+                i++;
+                if (i >= line.Length) break;
+
+                char next = line[i];
+                if (next == '[')
+                {
+                    // CSI：参数与中间字节之后，遇到 0x40-0x7E 的结束字节为止
+                    i++;
+                    while (i < line.Length)
+                    {
+                        char ch = line[i];
+                        i++;
+                        if (ch >= '\u0040' && ch <= '\u007e') break;
+                    }
+                }
+                else if (next == ']')
+                {
+                    // OSC：以 BEL 或 ESC \ 结束
+                    i++;
+                    while (i < line.Length)
+                    {
+                        char ch = line[i];
+                        if (ch == '\u0007')
+                        {
+                            i++;
+                            break;
+                        }
+                        if (ch == '\u001b' && i + 1 < line.Length && line[i + 1] == '\\')
+                        {
+                            i += 2;
+                            break;
+                        }
+                        i++;
+                    }
+                }
+                else if (next == '(' || next == ')' || next == '*' || next == '+' || next == '#')
+                {
+                    // 字符集选择这类三字节序列
+                    i += 2;
+                }
+                else
+                {
+                    // 其余两字节 ESC 序列
+                    i++;
+                }
+            }
+
+            return builder.ToString();
         }
 
         /// <summary>
@@ -1393,12 +1654,34 @@ namespace AdbTools.Windows
             if (text.Length > _longestLine.Length)
             {
                 _longestLine = text;
-                UpdatePageWidth();
+                _longestLineDirty = true;
             }
 
             _plainOutput.AppendLine(text);
-            TrimOutput();
-            outputBox.ScrollToEnd();
+            _displayLineCount++;
+        }
+
+        /// <summary>
+        /// 一个 chunk 的所有行都追加完之后统一收尾：裁剪、更新宽度、滚动。
+        /// 逐行做这些会反复触发布局，海量输出时会拖死 UI。
+        /// </summary>
+        private void FinishOutputBatch()
+        {
+            TrimOutputIfNeeded();
+
+            int now = Environment.TickCount;
+            if (_longestLineDirty && unchecked(now - _lastWidthTick) >= WidthThrottleMs)
+            {
+                _longestLineDirty = false;
+                _lastWidthTick = now;
+                UpdatePageWidth();
+            }
+
+            if (unchecked(now - _lastScrollTick) >= ScrollThrottleMs)
+            {
+                _lastScrollTick = now;
+                outputBox.ScrollToEnd();
+            }
         }
 
         /// <summary>把还没等到换行的尾巴也显示出来，结束时调用。</summary>
@@ -1406,7 +1689,7 @@ namespace AdbTools.Windows
         {
             if (_lineBuffer.Length == 0) return;
 
-            string partial = _lineBuffer.ToString();
+            string partial = StripAnsiControl(_lineBuffer.ToString());
             _lineBuffer.Clear();
             AppendLine(partial, BrushForLine(partial));
         }
@@ -1420,7 +1703,7 @@ namespace AdbTools.Windows
             bool first = true;
             foreach (string raw in lines)
             {
-                string line = raw.Trim();
+                string line = StripAnsiControl(raw.Trim());
                 if (line.Length == 0) continue;
 
                 AppendLine((first ? "[错误] " : string.Empty) + line, OutputErrorBrush);
@@ -1433,33 +1716,58 @@ namespace AdbTools.Windows
             }
         }
 
-        /// <summary>超过上限后保留尾部四分之三并重置文档，颜色只在截断这一次丢失。</summary>
-        private void TrimOutput()
+        /// <summary>
+        /// 超过行数或字符上限后从头部成批丢弃并重建文档。
+        /// 一次丢掉一半左右，避免每来一行就重建一次文档。
+        /// </summary>
+        private void TrimOutputIfNeeded()
         {
-            if (_plainOutput.Length <= MaxOutputChars) return;
+            bool tooManyLines = _displayLineCount > MaxOutputLines;
+            bool tooManyChars = _plainOutput.Length > MaxOutputChars;
+            if (!tooManyLines && !tooManyChars) return;
 
-            int keep = MaxOutputChars * 3 / 4;
-            string tail = _plainOutput.ToString(_plainOutput.Length - keep, keep);
-            int newline = tail.IndexOf('\n');
-            if (newline >= 0) tail = tail.Substring(newline + 1);
+            int keepLines = MaxOutputLines / 2;
+            string text;
+            if (tooManyChars)
+            {
+                int keepChars = MaxOutputChars * 3 / 4;
+                text = _plainOutput.ToString(_plainOutput.Length - keepChars, keepChars);
+                int newline = text.IndexOf('\n');
+                if (newline >= 0) text = text.Substring(newline + 1);
+            }
+            else
+            {
+                text = _plainOutput.ToString();
+            }
 
-            ResetOutput();
+            string[] lines = text.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+            int start = lines.Length > keepLines ? lines.Length - keepLines : 0;
+
+            // 清空文档与镜像，保留 _lineBuffer 里尚未凑成整行的尾部
+            _plainOutput.Clear();
+            _longestLine = string.Empty;
+            _displayLineCount = 0;
+            if (_outputParagraph != null) _outputParagraph.Inlines.Clear();
 
             const string notice = "…（输出过多，前半段已丢弃）";
             _outputParagraph.Inlines.Add(new Run(notice) { Foreground = OutputTextBrush });
             _outputParagraph.Inlines.Add(new LineBreak());
             _plainOutput.AppendLine(notice);
+            _displayLineCount = 1;
 
-            foreach (string line in tail.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+            for (int i = start; i < lines.Length; i++)
             {
+                string line = lines[i];
                 // 重建时按日志级别重新着色，别把之前标红 / 标黄的行统一刷成默认色
                 _outputParagraph.Inlines.Add(new Run(line) { Foreground = BrushForLine(line) });
                 _outputParagraph.Inlines.Add(new LineBreak());
                 _plainOutput.AppendLine(line);
+                _displayLineCount++;
 
                 if (line.Length > _longestLine.Length) _longestLine = line;
             }
 
+            _longestLineDirty = false;
             UpdatePageWidth();
         }
 
@@ -1490,12 +1798,33 @@ namespace AdbTools.Windows
         {
             FlushPendingLine();
 
+            // 收尾时强制刷新宽度与滚动，避免被节流吞掉最后一次更新
+            _longestLineDirty = false;
+            UpdatePageWidth();
+            outputBox.ScrollToEnd();
+
             _stopwatch.Stop();
             _busy = false;
             runButton.IsEnabled = true;
+            stopButton.IsEnabled = false;
+
+            CancellationTokenSource source = _cancelSource;
+            _cancelSource = null;
+            if (source != null)
+            {
+                try { source.Dispose(); } catch { }
+            }
+
+            bool stopped = _stopRequested;
+            _stopRequested = false;
+
             elapsedText.Text = "用时 " + _stopwatch.Elapsed.TotalSeconds.ToString("0.0") + " 秒";
 
-            if (string.IsNullOrWhiteSpace(error))
+            if (stopped)
+            {
+                UpdateStatus("已停止", NormalBrush);
+            }
+            else if (string.IsNullOrWhiteSpace(error))
             {
                 UpdateStatus("执行完成", OkBrush);
             }
