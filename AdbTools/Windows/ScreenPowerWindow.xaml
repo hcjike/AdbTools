@@ -4,11 +4,129 @@
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         mc:Ignorable="d"
-        Title="屏幕与电源" FontSize="13" Width="416"
+        Title="屏幕与电源" FontSize="13" Width="436"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         ResizeMode="NoResize" SizeToContent="Height"
         WindowStartupLocation="CenterScreen" ShowInTaskbar="True"
-        UseLayoutRounding="True" Loaded="Window_Loaded" PreviewKeyDown="Window_PreviewKeyDown">
+        UseLayoutRounding="True" Loaded="Window_Loaded" PreviewKeyDown="Window_PreviewKeyDown"
+        Closing="Window_Closing">
+    <Window.Resources>
+        <!-- 旋转角度按钮：四个等宽选项，选中项为实心主题蓝，与主界面分段按钮风格一致 -->
+        <Style x:Key="AngleRadioStyle" TargetType="{x:Type RadioButton}">
+            <Setter Property="Height" Value="46"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Foreground" Value="#FF374151"/>
+            <Setter Property="Background" Value="White"/>
+            <Setter Property="BorderBrush" Value="#FFD1D5DB"/>
+            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="{x:Type RadioButton}">
+                        <Border x:Name="bg" CornerRadius="5" Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1"
+                                SnapsToDevicePixels="True">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="bg" Property="Opacity" Value="0.85"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="bg" Property="Opacity" Value="0.7"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="IsChecked" Value="True">
+                    <Setter Property="Foreground" Value="White"/>
+                    <Setter Property="Background" Value="#FF2A9FFF"/>
+                    <Setter Property="BorderBrush" Value="#FF2A9FFF"/>
+                    <Setter Property="FontWeight" Value="SemiBold"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="PowerActionButtonStyle" TargetType="{x:Type Button}"
+               BasedOn="{StaticResource DialogSecondaryButtonStyle}">
+            <Setter Property="Height" Value="30"/>
+            <Setter Property="MinWidth" Value="0"/>
+            <Setter Property="Padding" Value="10,0"/>
+            <Setter Property="FontSize" Value="12.5"/>
+        </Style>
+
+        <!-- 亮度步进按钮用 RepeatButton：单击步进 1，按住连续步进；禁用时不抢焦点，方便快速连点 -->
+        <Style x:Key="BrightnessStepButtonStyle" TargetType="{x:Type RepeatButton}">
+            <Setter Property="Width" Value="30"/>
+            <Setter Property="Height" Value="28"/>
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="FontSize" Value="16"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="#FF374151"/>
+            <Setter Property="Background" Value="White"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="{x:Type RepeatButton}">
+                        <Border x:Name="border" CornerRadius="5" Background="{TemplateBinding Background}"
+                                BorderBrush="#FFD1D5DB" BorderThickness="1"
+                                Padding="{TemplateBinding Padding}" SnapsToDevicePixels="True">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="border" Property="Background" Value="#FFF3F4F6"/>
+                                <Setter TargetName="border" Property="BorderBrush" Value="#FF9CA3AF"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="border" Property="Background" Value="#FFE5E7EB"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="border" Property="Background" Value="#FFF3F4F6"/>
+                                <Setter Property="Foreground" Value="#FF9CA3AF"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- 分组卡片与行标签：每一项由独立卡片承载，行内左侧固定宽度标签与右侧控件一一对应 -->
+        <Style x:Key="SectionCardStyle" TargetType="{x:Type Border}">
+            <Setter Property="Background" Value="White"/>
+            <Setter Property="BorderBrush" Value="#FFE5E7EB"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="8"/>
+            <Setter Property="Padding" Value="12,10"/>
+            <Setter Property="SnapsToDevicePixels" Value="True"/>
+        </Style>
+        <Style x:Key="SectionTitleStyle" TargetType="{x:Type TextBlock}">
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="#FF1F2937"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+        <Style x:Key="RowLabelStyle" TargetType="{x:Type TextBlock}">
+            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="Foreground" Value="#FF4B5563"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+        <Style x:Key="RowHintStyle" TargetType="{x:Type TextBlock}">
+            <Setter Property="FontSize" Value="11.5"/>
+            <Setter Property="Foreground" Value="#FF6B7280"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+        </Style>
+        <Style x:Key="CardDividerStyle" TargetType="{x:Type Rectangle}">
+            <Setter Property="Height" Value="1"/>
+            <Setter Property="Fill" Value="#FFEEF0F3"/>
+            <Setter Property="SnapsToDevicePixels" Value="True"/>
+        </Style>
+    </Window.Resources>
 
     <!-- 外层留出 16px 给投影，否则阴影会被透明窗口边缘裁掉 -->
     <Grid Margin="16">
@@ -36,79 +154,280 @@
                                    TextTrimming="CharacterEllipsis" Margin="0,0,32,0"/>
                         <Button x:Name="closeButton" Style="{StaticResource WindowCloseButton}"
                                 HorizontalAlignment="Right" VerticalAlignment="Center"
-                                ToolTip="关闭" Click="cancelButton_Click">
+                                ToolTip="关闭" Click="closeButton_Click">
                             <Path Style="{StaticResource WindowIconClose}"/>
                         </Button>
                     </Grid>
                 </Border>
 
                 <StackPanel Grid.Row="1" Margin="14,12,14,12">
-                    <!-- 提示区：说明取值来源与生效方式 -->
+                    <!-- 提示区：说明当前设备与实时生效方式 -->
                     <Border x:Name="hintBorder" Background="#FFF1F6FF" BorderBrush="#FFDCE8FF" BorderThickness="1"
-                            CornerRadius="6" Padding="10,8" Margin="0,0,0,14">
+                            CornerRadius="6" Padding="10,8" Margin="0,0,0,12">
                         <TextBlock x:Name="hintText" FontSize="12.5" Foreground="#FF1F2937"
                                    TextWrapping="Wrap" LineHeight="19"/>
                     </Border>
 
-                    <!-- 亮度 -->
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto"/>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="Auto"/>
-                        </Grid.ColumnDefinitions>
-                        <TextBlock Grid.Column="0" Text="亮度" FontSize="12" Foreground="#FF374151"
-                                   VerticalAlignment="Center" Margin="0,0,10,0"/>
-                        <Slider x:Name="brightnessSlider" Grid.Column="1" Minimum="0" Maximum="255"
-                                SmallChange="1" LargeChange="16" VerticalAlignment="Center"
-                                IsSnapToTickEnabled="True" TickFrequency="1"
-                                ValueChanged="brightnessSlider_ValueChanged"/>
-                        <TextBlock x:Name="brightnessValueText" Grid.Column="2" Width="46" FontSize="12"
-                                   Foreground="#FF374151" TextAlignment="Right" VerticalAlignment="Center"/>
-                    </Grid>
+                    <StackPanel x:Name="contentPanel">
+                        <!-- 亮度：滑块步进与自动亮度两项由独立卡片承载 -->
+                        <Border Style="{StaticResource SectionCardStyle}">
+                            <StackPanel>
+                                <TextBlock Text="亮度" Style="{StaticResource SectionTitleStyle}"/>
+                                <Grid Margin="0,8,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="72"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="屏幕亮度" Style="{StaticResource RowLabelStyle}"/>
+                                    <Grid Grid.Column="1">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <RepeatButton x:Name="brightnessDownButton" Grid.Column="0" Content="−"
+                                                      Style="{StaticResource BrightnessStepButtonStyle}"
+                                                      Delay="350" Interval="80"
+                                                      Margin="0,0,6,0" ToolTip="亮度 −1，按住连续调低"
+                                                      Click="brightnessDownButton_Click"/>
+                                        <Slider x:Name="brightnessSlider" Grid.Column="1" Minimum="0" Maximum="255"
+                                                SmallChange="1" LargeChange="16" VerticalAlignment="Center"
+                                                IsSnapToTickEnabled="True" TickFrequency="1"
+                                                ValueChanged="brightnessSlider_ValueChanged"/>
+                                        <RepeatButton x:Name="brightnessUpButton" Grid.Column="2" Content="+"
+                                                      Style="{StaticResource BrightnessStepButtonStyle}"
+                                                      Delay="350" Interval="80"
+                                                      Margin="6,0,0,0" ToolTip="亮度 +1，按住连续调高"
+                                                      Click="brightnessUpButton_Click"/>
+                                        <TextBlock x:Name="brightnessValueText" Grid.Column="3" Width="44" Margin="8,0,0,0"
+                                                   FontSize="12" Foreground="#FF374151" TextAlignment="Right"
+                                                   VerticalAlignment="Center"/>
+                                    </Grid>
+                                </Grid>
+                                <Rectangle Style="{StaticResource CardDividerStyle}" Margin="0,10,0,8"/>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="72"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="亮度模式" Style="{StaticResource RowLabelStyle}"/>
+                                    <CheckBox x:Name="autoBrightnessCheck" Grid.Column="1" Content="自动调节亮度" FontSize="12.5"
+                                              Foreground="#FF374151" VerticalAlignment="Center"
+                                              Click="autoBrightnessCheck_Click"/>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
 
-                    <CheckBox x:Name="autoBrightnessCheck" Content="自动调节亮度" FontSize="12.5"
-                              Foreground="#FF374151" Margin="0,8,0,0" Click="autoBrightnessCheck_Click"/>
+                        <!-- 休眠与旋转：休眠时间、自动旋转、旋转角度三项 -->
+                        <Border Style="{StaticResource SectionCardStyle}" Margin="0,10,0,0">
+                            <StackPanel>
+                                <TextBlock Text="休眠与旋转" Style="{StaticResource SectionTitleStyle}"/>
+                                <Grid Margin="0,8,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="72"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="休眠时间" Style="{StaticResource RowLabelStyle}"/>
+                                    <ComboBox x:Name="timeoutBox" Grid.Column="1" Height="30"
+                                              Style="{StaticResource UserComboBox}" IsEditable="False"
+                                              SelectionChanged="timeoutBox_SelectionChanged"/>
+                                </Grid>
+                                <Rectangle Style="{StaticResource CardDividerStyle}" Margin="0,10,0,8"/>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="72"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="自动旋转" Style="{StaticResource RowLabelStyle}"/>
+                                    <CheckBox x:Name="autoRotateCheck" Grid.Column="1"
+                                              Content="允许屏幕自动旋转（关闭后锁定当前方向）" FontSize="12.5"
+                                              Foreground="#FF374151" VerticalAlignment="Center"
+                                              Click="autoRotateCheck_Click"/>
+                                </Grid>
+                                <Rectangle Style="{StaticResource CardDividerStyle}" Margin="0,10,0,8"/>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="72"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/>
+                                    </Grid.RowDefinitions>
+                                    <TextBlock Grid.Column="0" Grid.Row="0" Text="旋转角度" Style="{StaticResource RowLabelStyle}"/>
+                                    <Grid Grid.Column="1" Grid.Row="0">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <!-- 参考实心手机图标：整机圆角矩形 + 挖空屏幕、听筒槽、底部圆形 Home 键；
+                                             挖空部分取按钮底色，选中为白图标蓝底，未选中为深灰图标白底，按整数坐标绘制保持清晰 -->
+                                        <RadioButton x:Name="rotation0Button" Grid.Column="0" Tag="0"
+                                                     GroupName="ScreenRotation" Style="{StaticResource AngleRadioStyle}"
+                                                     Margin="0,0,6,0" ToolTip="0° · 正向竖屏"
+                                                     Click="rotationButton_Click">
+                                            <Canvas Width="28" Height="38" SnapsToDevicePixels="True">
+                                                <Border Canvas.Left="3" Canvas.Top="1" Width="22" Height="36"
+                                                        CornerRadius="5.5" SnapsToDevicePixels="True"
+                                                        Background="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type RadioButton}}}"/>
+                                                <Border Canvas.Left="6" Canvas.Top="7" Width="16" Height="22"
+                                                        CornerRadius="2.5" SnapsToDevicePixels="True"
+                                                        Background="{Binding Background, RelativeSource={RelativeSource AncestorType={x:Type RadioButton}}}"/>
+                                                <Border Canvas.Left="12" Canvas.Top="3" Width="4" Height="2"
+                                                        CornerRadius="1"
+                                                        Background="{Binding Background, RelativeSource={RelativeSource AncestorType={x:Type RadioButton}}}"/>
+                                                <Border Canvas.Left="12" Canvas.Top="31" Width="4" Height="4"
+                                                        CornerRadius="2"
+                                                        Background="{Binding Background, RelativeSource={RelativeSource AncestorType={x:Type RadioButton}}}"/>
+                                            </Canvas>
+                                        </RadioButton>
+                                        <RadioButton x:Name="rotation90Button" Grid.Column="1" Tag="1"
+                                                     GroupName="ScreenRotation" Style="{StaticResource AngleRadioStyle}"
+                                                     Margin="0,0,6,0" ToolTip="90° · 左横屏"
+                                                     Click="rotationButton_Click">
+                                            <Canvas Width="28" Height="38" SnapsToDevicePixels="True"
+                                                    RenderTransformOrigin="0.5,0.5">
+                                                <Canvas.RenderTransform>
+                                                    <RotateTransform Angle="270"/>
+                                                </Canvas.RenderTransform>
+                                                <Border Canvas.Left="3" Canvas.Top="1" Width="22" Height="36"
+                                                        CornerRadius="5.5" SnapsToDevicePixels="True"
+                                                        Background="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type RadioButton}}}"/>
+                                                <Border Canvas.Left="6" Canvas.Top="7" Width="16" Height="22"
+                                                        CornerRadius="2.5" SnapsToDevicePixels="True"
+                                                        Background="{Binding Background, RelativeSource={RelativeSource AncestorType={x:Type RadioButton}}}"/>
+                                                <Border Canvas.Left="12" Canvas.Top="3" Width="4" Height="2"
+                                                        CornerRadius="1"
+                                                        Background="{Binding Background, RelativeSource={RelativeSource AncestorType={x:Type RadioButton}}}"/>
+                                                <Border Canvas.Left="12" Canvas.Top="31" Width="4" Height="4"
+                                                        CornerRadius="2"
+                                                        Background="{Binding Background, RelativeSource={RelativeSource AncestorType={x:Type RadioButton}}}"/>
+                                            </Canvas>
+                                        </RadioButton>
+                                        <RadioButton x:Name="rotation180Button" Grid.Column="2" Tag="2"
+                                                     GroupName="ScreenRotation" Style="{StaticResource AngleRadioStyle}"
+                                                     Margin="0,0,6,0" ToolTip="180° · 倒置竖屏"
+                                                     Click="rotationButton_Click">
+                                            <Canvas Width="28" Height="38" SnapsToDevicePixels="True"
+                                                    RenderTransformOrigin="0.5,0.5">
+                                                <Canvas.RenderTransform>
+                                                    <RotateTransform Angle="180"/>
+                                                </Canvas.RenderTransform>
+                                                <Border Canvas.Left="3" Canvas.Top="1" Width="22" Height="36"
+                                                        CornerRadius="5.5" SnapsToDevicePixels="True"
+                                                        Background="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type RadioButton}}}"/>
+                                                <Border Canvas.Left="6" Canvas.Top="7" Width="16" Height="22"
+                                                        CornerRadius="2.5" SnapsToDevicePixels="True"
+                                                        Background="{Binding Background, RelativeSource={RelativeSource AncestorType={x:Type RadioButton}}}"/>
+                                                <Border Canvas.Left="12" Canvas.Top="3" Width="4" Height="2"
+                                                        CornerRadius="1"
+                                                        Background="{Binding Background, RelativeSource={RelativeSource AncestorType={x:Type RadioButton}}}"/>
+                                                <Border Canvas.Left="12" Canvas.Top="31" Width="4" Height="4"
+                                                        CornerRadius="2"
+                                                        Background="{Binding Background, RelativeSource={RelativeSource AncestorType={x:Type RadioButton}}}"/>
+                                            </Canvas>
+                                        </RadioButton>
+                                        <RadioButton x:Name="rotation270Button" Grid.Column="3" Tag="3"
+                                                     GroupName="ScreenRotation" Style="{StaticResource AngleRadioStyle}"
+                                                     ToolTip="270° · 右横屏"
+                                                     Click="rotationButton_Click">
+                                            <Canvas Width="28" Height="38" SnapsToDevicePixels="True"
+                                                    RenderTransformOrigin="0.5,0.5">
+                                                <Canvas.RenderTransform>
+                                                    <RotateTransform Angle="90"/>
+                                                </Canvas.RenderTransform>
+                                                <Border Canvas.Left="3" Canvas.Top="1" Width="22" Height="36"
+                                                        CornerRadius="5.5" SnapsToDevicePixels="True"
+                                                        Background="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type RadioButton}}}"/>
+                                                <Border Canvas.Left="6" Canvas.Top="7" Width="16" Height="22"
+                                                        CornerRadius="2.5" SnapsToDevicePixels="True"
+                                                        Background="{Binding Background, RelativeSource={RelativeSource AncestorType={x:Type RadioButton}}}"/>
+                                                <Border Canvas.Left="12" Canvas.Top="3" Width="4" Height="2"
+                                                        CornerRadius="1"
+                                                        Background="{Binding Background, RelativeSource={RelativeSource AncestorType={x:Type RadioButton}}}"/>
+                                                <Border Canvas.Left="12" Canvas.Top="31" Width="4" Height="4"
+                                                        CornerRadius="2"
+                                                        Background="{Binding Background, RelativeSource={RelativeSource AncestorType={x:Type RadioButton}}}"/>
+                                            </Canvas>
+                                        </RadioButton>
+                                    </Grid>
+                                    <TextBlock Grid.Column="1" Grid.Row="1"
+                                               Text="点击手机图标会关闭自动旋转并固定为该方向，听筒槽朝上即屏幕顶部。"
+                                               Style="{StaticResource RowHintStyle}" Margin="0,7,0,0"/>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
 
-                    <!-- 熄屏时间 -->
-                    <Grid Margin="0,14,0,0">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto"/>
-                            <ColumnDefinition Width="*"/>
-                        </Grid.ColumnDefinitions>
-                        <TextBlock Grid.Column="0" Text="休眠时间" FontSize="12" Foreground="#FF374151"
-                                   VerticalAlignment="Center" Margin="0,0,10,0"/>
-                        <ComboBox x:Name="timeoutBox" Grid.Column="1" Height="30"
-                                  Style="{StaticResource UserComboBox}" IsEditable="False"/>
-                    </Grid>
-
-                    <!-- 自动旋转 -->
-                    <CheckBox x:Name="autoRotateCheck" Content="允许屏幕自动旋转（关闭后锁定当前方向）" FontSize="12.5"
-                              Foreground="#FF374151" Margin="0,14,0,0"/>
-
+                        <!-- 屏幕与电源：保持常亮与一键息屏唤醒 -->
+                        <Border Style="{StaticResource SectionCardStyle}" Margin="0,10,0,0">
+                            <StackPanel>
+                                <TextBlock Text="屏幕与电源" Style="{StaticResource SectionTitleStyle}"/>
+                                <Grid Margin="0,8,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="72"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="屏幕常亮" Style="{StaticResource RowLabelStyle}"/>
+                                    <CheckBox x:Name="stayOnCheck" Grid.Column="1"
+                                              Content="保持屏幕常亮（充电时不自动息屏）" FontSize="12.5"
+                                              Foreground="#FF374151" VerticalAlignment="Center"
+                                              Click="stayOnCheck_Click"
+                                              ToolTip="对应 svc power stayon，仅在接入电源时保持屏幕常亮"/>
+                                </Grid>
+                                <Rectangle Style="{StaticResource CardDividerStyle}" Margin="0,10,0,8"/>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="72"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="快捷操作" Style="{StaticResource RowLabelStyle}"/>
+                                    <UniformGrid Grid.Column="1" Columns="2">
+                                        <Button x:Name="sleepButton" Content="一键息屏" Style="{StaticResource PowerActionButtonStyle}"
+                                                Margin="0,0,5,0" ToolTip="发送 KEYCODE_SLEEP，立即关闭屏幕"
+                                                Click="sleepButton_Click"/>
+                                        <Button x:Name="wakeButton" Content="一键唤醒" Style="{StaticResource PowerActionButtonStyle}"
+                                                Margin="5,0,0,0" ToolTip="发送 KEYCODE_WAKEUP，点亮屏幕"
+                                                Click="wakeButton_Click"/>
+                                    </UniformGrid>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
                 </StackPanel>
 
-                <!--
-                    按钮区：重置类操作单独靠左，取消与确定靠右；
-                    三个按钮尺寸一致，靠颜色区分语义。
-                -->
+                <!-- 按钮区：恢复默认靠左，关闭靠右 -->
                 <Border Grid.Row="2" Background="#FFF8FAFC" CornerRadius="0,0,9,9"
                         BorderBrush="#FFEEF0F3" BorderThickness="0,1,0,0"
                         SnapsToDevicePixels="True">
                     <Grid Margin="14,10,14,10">
-                        <Button x:Name="resetButton" Style="{StaticResource ResetButtonStyle}" Content="恢复默认"
-                                HorizontalAlignment="Left"
-                                ToolTip="删除这三项的系统覆盖值，回到设备默认设置"
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <Button x:Name="resetButton" Grid.Column="0" Style="{StaticResource ResetButtonStyle}"
+                                Content="恢复默认"
+                                ToolTip="删除亮度、自动亮度、休眠时间、自动旋转、固定方向与保持常亮的系统覆盖值，回到设备默认设置"
                                 Click="resetButton_Click"/>
-                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                            <Button x:Name="cancelButton" Style="{StaticResource DialogSecondaryButtonStyle}" Content="取消"
-                                    Margin="0,0,10,0"
-                                    IsCancel="True" Click="cancelButton_Click"/>
-                            <Button x:Name="okButton" Style="{StaticResource DialogButtonStyle}" Content="确定"
-                                    Background="#FF2A9FFF" Foreground="White"
-                                    IsDefault="True" Click="okButton_Click"/>
-                        </StackPanel>
+                        <Button x:Name="closeButtonFooter" Grid.Column="2" Style="{StaticResource DialogButtonStyle}"
+                                Content="关闭" Background="#FF2A9FFF" Foreground="White"
+                                Click="closeButton_Click"/>
                     </Grid>
+                </Border>
+
+                <!-- 窗口内轻提示：与其它窗口一致的蓝底白字，失败翻成白底深红字；
+                     底部居中浮在按钮区上方，文字自动换行不截断，不拦截鼠标 -->
+                <Border x:Name="toastTip" Grid.RowSpan="3" Panel.ZIndex="300" Visibility="Collapsed"
+                        HorizontalAlignment="Center" VerticalAlignment="Bottom"
+                        Margin="16,0,16,56" MaxWidth="360"
+                        Background="{StaticResource TipToastBackground}" CornerRadius="8" Padding="14,7"
+                        IsHitTestVisible="False">
+                    <TextBlock x:Name="toastTipText" Foreground="{StaticResource TipToastForeground}"
+                               FontSize="12.5" FontWeight="SemiBold"
+                               TextWrapping="Wrap" TextAlignment="Center"/>
                 </Border>
             </Grid>
         </Border>
