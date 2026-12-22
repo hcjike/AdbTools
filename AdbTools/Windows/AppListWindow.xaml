@@ -355,14 +355,12 @@
                                               VerticalAlignment="Center" Margin="0,0,10,0"
                                               ToolTip="选择此应用" />
 
-                                    <!-- 图标：取不到时用包名首字母 + 固定色块占位 -->
-                                    <Border Width="34" Height="34" CornerRadius="9" Background="{Binding IconBackground}"
+                                    <!-- 图标：未读取到或读取失败时显示默认 Android 图标 -->
+                                    <Border Width="34" Height="34" CornerRadius="9" Background="Transparent"
                                             VerticalAlignment="Center" Margin="0,0,10,0">
                                         <Grid>
-                                            <TextBlock Text="{Binding Initial}" Foreground="White" FontSize="15"
-                                                       FontWeight="SemiBold" HorizontalAlignment="Center"
-                                                       VerticalAlignment="Center"
-                                                       Visibility="{Binding NoIcon, Converter={StaticResource BoolToVis}}" />
+                                            <Image Source="{Binding FallbackIcon}" Stretch="Uniform"
+                                                   Visibility="{Binding NoIcon, Converter={StaticResource BoolToVis}}" />
                                             <Image Source="{Binding Icon}" Stretch="Uniform"
                                                    Visibility="{Binding HasIcon, Converter={StaticResource BoolToVis}}" />
                                         </Grid>

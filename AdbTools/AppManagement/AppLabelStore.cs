@@ -410,6 +410,59 @@ namespace AdbTools
             return resolved;
         }
 
+        /// <summary>批量取"图标已尝试且确定拿不到"的包名集合，用于跳过重复解析。</summary>
+        public static HashSet<string> GetIconFailed(string deviceKey, IEnumerable<string> packages)
+        {
+            HashSet<string> failed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (packages == null)
+            {
+                return failed;
+            }
+
+            List<string> names = Collect(packages);
+            if (names.Count == 0)
+            {
+                return failed;
+            }
+
+            try
+            {
+                using (SQLiteConnection connection = AppStore.OpenConnection())
+                {
+                    if (connection == null) return failed;
+
+                    for (int offset = 0; offset < names.Count; offset += MaxParametersPerQuery)
+                    {
+                        int count = Math.Min(MaxParametersPerQuery, names.Count - offset);
+                        using (SQLiteCommand command = connection.CreateCommand())
+                        {
+                            StringBuilder sql = new StringBuilder(
+                                "SELECT package FROM app_label " +
+                                "WHERE device_key = @d AND icon_failed = 1 AND package IN (");
+                            command.Parameters.AddWithValue("@d", Key(deviceKey));
+                            AppendPackages(sql, command, names, offset, count);
+                            sql.Append(");");
+                            command.CommandText = sql.ToString();
+
+                            using (SQLiteDataReader reader = command.ExecuteReader())
+                            {
+                                while (reader.Read())
+                                {
+                                    failed.Add(reader.GetString(0));
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                AppLog.Write("批量读取图标失败标记失败：{0}", ex.Message);
+            }
+
+            return failed;
+        }
+
         /// <summary>该设备上这个包的图标是否已尝试拉取且失败（避免每次重试）。</summary>
         public static bool IsIconFailed(string deviceKey, string packageName)
         {

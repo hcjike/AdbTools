@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:common="clr-namespace:AdbTools.Common"
         xmlns:customcontrol="clr-namespace:AdbTools.CustomControl"
-        Title="文件管理" Height="772" Width="1052" MinHeight="672" MinWidth="992"
+        Title="文件管理" Height="780" Width="1080" MinHeight="680" MinWidth="1000"
         WindowStartupLocation="CenterScreen" Background="Transparent" FontSize="13"
         WindowStyle="None" AllowsTransparency="True" ResizeMode="CanResize"
         Loaded="Window_Loaded" Closing="Window_Closing" Closed="Window_Closed"

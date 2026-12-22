@@ -19,10 +19,82 @@ using System.Windows.Threading;
 using Microsoft.Win32;
 
 using AdbTools;
+using AdbTools.bean;
 using AdbTools.Common;
+using AdbTools.FileBrowser;
 
 namespace AdbTools.Windows
 {
+    /// <summary>
+    /// 日志应用下拉框的一行：包名、应用名与图标。
+    /// 应用名和图标先读本地缓存，未缓存的再交给后台解析器补全后就地刷新。
+    /// </summary>
+    public sealed class ProcessAppItem : INotifyPropertyChanged
+    {
+        private string _displayName;
+        private string _subtitle;
+        private ImageSource _icon;
+
+        public ProcessAppItem(string package, string displayName, string subtitle, bool isAll)
+        {
+            Package = package ?? string.Empty;
+            _displayName = displayName ?? string.Empty;
+            _subtitle = subtitle ?? string.Empty;
+            IsAll = isAll;
+        }
+
+        public string Package { get; private set; }
+        public bool IsAll { get; private set; }
+
+        public string DisplayName
+        {
+            get { return _displayName; }
+            set
+            {
+                if (string.Equals(_displayName, value, StringComparison.Ordinal)) return;
+                _displayName = value;
+                OnPropertyChanged("DisplayName");
+            }
+        }
+
+        public string Subtitle
+        {
+            get { return _subtitle; }
+            set
+            {
+                if (string.Equals(_subtitle, value, StringComparison.Ordinal)) return;
+                _subtitle = value;
+                OnPropertyChanged("Subtitle");
+            }
+        }
+
+        public ImageSource Icon
+        {
+            get { return _icon; }
+            set
+            {
+                if (ReferenceEquals(_icon, value)) return;
+                _icon = value;
+                OnPropertyChanged("Icon");
+            }
+        }
+
+        public void ApplyLabel(string label)
+        {
+            if (string.IsNullOrEmpty(label)) return;
+            DisplayName = label;
+            Subtitle = Package;
+        }
+
+        public event PropertyChangedEventHandler PropertyChanged;
+
+        private void OnPropertyChanged(string name)
+        {
+            PropertyChangedEventHandler handler = PropertyChanged;
+            if (handler != null) handler(this, new PropertyChangedEventArgs(name));
+        }
+    }
+
     /// <summary>日志行：文本 + 按级别着色的前景色。</summary>
     public sealed class LogLine
     {
@@ -106,6 +178,7 @@ namespace AdbTools.Windows
 
         private readonly string _adbPath;
         private readonly string _serial;
+        private readonly string _deviceKey;
 
         private readonly RangeObservableCollection<LogLine> _visible = new RangeObservableCollection<LogLine>();
         private readonly List<string> _raw = new List<string>();
@@ -161,7 +234,14 @@ namespace AdbTools.Windows
         private bool _loadingPackages;
 
         /// <summary>全部候选（第一项是「全部进程」）；输入时按关键字从这份原始列表筛下拉项。</summary>
-        private readonly List<string> _allProcessItems = new List<string>();
+        private readonly List<ProcessAppItem> _allProcessItems = new List<ProcessAppItem>();
+
+        /// <summary>包名 → 候选项，后台解析完成后按包名回填应用名与图标。</summary>
+        private readonly Dictionary<string, ProcessAppItem> _processItemsByPackage =
+            new Dictionary<string, ProcessAppItem>(StringComparer.Ordinal);
+
+        /// <summary>后台补齐未缓存应用信息的解析器；关闭窗口时停止。</summary>
+        private AppLabelResolver _labelResolver;
 
         /// <summary>下拉框的过滤视图：只改可见项，不动原始列表，也不重建输入框。</summary>
         private ListCollectionView _processView;
@@ -179,7 +259,7 @@ namespace AdbTools.Windows
         /// <summary>窗口内轻提示的自动隐藏计时器。</summary>
         private DispatcherTimer _toastTimer;
 
-        public DeviceLogWindow(string adbPath, string serial, string deviceName)
+        public DeviceLogWindow(string adbPath, string serial, string deviceName, string deviceKey = null)
         {
             InitializeComponent();
 
@@ -193,6 +273,8 @@ namespace AdbTools.Windows
 
             _adbPath = adbPath;
             _serial = serial;
+            _deviceKey = AppDeviceKey.Normalize(
+                string.IsNullOrEmpty(deviceKey) ? serial : deviceKey);
             Title = string.IsNullOrEmpty(deviceName) ? "设备日志" : "设备日志 - " + deviceName;
 
             logList.ItemsSource = _visible;
@@ -287,6 +369,7 @@ namespace AdbTools.Windows
         {
             _closing = true;
             Interlocked.Increment(ref _streamGeneration);
+            StopProcessAppResolver();
             try { _flushTimer?.Stop(); } catch { }
             try { _filterTimer?.Stop(); } catch { }
             try { _toastTimer?.Stop(); } catch { }
@@ -347,7 +430,9 @@ namespace AdbTools.Windows
         private void InitProcessBox()
         {
             _allProcessItems.Clear();
-            _allProcessItems.Add(AllProcessesText);
+            _processItemsByPackage.Clear();
+            _allProcessItems.Add(new ProcessAppItem(
+                AllProcessesText, AllProcessesText, "不限制应用进程", true));
 
             _processView = new ListCollectionView(_allProcessItems);
             _processView.Filter = FilterProcessItem;
@@ -357,17 +442,14 @@ namespace AdbTools.Windows
             processInput.Text = AllProcessesText;
             _suppressProcessEvent = false;
 
-            // 这里只填包名（纯 ASCII），关掉输入法：中文输入法会把字母吃成拼音，搜不到东西
-            InputMethod.SetIsInputMethodEnabled(processInput, false);
-
-            processInput.ToolTip = "按应用进程过滤（logcat --pid）：输入关键字筛选，选中后按 Enter 生效，留空为全部进程";
+            processInput.ToolTip = "按应用进程过滤（logcat --pid）：输入应用名或包名筛选，选中后按 Enter 生效，留空为全部进程";
         }
 
-        /// <summary>视图过滤器：按当前输入的关键字（包含匹配、不区分大小写）筛包名。</summary>
+        /// <summary>视图过滤器：按当前输入的关键字（包含匹配、不区分大小写）筛应用名与包名。</summary>
         private bool FilterProcessItem(object item)
         {
-            string name = item as string;
-            if (name == null)
+            ProcessAppItem app = item as ProcessAppItem;
+            if (app == null)
             {
                 return false;
             }
@@ -378,12 +460,13 @@ namespace AdbTools.Windows
             }
 
             // 有关键字时把「全部进程」排除掉，避免方向键/回车误选到它，导致“选了又变回全部”
-            if (string.Equals(name, AllProcessesText, StringComparison.Ordinal))
+            if (app.IsAll)
             {
                 return false;
             }
 
-            return name.IndexOf(_processFilter, StringComparison.OrdinalIgnoreCase) >= 0;
+            return app.Package.IndexOf(_processFilter, StringComparison.OrdinalIgnoreCase) >= 0
+                || app.DisplayName.IndexOf(_processFilter, StringComparison.OrdinalIgnoreCase) >= 0;
         }
 
         /// <summary>输入时只刷新弹出列表，输入框的文字和光标完全由用户自己控制。</summary>
@@ -487,16 +570,18 @@ namespace AdbTools.Windows
                 case Key.Enter:
                     e.Handled = true;
 
-                    string picked = IsDropDownOpen ? processList.SelectedItem as string : null;
+                    ProcessAppItem picked = IsDropDownOpen
+                        ? processList.SelectedItem as ProcessAppItem
+                        : null;
 
                     // 没手动选过就用第一条匹配项，回车即取最匹配的那个
-                    if (string.IsNullOrEmpty(picked) && IsDropDownOpen && _processView != null && _processView.Count > 0)
+                    if (picked == null && IsDropDownOpen && _processView != null && _processView.Count > 0)
                     {
-                        picked = _processView.GetItemAt(0) as string;
+                        picked = _processView.GetItemAt(0) as ProcessAppItem;
                     }
 
                     CloseProcessDropDown();
-                    ApplyProcessFilter(string.IsNullOrEmpty(picked) ? processInput.Text : picked);
+                    ApplyProcessFilter(picked == null ? processInput.Text : picked.Package);
                     return;
             }
         }
@@ -616,18 +701,18 @@ namespace AdbTools.Windows
             }
 
             ListBoxItem container = ItemsControl.ContainerFromElement(processList, e.OriginalSource as DependencyObject) as ListBoxItem;
-            string name = container == null
+            ProcessAppItem item = container == null
                 ? null
-                : (container.Content as string ?? container.DataContext as string);
+                : (container.Content as ProcessAppItem ?? container.DataContext as ProcessAppItem);
 
-            if (string.IsNullOrEmpty(name))
+            if (item == null || string.IsNullOrEmpty(item.Package))
             {
                 // 点在空白处或滚动条上：交给默认处理，别把面板关掉
                 return;
             }
 
             e.Handled = true;
-            PickProcess(name);
+            PickProcess(item.Package);
         }
 
         /// <summary>选定某个包名并应用过滤，鼠标点击、选中变化、回车共用。</summary>
@@ -654,8 +739,8 @@ namespace AdbTools.Windows
                 return;
             }
 
-            string name = processList.SelectedItem as string;
-            PickProcess(name);
+            ProcessAppItem item = processList.SelectedItem as ProcessAppItem;
+            PickProcess(item == null ? null : item.Package);
         }
 
         /// <summary>点窗口其他地方时收起候选列表（不改输入框内容，避免把选中的值冲掉）。</summary>
@@ -701,9 +786,13 @@ namespace AdbTools.Windows
                 return;
             }
 
-            if (_allProcessItems.Contains(text))
+            foreach (ProcessAppItem item in _allProcessItems)
             {
-                ApplyProcessFilter(text);
+                if (string.Equals(item.Package, text, StringComparison.Ordinal))
+                {
+                    ApplyProcessFilter(item.Package);
+                    break;
+                }
             }
         }
 
@@ -728,37 +817,38 @@ namespace AdbTools.Windows
             CloseProcessDropDown();
         }
 
-        /// <summary>异步读取设备上的包名，回填到应用下拉框。</summary>
+        /// <summary>异步读取设备上的包名与 APK 路径，回填到应用下拉框并补齐未缓存的应用信息。</summary>
         private void LoadPackages()
         {
             if (_loadingPackages) return;
             _loadingPackages = true;
 
             CmdExecutor.ExecuteCommandAndReturnAsync(
-                // 只要包名：过滤统一走 pid，不再依赖 logcat 的 --uid
-                new[] { _adbPath + " -s " + Globals.QuoteSerial(_serial) + " shell pm list packages" },
+                // 过滤统一走 uid/pid，不再依赖 logcat 的 --uid；带 -f 拿 APK 路径供解析应用名与图标
+                new[] { _adbPath + " -s " + Globals.QuoteSerial(_serial) + " shell pm list packages -f" },
                 result =>
                 {
                     _loadingPackages = false;
 
-                    List<string> packages = new List<string>();
-
-                    foreach (string raw in result.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
-                    {
-                        string line = raw.Trim();
-                        if (!line.StartsWith("package:", StringComparison.Ordinal)) continue;
-
-                        // pm list packages 的输出形如：package:com.xxx
-                        string name = line.Substring("package:".Length).Trim();
-                        if (name.Length > 0) packages.Add(name);
-                    }
-
+                    List<string> packages;
+                    Dictionary<string, string> apkPaths = ParsePackageList(result, out packages);
                     if (packages.Count == 0) return;
                     packages.Sort(StringComparer.OrdinalIgnoreCase);
 
+                    ImageSource fallbackIcon = FileIcons.GetPackageIcon(true);
                     _allProcessItems.Clear();
-                    _allProcessItems.Add(AllProcessesText);
-                    _allProcessItems.AddRange(packages);
+                    _processItemsByPackage.Clear();
+                    _allProcessItems.Add(new ProcessAppItem(
+                        AllProcessesText, AllProcessesText, "不限制应用进程", true));
+                    foreach (string package in packages)
+                    {
+                        var item = new ProcessAppItem(package, package, "正在读取应用信息…", false)
+                        {
+                            Icon = fallbackIcon
+                        };
+                        _processItemsByPackage[package] = item;
+                        _allProcessItems.Add(item);
+                    }
 
                     // 只回填候选列表，绝不改动输入框里已有的内容：
                     // 包名列表是异步来的，回填时用户可能已经输入并选中过应用了
@@ -771,12 +861,193 @@ namespace AdbTools.Windows
                     {
                         _suppressProcessEvent = false;
                     }
+
+                    StartProcessAppInfoLoad(packages, apkPaths);
                 },
                 err =>
                 {
                     _loadingPackages = false;
                     return true;
                 });
+        }
+
+        /// <summary>解析 pm list packages -f 输出，返回 包名 → APK 路径映射与包名列表。</summary>
+        private static Dictionary<string, string> ParsePackageList(string result, out List<string> packages)
+        {
+            var map = new Dictionary<string, string>(StringComparer.Ordinal);
+            packages = new List<string>();
+            if (string.IsNullOrEmpty(result)) return map;
+
+            foreach (string raw in result.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                string line = raw.Trim();
+                if (!line.StartsWith("package:", StringComparison.Ordinal)) continue;
+
+                // -f 输出形如 package:/data/app/xx/base.apk=com.foo；不支持 -f 时退化成 package:com.foo
+                string body = line.Substring("package:".Length).Trim();
+                if (body.Length == 0) continue;
+
+                int separator = body.LastIndexOf('=');
+                string path = separator > 0 ? body.Substring(0, separator).Trim() : null;
+                string name = separator > 0 ? body.Substring(separator + 1).Trim() : body;
+                if (name.Length == 0) continue;
+
+                if (!map.ContainsKey(name))
+                {
+                    map[name] = path;
+                    packages.Add(name);
+                }
+                else if (map[name] == null && !string.IsNullOrEmpty(path))
+                {
+                    map[name] = path;
+                }
+            }
+            return map;
+        }
+
+        /// <summary>
+        /// 后台读取应用信息：先查本地缓存，只把名称或图标仍未缓存的包交给解析器补全。
+        /// 已缓存或已有失败标记的字段不会再去设备读取。
+        /// </summary>
+        private void StartProcessAppInfoLoad(List<string> packages, Dictionary<string, string> apkPaths)
+        {
+            var thread = new Thread(() =>
+            {
+                Dictionary<string, string> labels = null;
+                Dictionary<string, ImageSource> icons = null;
+                HashSet<string> resolvedLabels = null;
+                HashSet<string> failedIcons = null;
+                try
+                {
+                    labels = AppLabelStore.GetLabels(_deviceKey, packages);
+                    icons = AppIconStore.GetIcons(_deviceKey, packages);
+                    resolvedLabels = AppLabelStore.GetResolvedNames(_deviceKey, packages);
+                    failedIcons = AppLabelStore.GetIconFailed(_deviceKey, packages);
+                }
+                catch
+                {
+                    // 缓存库不可用时保持包名与兜底图标，不阻塞日志查看
+                }
+
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    if (_closing) return;
+                    if (labels != null)
+                    {
+                        try { AppLabelStore.TouchDevice(_deviceKey); } catch { }
+                    }
+
+                    var pending = new List<AppInfo>();
+                    foreach (string package in packages)
+                    {
+                        ProcessAppItem item;
+                        if (!_processItemsByPackage.TryGetValue(package, out item)) continue;
+
+                        string label = null;
+                        bool hasLabel = labels != null
+                            && labels.TryGetValue(package, out label)
+                            && !string.IsNullOrEmpty(label);
+                        if (hasLabel) item.ApplyLabel(label);
+                        else item.Subtitle = "应用包名";
+
+                        ImageSource icon = null;
+                        bool hasIcon = icons != null
+                            && icons.TryGetValue(package, out icon)
+                            && icon != null;
+                        if (hasIcon) item.Icon = icon;
+
+                        if (labels == null || icons == null) continue;
+
+                        bool labelSettled = hasLabel
+                            || (resolvedLabels != null && resolvedLabels.Contains(package));
+                        bool iconSettled = hasIcon
+                            || (failedIcons != null && failedIcons.Contains(package));
+                        if (labelSettled && iconSettled) continue;
+
+                        string apkPath = null;
+                        if (apkPaths != null) apkPaths.TryGetValue(package, out apkPath);
+                        if (string.IsNullOrEmpty(apkPath)) continue;
+
+                        if (!hasLabel) item.Subtitle = "正在读取应用信息…";
+                        pending.Add(new AppInfo { PackageName = package, ApkPath = apkPath });
+                    }
+
+                    if (_processFilter.Length > 0) RefreshProcessViewItems();
+                    if (pending.Count > 0) StartProcessAppResolver(pending);
+                }));
+            })
+            {
+                IsBackground = true,
+                Name = "logcat-app-info"
+            };
+            thread.Start();
+        }
+
+        private void StartProcessAppResolver(List<AppInfo> pending)
+        {
+            StopProcessAppResolver();
+            var resolver = new AppLabelResolver(_adbPath, _serial, _deviceKey, Dispatcher,
+                message => { }, 3);
+            _labelResolver = resolver;
+
+            resolver.ItemResolved += (app, label, version, done, total) =>
+            {
+                if (_closing) return;
+                ProcessAppItem item;
+                if (!_processItemsByPackage.TryGetValue(app.PackageName, out item)) return;
+
+                if (!string.IsNullOrEmpty(label)) item.ApplyLabel(label);
+                else item.Subtitle = "应用包名";
+
+                if (_processFilter.Length > 0) RefreshProcessViewItems();
+            };
+
+            resolver.ItemIconResolved += app =>
+            {
+                if (_closing) return;
+                ProcessAppItem item;
+                if (!_processItemsByPackage.TryGetValue(app.PackageName, out item)) return;
+
+                ImageSource icon = AppIconStore.GetIcon(_deviceKey, app.PackageName);
+                if (icon != null) item.Icon = icon;
+            };
+
+            resolver.Aborted += message =>
+            {
+                if (_closing) return;
+                foreach (ProcessAppItem item in _allProcessItems)
+                {
+                    if (!item.IsAll && item.Subtitle == "正在读取应用信息…")
+                    {
+                        item.Subtitle = "应用包名";
+                    }
+                }
+            };
+
+            resolver.Start(pending);
+        }
+
+        private void StopProcessAppResolver()
+        {
+            AppLabelResolver resolver = _labelResolver;
+            _labelResolver = null;
+            if (resolver == null) return;
+            try { resolver.Stop(); } catch { }
+        }
+
+        /// <summary>候选列表在工作线程回填后刷新筛选视图；调用方负责临时抑制选中事件。</summary>
+        private void RefreshProcessViewItems()
+        {
+            if (_processView == null) return;
+            _suppressProcessEvent = true;
+            try
+            {
+                _processView.Refresh();
+            }
+            finally
+            {
+                _suppressProcessEvent = false;
+            }
         }
 
         /// <summary>

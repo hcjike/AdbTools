@@ -3345,7 +3345,7 @@ namespace AdbTools.Windows
             if (device == null) return;
 
             // SerialArg 已带引号，这里必须传原始序列号，否则会变成 ""序列号"" 导致 adb 找不到设备
-            new DeviceLogWindow(adbPath, device.DeviceMark, device.DeviceInfo).Show();
+            new DeviceLogWindow(adbPath, device.DeviceMark, device.DeviceInfo, device.HardwareKey).Show();
         }
 
         private void captureCrashItem_Click(object sender, RoutedEventArgs e)
