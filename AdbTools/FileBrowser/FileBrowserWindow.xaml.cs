@@ -206,6 +206,9 @@ namespace AdbTools.FileBrowser
         /// </summary>
         private const string AppListPathText = "应用私有数据（第三方可调试应用）";
 
+        /// <summary>共享存储中的应用专属目录，对应 /sdcard/Android/data。</summary>
+        private const string AndroidDataPath = "/sdcard/Android/data";
+
         // Ctrl + 左键划过多选：是否处于按下状态、是否已真正开始滑动、起点
         private bool _ctrlDragSelecting;
         private bool _ctrlDragActive;
@@ -645,18 +648,41 @@ namespace AdbTools.FileBrowser
                 OpensAppData = true
             });
 
+            entries.Add(new LocationEntry
+            {
+                Path = AndroidDataPath,
+                Title = "应用外部数据",
+                Subtitle = AndroidDataPath,
+                Icon = TryFindResource("IconNavAppExternal") as Geometry
+            });
+
             string current = _inPackageList ? string.Empty : NormalizeRootPath(_currentPath);
             bool inAppData = IsInAppDataView();
+            bool inAndroidData = !string.IsNullOrEmpty(current)
+                && IsSameOrDescendant(current, AndroidDataPath);
 
             foreach (LocationEntry entry in entries)
             {
                 LocationEntry target = entry;
-                bool active = target.OpensAppData
-                    ? inAppData
-                    : !string.IsNullOrEmpty(current)
+                bool active;
+                if (target.OpensAppData)
+                {
+                    active = inAppData;
+                }
+                else if (target.Path == "/sdcard")
+                {
+                    // /sdcard/Android/data 有单独入口，浏览该目录时不重复点亮内部存储
+                    active = !inAndroidData
+                        && !string.IsNullOrEmpty(current)
+                        && IsSameOrDescendant(current, target.Path);
+                }
+                else
+                {
+                    active = !string.IsNullOrEmpty(current)
                         && (target.Path == "/"
                             ? string.Equals(current, "/", StringComparison.Ordinal)
                             : IsSameOrDescendant(current, target.Path));
+                }
 
                 Button item = new Button
                 {
