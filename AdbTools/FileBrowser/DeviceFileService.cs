@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
@@ -168,6 +169,18 @@ namespace AdbTools.FileBrowser
         public long UsedBytes { get; set; }
         public long AvailableBytes { get; set; }
         public string MountPoint { get; set; }
+    }
+
+    /// <summary>文件校验和结果；某一种算法取不到时对应字段留空并记录原因。</summary>
+    public sealed class FileChecksumResult
+    {
+        public string Md5 { get; set; }
+        public string Sha256 { get; set; }
+        public string Md5Error { get; set; }
+        public string Sha256Error { get; set; }
+
+        /// <summary>设备端工具不可用时改为本机读取文件内容计算。</summary>
+        public bool HostComputed { get; set; }
     }
 
     internal sealed class DeviceFileService
@@ -2071,6 +2084,225 @@ namespace AdbTools.FileBrowser
             {
                 // 进程已退出
             }
+        }
+
+        #endregion
+
+        #region 《校验和》
+
+        /// <summary>
+        /// 计算设备文件的 MD5 与 SHA-256。优先在设备端调用 md5sum 与 sha256sum，
+        /// 任一算法取不到时改为本机读取文件流计算，兼容没有这些工具的老设备。
+        /// 支持 run-as 身份与 root 提权，可通过 cancelled 取消。
+        /// </summary>
+        public FileChecksumResult ComputeChecksums(string path, string package, Func<bool> cancelled, out string error)
+        {
+            error = null;
+            if (cancelled != null && cancelled())
+            {
+                error = "已取消";
+                return null;
+            }
+
+            string script = "echo @@M; md5sum " + Quote(Normalize(path)) + " 2>&1; "
+                + "echo @@S; sha256sum " + Quote(Normalize(path)) + " 2>&1; "
+                + "echo @@END";
+
+            string shellError;
+            string output = RunShellIsolatedForPath(
+                AsPackageScript(script, package), path, package, 600000, cancelled, out shellError);
+
+            if (cancelled != null && cancelled())
+            {
+                error = "已取消";
+                return null;
+            }
+            if (output == null)
+            {
+                error = ErrorText.Describe(shellError, "无法计算校验和");
+                return null;
+            }
+
+            FileChecksumResult result = ParseChecksums(output);
+            if (!string.IsNullOrEmpty(result.Md5) && !string.IsNullOrEmpty(result.Sha256))
+            {
+                return result;
+            }
+
+            // 设备端没有同时算出两项：可能是老设备缺少工具，也可能是没有读取权限。
+            // 用与下载相同的身份在本机流式计算一次，既补齐结果也给出真实原因。
+            string hostError;
+            FileChecksumResult host = ComputeChecksumsOnHost(path, package, cancelled, out hostError);
+            if (host != null) return host;
+            if (cancelled != null && cancelled())
+            {
+                error = "已取消";
+                return null;
+            }
+
+            if (!string.IsNullOrEmpty(result.Md5) || !string.IsNullOrEmpty(result.Sha256))
+            {
+                string problem = hostError ?? FirstChecksumProblem(output) ?? "部分算法不可用";
+                if (string.IsNullOrEmpty(result.Md5)) result.Md5Error = problem;
+                if (string.IsNullOrEmpty(result.Sha256)) result.Sha256Error = problem;
+                return result;
+            }
+
+            error = hostError ?? ErrorText.Describe(FirstChecksumProblem(output) ?? "无法计算校验和", "无法计算校验和");
+            return null;
+        }
+
+        /// <summary>解析 md5sum 与 sha256sum 的输出，只认对应节里的 32 位与 64 位十六进制结果。</summary>
+        private static FileChecksumResult ParseChecksums(string output)
+        {
+            var result = new FileChecksumResult();
+            string section = null;
+            foreach (string raw in (output ?? string.Empty).Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                string line = raw.Trim();
+                if (line.Length == 0) continue;
+                if (line.StartsWith("@@", StringComparison.Ordinal))
+                {
+                    section = line;
+                    continue;
+                }
+
+                string hash = ExtractHashToken(line);
+                if (hash == null) continue;
+                if (hash.Length == 32 && section == "@@M") result.Md5 = hash;
+                else if (hash.Length == 64 && section == "@@S") result.Sha256 = hash;
+            }
+            return result;
+        }
+
+        /// <summary>取行首的纯十六进制 token，GNU md5sum 在转义输出时会在前面加反斜杠。</summary>
+        private static string ExtractHashToken(string line)
+        {
+            string text = line.TrimStart();
+            if (text.StartsWith("\\", StringComparison.Ordinal)) text = text.Substring(1);
+            int end = 0;
+            while (end < text.Length && Uri.IsHexDigit(text[end])) end++;
+            if (end != 32 && end != 64) return null;
+            if (end < text.Length && !char.IsWhiteSpace(text[end]) && text[end] != '*') return null;
+            return text.Substring(0, end).ToLowerInvariant();
+        }
+
+        private static string FirstChecksumProblem(string output)
+        {
+            foreach (string raw in (output ?? string.Empty).Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                string line = raw.Trim();
+                if (line.Length == 0 || line.StartsWith("@@", StringComparison.Ordinal)) continue;
+                if (ExtractHashToken(line) != null) continue;
+                return line;
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// 本机流式计算 MD5 与 SHA-256：通过 exec-out 读取二进制内容，同时喂给两个哈希算法。
+        /// 不落盘，可取消；取消、超时或读取失败时返回 null 并给出原因。
+        /// </summary>
+        private FileChecksumResult ComputeChecksumsOnHost(string path, string package, Func<bool> cancelled, out string error)
+        {
+            error = null;
+            string devicePath = Normalize(path);
+            string command = !string.IsNullOrEmpty(package)
+                ? "run-as " + package + " cat " + Quote(devicePath)
+                : ElevateForPath("cat " + Quote(devicePath), devicePath);
+
+            try
+            {
+                using (Process process = new Process { StartInfo = CreateInfo("exec-out " + HostQuote(command)) })
+                {
+                    process.Start();
+                    Task<string> errorTask = process.StandardError.ReadToEndAsync();
+                    byte[] md5Hash;
+                    byte[] shaHash;
+
+                    try
+                    {
+                        using (MD5 md5 = MD5.Create())
+                        using (SHA256 sha = SHA256.Create())
+                        {
+                            byte[] buffer = new byte[81920];
+                            Stream stream = process.StandardOutput.BaseStream;
+                            while (true)
+                            {
+                                if (cancelled != null && cancelled())
+                                {
+                                    try { if (!process.HasExited) process.Kill(); } catch { }
+                                    error = "已取消";
+                                    return null;
+                                }
+
+                                Task<int> readTask = stream.ReadAsync(buffer, 0, buffer.Length);
+                                while (!readTask.Wait(100))
+                                {
+                                    if (cancelled != null && cancelled())
+                                    {
+                                        try { if (!process.HasExited) process.Kill(); } catch { }
+                                        error = "已取消";
+                                        return null;
+                                    }
+                                }
+
+                                int read = readTask.Result;
+                                if (read <= 0) break;
+                                md5.TransformBlock(buffer, 0, read, null, 0);
+                                sha.TransformBlock(buffer, 0, read, null, 0);
+                            }
+
+                            md5.TransformFinalBlock(new byte[0], 0, 0);
+                            sha.TransformFinalBlock(new byte[0], 0, 0);
+                            md5Hash = md5.Hash;
+                            shaHash = sha.Hash;
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        try { if (!process.HasExited) process.Kill(); } catch { }
+                        error = ex.Message;
+                        return null;
+                    }
+
+                    process.WaitForExit();
+                    string errorText = WaitText(errorTask);
+                    if (process.ExitCode != 0)
+                    {
+                        error = ErrorText.Describe(
+                            PickError(errorText) ?? FirstLine(errorText), "无法读取文件内容");
+                        return null;
+                    }
+                    if (md5Hash == null || shaHash == null)
+                    {
+                        error = "无法计算校验和";
+                        return null;
+                    }
+
+                    return new FileChecksumResult
+                    {
+                        Md5 = ToHex(md5Hash),
+                        Sha256 = ToHex(shaHash),
+                        HostComputed = true
+                    };
+                }
+            }
+            catch (Exception ex)
+            {
+                error = ex.Message;
+                return null;
+            }
+        }
+
+        private static string ToHex(byte[] bytes)
+        {
+            var builder = new StringBuilder(bytes.Length * 2);
+            foreach (byte value in bytes)
+            {
+                builder.Append(value.ToString("x2", CultureInfo.InvariantCulture));
+            }
+            return builder.ToString();
         }
 
         #endregion
