@@ -14,7 +14,7 @@ namespace AdbTools
     internal static class AppStore
     {
         /// <summary>库结构版本。新增表/字段时 +1，并在 Upgrade 里补对应分支。</summary>
-        public const int SchemaVersion = 4;
+        public const int SchemaVersion = 5;
 
         /// <summary>旧版本用过的库文件名，启动时清理，避免残留占空间。</summary>
         private static readonly string[] LegacyDatabaseNames = { "app.db", "apps.db", "database.db" };
@@ -211,6 +211,15 @@ namespace AdbTools
                     "max_capture_long_side INTEGER," +
                     "updated_at INTEGER NOT NULL);");
 
+                // v5：文件管理收藏夹，按设备隔离保存设备上的文件夹或文件位置
+                Execute(connection, transaction,
+                    "CREATE TABLE IF NOT EXISTS file_favorite(" +
+                    "device_key TEXT NOT NULL," +
+                    "path TEXT NOT NULL," +
+                    "is_directory INTEGER NOT NULL," +
+                    "created_at INTEGER NOT NULL," +
+                    "PRIMARY KEY(device_key, path));");
+
                 transaction.Commit();
             }
         }
@@ -248,6 +257,7 @@ namespace AdbTools
             bool ok = TableExists(connection, "icon_blob")
                 && TableExists(connection, "app_label")
                 && TableExists(connection, "remote_window")
+                && TableExists(connection, "file_favorite")
                 && ColumnExists(connection, "app_label", "device_key")
                 && ColumnExists(connection, "app_label", "label_resolved")
                 && ColumnExists(connection, "app_label", "version_name")

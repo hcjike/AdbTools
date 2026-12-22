@@ -209,6 +209,72 @@ namespace AdbTools.FileBrowser
         /// <summary>共享存储中的应用专属目录，对应 /sdcard/Android/data。</summary>
         private const string AndroidDataPath = "/sdcard/Android/data";
 
+        /// <summary>共享存储中的应用 OBB 目录。</summary>
+        private const string AndroidObbPath = "/sdcard/Android/obb";
+
+        /// <summary>按包名定位弹窗里的一行应用，支持后台解析后刷新名称与图标。</summary>
+        private sealed class PackageLocateItem : INotifyPropertyChanged
+        {
+            private string _label;
+            private ImageSource _icon;
+
+            public string Package { get; set; }
+            public string ApkPath { get; set; }
+            public bool IsSystem { get; set; }
+            public bool HasCachedLabel { get; set; }
+            public bool HasCachedIcon { get; set; }
+
+            public string Label
+            {
+                get { return _label; }
+                set
+                {
+                    if (string.Equals(_label, value, StringComparison.Ordinal)) return;
+                    _label = value;
+                    OnPropertyChanged("Label");
+                    OnPropertyChanged("Title");
+                    OnPropertyChanged("Subtitle");
+                }
+            }
+
+            public ImageSource Icon
+            {
+                get { return _icon; }
+                set
+                {
+                    if (ReferenceEquals(_icon, value)) return;
+                    _icon = value;
+                    OnPropertyChanged("Icon");
+                }
+            }
+
+            public string Title
+            {
+                get { return string.IsNullOrEmpty(Label) ? Package : Label; }
+            }
+
+            public string Subtitle
+            {
+                get { return string.IsNullOrEmpty(Label) ? string.Empty : Package; }
+            }
+
+            public event PropertyChangedEventHandler PropertyChanged;
+
+            private void OnPropertyChanged(string name)
+            {
+                PropertyChangedEventHandler handler = PropertyChanged;
+                if (handler != null) handler(this, new PropertyChangedEventArgs(name));
+            }
+        }
+
+        private List<PackageLocateItem> _locateAll = new List<PackageLocateItem>();
+        private readonly Dictionary<string, PackageLocateItem> _locateByPackage =
+            new Dictionary<string, PackageLocateItem>(StringComparer.OrdinalIgnoreCase);
+        private AppLabelResolver _locateResolver;
+        private bool _locateLoaded;
+        private bool _locateLoading;
+        private string _locateLastPackage;
+
         // Ctrl + 左键划过多选：是否处于按下状态、是否已真正开始滑动、起点
         private bool _ctrlDragSelecting;
         private bool _ctrlDragActive;
@@ -254,6 +320,22 @@ namespace AdbTools.FileBrowser
         /// <summary>当前是否升序。</summary>
         private bool _sortAscending = true;
 
+        /// <summary>主列表筛选条件：名称、类型、大小档与时间档。</summary>
+        private string _filterText = string.Empty;
+        private string _filterType = "all";
+        private string _filterSize = "all";
+        private string _filterTime = "all";
+        private int _filterBaseCount;
+        private DispatcherTimer _filterDebounce;
+        private bool _filterUiReady;
+        private bool _resettingFilter;
+
+        /// <summary>当前设备的收藏位置，首次访问时从数据库读取。</summary>
+        private List<FileFavoriteEntry> _favorites;
+
+        /// <summary>收藏夹最近一次关闭的时刻，用于防止关闭它的那次点击又把它重新展开。</summary>
+        private int _favoritesPopupClosedTick;
+
         /// <summary>列头原始标题，用于切换排序时追加 ▲ / ▼。</summary>
         private readonly Dictionary<System.Windows.Controls.GridViewColumn, string> _headerTitles =
             new Dictionary<System.Windows.Controls.GridViewColumn, string>();
@@ -290,6 +372,18 @@ namespace AdbTools.FileBrowser
 
             _deviceName = string.IsNullOrEmpty(deviceName) ? serial : deviceName;
             _serial = serial;
+
+            _filterDebounce = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(150) };
+            _filterDebounce.Tick += (s, args) =>
+            {
+                _filterDebounce.Stop();
+                if (!_closed) SortAndBind();
+            };
+            filterTextBox.TextChanged += (s, args) => ScheduleFilter();
+            filterTypeCombo.SelectionChanged += (s, args) => ScheduleFilterNow();
+            filterSizeCombo.SelectionChanged += (s, args) => ScheduleFilterNow();
+            filterTimeCombo.SelectionChanged += (s, args) => ScheduleFilterNow();
+            _filterUiReady = true;
             _adbPath = (adbPath ?? string.Empty).Trim('"');
             _deviceKey = AppDeviceKey.Normalize(
                 string.IsNullOrEmpty(deviceKey) ? serial : deviceKey);
@@ -337,6 +431,8 @@ namespace AdbTools.FileBrowser
             _actionTipTimer.Stop();
             _dropHintWatch.Stop();
             _imagePreviewDelay.Stop();
+            if (_filterDebounce != null) _filterDebounce.Stop();
+            StopLocateResolver();
             SetPreviewLoading(false);
             _service.CancelPreview();
             StopPackageResolver();
@@ -399,7 +495,7 @@ namespace AdbTools.FileBrowser
 
         #region 《目录浏览》
 
-        private void Navigate(string path, string selectName = null)
+        private void Navigate(string path, string selectName = null, string favoritePath = null)
         {
             if (_busy) return;
 
@@ -421,6 +517,10 @@ namespace AdbTools.FileBrowser
             _inPackageList = false;
             _currentPathInaccessible = false;
             packageFilterButton.Visibility = Visibility.Collapsed;
+            ResetFilters();
+            filterTypeCombo.IsEnabled = true;
+            filterSizeCombo.IsEnabled = true;
+            filterTimeCombo.IsEnabled = true;
             SetFileOpsEnabled(true);
 
             HideListNotice();
@@ -475,21 +575,38 @@ namespace AdbTools.FileBrowser
                     UpdateClipboardButtons();
                     StartPackageResolver();
 
+                    bool openSuccess = false;
                     if (!string.IsNullOrEmpty(error))
                     {
-                        // 权限不足、目录不存在这类问题直接盖在列表区域中央，比只在状态栏提示醒目
-                        ShowListNotice(MapErrorTitle(error), BuildErrorDetail(error, target), true,
-                            target != "/");
+                        bool favoriteMissing = !string.IsNullOrEmpty(favoritePath)
+                            && (error.IndexOf("不存在", StringComparison.Ordinal) >= 0
+                                || error.IndexOf("No such file", StringComparison.OrdinalIgnoreCase) >= 0
+                                || error.IndexOf("not a directory", StringComparison.OrdinalIgnoreCase) >= 0);
+                        if (favoriteMissing)
+                        {
+                            // 收藏的位置已被删除或移动：给出明确说明，避免误以为是设备读取故障
+                            ShowListNotice("收藏的位置已不存在",
+                                "该位置可能已被移动或删除：\r\n" + target, true, target != "/");
+                            ShowActionTip("收藏的位置已不存在：" + favoritePath, false);
+                        }
+                        else
+                        {
+                            // 权限不足、目录不存在这类问题直接盖在列表区域中央，比只在状态栏提示醒目
+                            ShowListNotice(MapErrorTitle(error), BuildErrorDetail(error, target), true,
+                                target != "/");
+                        }
                         SetStatus(error);
                     }
                     else if (entries.Count == 0)
                     {
+                        openSuccess = true;
                         ShowListNotice("空目录", "当前目录下没有任何文件或文件夹：\r\n" + target,
                             false, target != "/", true);
                         SetStatus("空目录");
                     }
                     else
                     {
+                        openSuccess = true;
                         HideListNotice();
                         UpdateCountStatus();
                     }
@@ -503,6 +620,18 @@ namespace AdbTools.FileBrowser
                             fileList.SelectedItem = match;
                             fileList.ScrollIntoView(match);
                         }
+                        else if (!string.IsNullOrEmpty(favoritePath) && string.IsNullOrEmpty(error))
+                        {
+                            openSuccess = false;
+                            ShowActionTip("收藏的文件已不存在：" + favoritePath, false);
+                        }
+                    }
+
+                    // 从收藏夹打开成功才提示并收起收藏夹；失败时保留收藏夹方便重试或移除
+                    if (!string.IsNullOrEmpty(favoritePath) && openSuccess)
+                    {
+                        ShowActionTip("已打开收藏位置：" + favoritePath, true);
+                        favoritesPopup.IsOpen = false;
                     }
                 }));
             })
@@ -544,6 +673,9 @@ namespace AdbTools.FileBrowser
 
             /// <summary>点击后打开应用私有数据列表，而不是跳转到普通目录。</summary>
             public bool OpensAppData;
+
+            /// <summary>点击后打开按包名定位弹窗。</summary>
+            public bool OpensPackageLocate;
         }
 
         /// <summary>
@@ -656,6 +788,15 @@ namespace AdbTools.FileBrowser
                 Icon = TryFindResource("IconNavAppExternal") as Geometry
             });
 
+            entries.Add(new LocationEntry
+            {
+                Path = string.Empty,
+                Title = "按包名定位",
+                Subtitle = "快速打开应用的数据、OBB 与安装包目录",
+                Icon = TryFindResource("IconSearch") as Geometry,
+                OpensPackageLocate = true
+            });
+
             string current = _inPackageList ? string.Empty : NormalizeRootPath(_currentPath);
             bool inAppData = IsInAppDataView();
             bool inAndroidData = !string.IsNullOrEmpty(current)
@@ -665,7 +806,11 @@ namespace AdbTools.FileBrowser
             {
                 LocationEntry target = entry;
                 bool active;
-                if (target.OpensAppData)
+                if (target.OpensPackageLocate)
+                {
+                    active = false;
+                }
+                else if (target.OpensAppData)
                 {
                     active = inAppData;
                 }
@@ -694,6 +839,11 @@ namespace AdbTools.FileBrowser
                 {
                     locationPopup.IsOpen = false;
                     if (_busy) return;
+                    if (target.OpensPackageLocate)
+                    {
+                        OpenPackageLocate();
+                        return;
+                    }
                     // 切换位置根目录等于重新开始浏览，之前的上层记录不再适用
                     _navHistory.Clear();
                     if (target.OpensAppData)
@@ -707,10 +857,12 @@ namespace AdbTools.FileBrowser
                 bool canWrite;
                 // 只有根目录做真实写探测；其它位置（内部存储、U 盘、临时目录等）默认可写，
                 // 不再因为没探测而空着标签。
-                bool? writable = _locationWritable != null
-                    && _locationWritable.TryGetValue(target.Path, out canWrite)
-                    ? canWrite
-                    : (target.Path == "/" ? (bool?)null : true);
+                bool? writable = target.OpensPackageLocate
+                    ? (bool?)null
+                    : _locationWritable != null
+                        && _locationWritable.TryGetValue(target.Path, out canWrite)
+                        ? canWrite
+                        : (target.Path == "/" ? (bool?)null : true);
                 // root 设备即使根分区当前只读，也还有 remount / 提权的可能，标成“部分可写”更准确
                 bool partial = target.Path == "/"
                     && writable.HasValue
@@ -814,6 +966,349 @@ namespace AdbTools.FileBrowser
                 row.Children.Add(check);
             }
             return row;
+        }
+
+        private void OpenPackageLocate()
+        {
+            if (_busy) return;
+            HideImagePreview();
+            // 保留上次的搜索条件与选中的应用，重新打开后直接定位到该应用
+            locatePopup.IsOpen = true;
+
+            if (_locateLoaded)
+            {
+                ApplyLocateFilter();
+                locateSearchBox.Focus();
+                return;
+            }
+            UpdateLocateButtons();
+            if (_locateLoading) return;
+
+            _locateLoading = true;
+            locateStatusText.Text = "正在读取应用列表…";
+            var thread = new Thread(() =>
+            {
+                string error;
+                Dictionary<string, string> apkPaths = _service.ListPackageApkPaths(out error);
+                List<string> packages;
+                if (apkPaths != null && apkPaths.Count > 0)
+                {
+                    packages = apkPaths.Keys.ToList();
+                    packages.Sort(StringComparer.OrdinalIgnoreCase);
+                }
+                else
+                {
+                    packages = _service.ListAllPackages(out error);
+                    apkPaths = new Dictionary<string, string>(StringComparer.Ordinal);
+                }
+                List<string> systemNames = _service.ListSystemPackages(out _);
+                var systemPackages = new HashSet<string>(systemNames, StringComparer.OrdinalIgnoreCase);
+                Dictionary<string, string> labels = null;
+                Dictionary<string, ImageSource> icons = null;
+                try
+                {
+                    labels = AppLabelStore.GetLabels(_deviceKey, packages);
+                    icons = AppIconStore.GetIcons(_deviceKey, packages);
+                }
+                catch { }
+
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    _locateLoading = false;
+                    if (_closed) return;
+                    if (packages.Count == 0)
+                    {
+                        _locateAll = new List<PackageLocateItem>();
+                        locateList.ItemsSource = null;
+                        locateStatusText.Text = string.IsNullOrEmpty(error) ? "没有读取到应用" : error;
+                        UpdateLocateButtons();
+                        return;
+                    }
+
+                    ImageSource fallbackIcon = FileIcons.GetPackageIcon(true);
+                    var items = new List<PackageLocateItem>();
+                    _locateByPackage.Clear();
+                    foreach (string package in packages)
+                    {
+                        string label = null;
+                        if (labels != null) labels.TryGetValue(package, out label);
+
+                        string apkPath = null;
+                        apkPaths.TryGetValue(package, out apkPath);
+
+                        ImageSource icon = null;
+                        bool hasIcon = icons != null && icons.TryGetValue(package, out icon) && icon != null;
+                        if (!hasIcon) icon = fallbackIcon;
+
+                        var item = new PackageLocateItem
+                        {
+                            Package = package,
+                            ApkPath = apkPath,
+                            IsSystem = systemPackages.Contains(package),
+                            Label = label,
+                            Icon = icon,
+                            HasCachedLabel = !string.IsNullOrEmpty(label),
+                            HasCachedIcon = hasIcon
+                        };
+                        items.Add(item);
+                        _locateByPackage[package] = item;
+                    }
+                    _locateAll = items.OrderBy(o => o.Package, StringComparer.OrdinalIgnoreCase).ToList();
+                    _locateLoaded = true;
+                    ApplyLocateFilter();
+                    StartLocateResolver();
+                    if (locatePopup.IsOpen) locateSearchBox.Focus();
+                }));
+            })
+            {
+                IsBackground = true,
+                Name = "package-locate-list"
+            };
+            thread.Start();
+        }
+
+        private void StartLocateResolver()
+        {
+            StopLocateResolver();
+            var pending = new List<AppInfo>();
+            foreach (PackageLocateItem item in _locateAll)
+            {
+                if (item.HasCachedLabel && item.HasCachedIcon) continue;
+                if (string.IsNullOrEmpty(item.ApkPath)) continue;
+                pending.Add(new AppInfo
+                {
+                    PackageName = item.Package,
+                    ApkPath = item.ApkPath,
+                    IsSystem = item.IsSystem
+                });
+            }
+            if (pending.Count == 0) return;
+
+            var resolver = new AppLabelResolver(_adbPath, _serial, _deviceKey, Dispatcher,
+                message => { }, 3);
+            _locateResolver = resolver;
+            resolver.ItemResolved += (app, label, version, done, total) =>
+            {
+                if (_closed || string.IsNullOrEmpty(label)) return;
+                PackageLocateItem item;
+                if (_locateByPackage.TryGetValue(app.PackageName, out item))
+                {
+                    item.Label = label;
+                }
+            };
+            resolver.ItemIconResolved += app =>
+            {
+                if (_closed) return;
+                PackageLocateItem item;
+                if (!_locateByPackage.TryGetValue(app.PackageName, out item)) return;
+                ImageSource image = AppIconStore.GetIcon(_deviceKey, app.PackageName);
+                if (image != null)
+                {
+                    item.Icon = image;
+                }
+            };
+            resolver.Aborted += message => { };
+            resolver.Start(pending);
+        }
+
+        private void StopLocateResolver()
+        {
+            if (_locateResolver != null)
+            {
+                _locateResolver.Stop();
+                _locateResolver = null;
+            }
+        }
+
+        private void locateSearchBox_TextChanged(object sender, TextChangedEventArgs e)
+        {
+            ApplyLocateFilter();
+        }
+
+        private void locateList_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            var selected = locateList.SelectedItem as PackageLocateItem;
+            if (selected != null)
+            {
+                _locateLastPackage = selected.Package;
+            }
+            UpdateLocateButtons();
+        }
+
+        private void ApplyLocateFilter()
+        {
+            if (!_locateLoaded || _closed) return;
+            string keyword = (locateSearchBox.Text ?? string.Empty).Trim();
+            List<PackageLocateItem> filtered;
+            if (keyword.Length == 0)
+            {
+                filtered = new List<PackageLocateItem>(_locateAll);
+            }
+            else
+            {
+                filtered = _locateAll.Where(o =>
+                    o.Package.IndexOf(keyword, StringComparison.OrdinalIgnoreCase) >= 0
+                    || (!string.IsNullOrEmpty(o.Label)
+                        && o.Label.IndexOf(keyword, StringComparison.OrdinalIgnoreCase) >= 0)).ToList();
+            }
+            locateList.ItemsSource = filtered;
+            locateStatusText.Text = filtered.Count == 0
+                ? "没有匹配的应用"
+                : "共 " + _locateAll.Count + " 个应用"
+                    + (keyword.Length > 0 ? " · 匹配 " + filtered.Count + " 个" : string.Empty);
+            RestoreLocateSelection();
+        }
+
+        /// <summary>列表重建后若上次选中的应用仍在当前筛选结果里，自动选中并滚动到该行。</summary>
+        private void RestoreLocateSelection()
+        {
+            if (!string.IsNullOrEmpty(_locateLastPackage))
+            {
+                PackageLocateItem match = null;
+                foreach (object raw in locateList.Items)
+                {
+                    var candidate = raw as PackageLocateItem;
+                    if (candidate != null
+                        && string.Equals(candidate.Package, _locateLastPackage, StringComparison.OrdinalIgnoreCase))
+                    {
+                        match = candidate;
+                        break;
+                    }
+                }
+                if (match != null)
+                {
+                    locateList.SelectedItem = match;
+                    locateList.ScrollIntoView(match);
+                }
+            }
+            UpdateLocateButtons();
+        }
+
+        private void UpdateLocateButtons()
+        {
+            bool enabled = !_busy && locateList.SelectedItem is PackageLocateItem;
+            locatePrivateButton.IsEnabled = enabled;
+            locateExternalButton.IsEnabled = enabled;
+            locateObbButton.IsEnabled = enabled;
+            locateApkButton.IsEnabled = enabled;
+        }
+
+        private void locateTarget_Click(object sender, RoutedEventArgs e)
+        {
+            var item = locateList.SelectedItem as PackageLocateItem;
+            var button = sender as Button;
+            string target = button == null ? null : button.Tag as string;
+            if (item == null || string.IsNullOrEmpty(target)) return;
+
+            if (_busy) return;
+            TryLocatePackageDirectory(item.Package, target);
+        }
+
+
+        /// <summary>
+        /// 按包名打开目标目录：私有数据先判断 root 或 run-as 可访问性，
+        /// 外部数据、OBB 与安装包目录在后台解析并确认存在后再跳转。
+        /// </summary>
+        private void TryLocatePackageDirectory(string package, string target)
+        {
+            if (string.IsNullOrEmpty(package)) return;
+            SetStatus("正在定位 " + package + " …");
+
+            var thread = new Thread(() =>
+            {
+                string error = null;
+                string path = null;
+                bool root = false;
+                bool runAs = false;
+                bool exists = true;
+                try
+                {
+                    if (target == "private")
+                    {
+                        root = _service.IsShellRoot();
+                        if (!root)
+                        {
+                            Dictionary<string, string> probe =
+                                _service.ProbeRunAsBatch(new List<string> { package }, out error);
+                            runAs = probe != null && probe.ContainsKey(package);
+                        }
+                        path = "/data/data/" + package;
+                    }
+                    else if (target == "apk")
+                    {
+                        List<string> apks = _service.ResolvePackageApkPaths(package, out error);
+                        if (apks == null || apks.Count == 0)
+                        {
+                            exists = false;
+                        }
+                        else
+                        {
+                            path = DeviceFileService.ParentPath(apks[0]);
+                        }
+                    }
+                    else
+                    {
+                        string parentRoot = target == "obb" ? AndroidObbPath : AndroidDataPath;
+                        path = parentRoot + "/" + package;
+                        exists = _service.IsDirectoryAsShell(path);
+                        if (!exists && string.IsNullOrEmpty(error))
+                        {
+                            error = "目录不存在或该应用尚未创建此目录：" + path;
+                        }
+                    }
+                }
+                catch (Exception ex)
+                {
+                    error = ex.Message;
+                    exists = false;
+                }
+
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    if (_closed) return;
+                    if (_busy)
+                    {
+                        SetStatus("当前有操作进行中，稍后再试");
+                        return;
+                    }
+
+                    if (target == "private")
+                    {
+                        if (root || runAs)
+                        {
+                            _rootShell = root;
+                            EnterAppData(package);
+                            ShowActionTip("已打开应用私有数据目录：" + path, true);
+                        }
+                        else
+                        {
+                            SetStatus("无法定位应用私有目录");
+                            ShowActionTip(
+                                "无法访问 /data/data/" + package + "：该应用不是可调试应用，且设备没有可用的 root 权限",
+                                false);
+                        }
+                        return;
+                    }
+
+                    if (path == null || !exists)
+                    {
+                        SetStatus("未找到目标目录");
+                        ShowActionTip(string.IsNullOrEmpty(error) ? "未找到目标目录" : error, false);
+                        return;
+                    }
+
+                    string targetLabel = target == "apk" ? "安装包目录" : target == "obb" ? "OBB 目录" : "应用外部数据目录";
+                    PushNavHistory();
+                    LeaveSpecialModes();
+                    Navigate(path);
+                    ShowActionTip("已打开" + targetLabel + "：" + path, true);
+                }));
+            })
+            {
+                IsBackground = true,
+                Name = "package-locate-open"
+            };
+            thread.Start();
         }
 
         /// <summary>位置按钮图标跟随当前所在位置：应用私有数据、临时目录、共享存储还是其它系统目录。</summary>
@@ -1207,8 +1702,22 @@ namespace AdbTools.FileBrowser
                 }
                 return;
             }
+            if (filterTextBox.IsKeyboardFocusWithin || locateSearchBox.IsKeyboardFocusWithin
+                || favoritesSearchBox.IsKeyboardFocusWithin)
+            {
+                return;
+            }
 
             Key key = e.Key == Key.System ? e.SystemKey : e.Key;
+            bool ctrlDown = (Keyboard.Modifiers & ModifierKeys.Control) != 0;
+            bool shiftDown = (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
+            bool altDown = (Keyboard.Modifiers & ModifierKeys.Alt) != 0;
+            if (ctrlDown && shiftDown && !altDown && key == Key.A)
+            {
+                InvertSelection();
+                e.Handled = true;
+                return;
+            }
             bool altOnly = (Keyboard.Modifiers & ModifierKeys.Alt) != 0
                 && (Keyboard.Modifiers & (ModifierKeys.Control | ModifierKeys.Shift)) == 0;
             if (altOnly && key == Key.Enter)
@@ -1222,6 +1731,12 @@ namespace AdbTools.FileBrowser
                 && (Keyboard.Modifiers & (ModifierKeys.Alt | ModifierKeys.Shift)) == 0;
             if (ctrlOnly)
             {
+                if (e.Key == Key.A)
+                {
+                    fileList.SelectAll();
+                    e.Handled = true;
+                    return;
+                }
                 if (e.Key == Key.C)
                 {
                     BeginClipboard(false);
@@ -3020,6 +3535,11 @@ namespace AdbTools.FileBrowser
         {
             if (_busy) return;
 
+            ResetFilters();
+            filterTypeCombo.IsEnabled = false;
+            filterSizeCombo.IsEnabled = false;
+            filterTimeCombo.IsEnabled = false;
+
             // 已有缓存且不是主动刷新：立刻回到列表，不再重复探测（约 0.6 秒）
             if (!reload && _allPackageEntries.Count > 0)
             {
@@ -3766,15 +4286,230 @@ namespace AdbTools.FileBrowser
                 || key == "time" || key == "permissions";
         }
 
-        /// <summary>按当前排序规则重排并重新绑定（保持 _visibleEntries 与界面一致）。</summary>
+        /// <summary>按当前筛选与排序规则生成可见列表并重新绑定。</summary>
         private void SortAndBind()
         {
             if (_closed) return;
 
-            List<DeviceFileEntry> sorted = ApplySort(_baseEntries);
+            ReadFilterState();
+            List<DeviceFileEntry> filtered = ApplyFilter(_baseEntries);
+            List<DeviceFileEntry> sorted = ApplySort(filtered);
             _visibleEntries = sorted;
             _itemCount = sorted.Count;
+            _filterBaseCount = _baseEntries.Count;
+            _contextEntry = null;
             fileList.ItemsSource = sorted;
+            UpdateCountStatus();
+        }
+
+        private void ScheduleFilter()
+        {
+            if (_closed || !_filterUiReady || _resettingFilter) return;
+            if (_filterDebounce == null)
+            {
+                SortAndBind();
+                return;
+            }
+            _filterDebounce.Stop();
+            _filterDebounce.Start();
+        }
+
+        private void ScheduleFilterNow()
+        {
+            if (_closed || !_filterUiReady || _resettingFilter) return;
+            if (_filterDebounce != null) _filterDebounce.Stop();
+            SortAndBind();
+        }
+
+        private void filterToggle_Click(object sender, RoutedEventArgs e)
+        {
+            bool show = filterBar.Visibility != Visibility.Visible;
+            filterBar.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+            UpdateFilterButtonState();
+            if (show && filterTextBox != null)
+            {
+                filterTextBox.Focus();
+                filterTextBox.SelectAll();
+            }
+        }
+
+        private void UpdateFilterButtonState()
+        {
+            if (filterButton == null || filterBar == null) return;
+            bool open = filterBar.Visibility == Visibility.Visible;
+            bool active = HasActiveFilter();
+            if (active)
+            {
+                filterButton.Background = new SolidColorBrush(Color.FromRgb(0x7C, 0x3A, 0xED));
+                filterButton.ToolTip = "筛选已启用，点击显示或隐藏筛选栏";
+            }
+            else if (open)
+            {
+                filterButton.Background = new SolidColorBrush(Color.FromRgb(0x2A, 0x9F, 0xFF));
+                filterButton.ToolTip = "隐藏筛选栏";
+            }
+            else
+            {
+                filterButton.Background = new SolidColorBrush(Color.FromRgb(0x64, 0x74, 0x8B));
+                filterButton.ToolTip = "显示筛选栏";
+            }
+        }
+
+        private void filterClear_Click(object sender, RoutedEventArgs e)
+        {
+            ResetFilters();
+            SortAndBind();
+        }
+
+        private void ResetFilters()
+        {
+            _resettingFilter = true;
+            try
+            {
+                if (filterTextBox != null) filterTextBox.Text = string.Empty;
+                if (filterTypeCombo != null) filterTypeCombo.SelectedIndex = 0;
+                if (filterSizeCombo != null) filterSizeCombo.SelectedIndex = 0;
+                if (filterTimeCombo != null) filterTimeCombo.SelectedIndex = 0;
+            }
+            finally
+            {
+                _resettingFilter = false;
+            }
+            if (_filterDebounce != null) _filterDebounce.Stop();
+            _filterText = string.Empty;
+            _filterType = "all";
+            _filterSize = "all";
+            _filterTime = "all";
+            if (filterClearButton != null) filterClearButton.IsEnabled = false;
+            UpdateFilterButtonState();
+        }
+
+        private void ReadFilterState()
+        {
+            if (!_filterUiReady) return;
+            _filterText = (filterTextBox.Text ?? string.Empty).Trim();
+            _filterType = ComboTag(filterTypeCombo);
+            _filterSize = ComboTag(filterSizeCombo);
+            _filterTime = ComboTag(filterTimeCombo);
+            filterClearButton.IsEnabled = HasActiveFilter();
+            UpdateFilterButtonState();
+        }
+
+        private static string ComboTag(ComboBox combo)
+        {
+            var item = combo == null ? null : combo.SelectedItem as ComboBoxItem;
+            return item == null ? "all" : (item.Tag as string ?? "all");
+        }
+
+        private bool HasActiveFilter()
+        {
+            return _filterText.Length > 0
+                || _filterType != "all" || _filterSize != "all" || _filterTime != "all";
+        }
+
+        private List<DeviceFileEntry> ApplyFilter(List<DeviceFileEntry> entries)
+        {
+            if (entries == null || entries.Count == 0) return new List<DeviceFileEntry>();
+            if (!HasActiveFilter()) return new List<DeviceFileEntry>(entries);
+            return entries.Where(MatchesFilter).ToList();
+        }
+
+        private bool MatchesFilter(DeviceFileEntry entry)
+        {
+            if (entry == null) return false;
+
+            if (_filterText.Length > 0)
+            {
+                bool nameMatch = !string.IsNullOrEmpty(entry.Name)
+                    && entry.Name.IndexOf(_filterText, StringComparison.OrdinalIgnoreCase) >= 0;
+                bool labelMatch = !string.IsNullOrEmpty(entry.AppLabel)
+                    && entry.AppLabel.IndexOf(_filterText, StringComparison.OrdinalIgnoreCase) >= 0;
+                if (!nameMatch && !labelMatch) return false;
+            }
+
+            if (_filterType != "all")
+            {
+                if (_filterType == "folder")
+                {
+                    if (!entry.IsDirectory) return false;
+                }
+                else if (entry.IsDirectory)
+                {
+                    return false;
+                }
+                else
+                {
+                    string kind = FileIcons.GetKind(entry.Name);
+                    switch (_filterType)
+                    {
+                        case "image": if (kind != "image") return false; break;
+                        case "video": if (kind != "video") return false; break;
+                        case "audio": if (kind != "audio") return false; break;
+                        case "apk": if (kind != "apk") return false; break;
+                        case "database": if (kind != "database") return false; break;
+                        case "archive": if (kind != "archive") return false; break;
+                        case "text":
+                            if (kind != "text" && kind != "markdown" && kind != "config"
+                                && kind != "code" && kind != "web" && kind != "script"
+                                && kind != "subtitle")
+                            {
+                                return false;
+                            }
+                            break;
+                        case "other":
+                            if (kind == "image" || kind == "video" || kind == "audio"
+                                || kind == "apk" || kind == "database" || kind == "archive"
+                                || kind == "text" || kind == "markdown" || kind == "config"
+                                || kind == "code" || kind == "web" || kind == "script"
+                                || kind == "subtitle")
+                            {
+                                return false;
+                            }
+                            break;
+                    }
+                }
+            }
+
+            if (_filterSize != "all")
+            {
+                // 只有普通文件参与大小筛选，目录、符号链接与应用条目排除
+                if (entry.IsDirectory || entry.IsLink || !string.IsNullOrEmpty(entry.Package)) return false;
+                long min = 0;
+                switch (_filterSize)
+                {
+                    case "100k": min = 100L * 1024; break;
+                    case "1m": min = 1L * 1024 * 1024; break;
+                    case "10m": min = 10L * 1024 * 1024; break;
+                    case "50m": min = 50L * 1024 * 1024; break;
+                    case "100m": min = 100L * 1024 * 1024; break;
+                    case "200m": min = 200L * 1024 * 1024; break;
+                    case "300m": min = 300L * 1024 * 1024; break;
+                    case "500m": min = 500L * 1024 * 1024; break;
+                    case "750m": min = 750L * 1024 * 1024; break;
+                    case "1g": min = 1024L * 1024 * 1024; break;
+                }
+                if (min > 0 && entry.Size < min) return false;
+            }
+
+            if (_filterTime != "all")
+            {
+                if (!string.IsNullOrEmpty(entry.Package) || entry.Modified == DateTime.MinValue) return false;
+                DateTime now = DateTime.Now;
+                DateTime threshold;
+                if (_filterTime == "today") threshold = now.Date;
+                else if (_filterTime == "3d") threshold = now.AddDays(-3);
+                else if (_filterTime == "7d") threshold = now.AddDays(-7);
+                else if (_filterTime == "15d") threshold = now.AddDays(-15);
+                else if (_filterTime == "30d") threshold = now.AddDays(-30);
+                else if (_filterTime == "45d") threshold = now.AddDays(-45);
+                else if (_filterTime == "60d") threshold = now.AddDays(-60);
+                else if (_filterTime == "75d") threshold = now.AddDays(-75);
+                else if (_filterTime == "90d") threshold = now.AddDays(-90);
+                else threshold = DateTime.MinValue;
+                if (entry.Modified < threshold) return false;
+            }
+
+            return true;
         }
 
         /// <summary>
@@ -3915,6 +4650,58 @@ namespace AdbTools.FileBrowser
             ctxPropertiesMenuItem.Visibility = hasTarget ? Visibility.Visible : Visibility.Collapsed;
             ctxPropertiesMenuItem.IsEnabled = idle;
 
+            List<DeviceFileEntry> menuSelection = fileList.SelectedItems == null
+                ? new List<DeviceFileEntry>()
+                : fileList.SelectedItems.Cast<DeviceFileEntry>().ToList();
+
+            // 收藏夹按当前设备保存，只记录位置，不复制或改动设备文件
+            bool favoriteFolderAvailable = folderOps;
+            ctxFavoriteFolderMenuItem.Visibility = favoriteFolderAvailable
+                ? Visibility.Visible : Visibility.Collapsed;
+            ctxFavoriteFolderMenuItem.IsEnabled = idle;
+            bool folderFavorited = favoriteFolderAvailable && FindFavorite(_currentPath) != null;
+            ctxFavoriteFolderMenuItem.Header = folderFavorited ? "取消收藏当前文件夹" : "收藏当前文件夹";
+            ctxFavoriteFolderMenuItem.ToolTip = folderFavorited
+                ? "从当前设备的收藏夹移除该文件夹"
+                : "把当前文件夹位置加入当前设备的收藏夹";
+            MenuIcon.SetData(ctxFavoriteFolderMenuItem,
+                TryFindResource(folderFavorited ? "IconStarRemove" : "IconStar") as Geometry);
+
+            bool favoriteItemAvailable = selectionGroup && hasTarget;
+            ctxFavoriteItemMenuItem.Visibility = favoriteItemAvailable
+                ? Visibility.Visible : Visibility.Collapsed;
+            ctxFavoriteItemMenuItem.IsEnabled = idle && menuSelection.Count > 0;
+            if (favoriteItemAvailable)
+            {
+                bool allFavorited = menuSelection.Count > 0
+                    && menuSelection.All(o => FindFavorite(o.FullPath) != null);
+                ctxFavoriteItemMenuItem.Header = allFavorited
+                    ? (menuSelection.Count > 1 ? "取消收藏选中项" : "取消收藏此位置")
+                    : (menuSelection.Count > 1 ? "收藏选中项" : "收藏此位置");
+                ctxFavoriteItemMenuItem.ToolTip = allFavorited
+                    ? "从当前设备的收藏夹移除选中项的位置"
+                    : "把选中项的位置加入当前设备的收藏夹";
+                MenuIcon.SetData(ctxFavoriteItemMenuItem,
+                    TryFindResource(allFavorited ? "IconStarRemove" : "IconStar") as Geometry);
+            }
+
+            bool canRescan = fileMode && idle && menuSelection.Count > 0
+                && menuSelection.All(o => IsInSharedStorage(o.FullPath) && !o.IsLink);
+            ctxRescanMediaMenuItem.Visibility = fileMode && hasTarget ? Visibility.Visible : Visibility.Collapsed;
+            ctxRescanMediaMenuItem.IsEnabled = canRescan;
+            ctxRescanMediaMenuItem.ToolTip = canRescan
+                ? "让系统媒体库重新扫描选中的文件或文件夹"
+                : "仅支持共享存储中的文件与文件夹";
+
+            bool canRepair = _inPackageList && idle && menuSelection.Any(o =>
+                !string.IsNullOrEmpty(o.Package) && (o.CanOpen || _rootShell));
+            ctxRepairAppPermissionMenuItem.Visibility = _inPackageList && hasTarget
+                ? Visibility.Visible : Visibility.Collapsed;
+            ctxRepairAppPermissionMenuItem.IsEnabled = canRepair;
+            ctxRepairAppPermissionMenuItem.ToolTip = canRepair
+                ? "把选中应用的私有数据属主和权限恢复为应用自身"
+                : "选中的应用当前不可访问，无法修复数据权限";
+
             if (clipboardGroup)
             {
                 ctxSelectionGroupText.Text = selectedCount > 1
@@ -3942,6 +4729,151 @@ namespace AdbTools.FileBrowser
             ctxFilterMenuItem.Header = _showAllPackages ? "只看可访问" : "显示全部";
 
             ctxRefreshMenuItem.IsEnabled = idle;
+        }
+
+        private bool IsInSharedStorage(string path)
+        {
+            if (string.IsNullOrEmpty(path)) return false;
+            string target = NormalizeRootPath(path);
+            if (IsSameOrDescendant(target, "/sdcard")) return true;
+            if (_storageRoots != null)
+            {
+                foreach (StorageRoot root in _storageRoots)
+                {
+                    if (root.Kind != StorageRootKind.Internal && IsSameOrDescendant(target, root.Path))
+                    {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+
+        private void rescanMedia_Click(object sender, RoutedEventArgs e)
+        {
+            if (_busy) return;
+            List<DeviceFileEntry> selected = SelectedEntries();
+            List<string> paths = selected
+                .Where(o => IsInSharedStorage(o.FullPath) && !o.IsLink)
+                .Select(o => o.FullPath)
+                .ToList();
+            if (paths.Count == 0)
+            {
+                ShowActionTip("仅支持共享存储中的文件与文件夹", false);
+                return;
+            }
+
+            SetStatus("正在刷新媒体库…");
+            var thread = new Thread(() =>
+            {
+                string message;
+                bool ok = _service.RescanMedia(paths, out message);
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    if (_closed) return;
+                    UpdateCountStatus();
+                    ShowActionTip(ok ? message : (string.IsNullOrEmpty(message) ? "刷新媒体库失败" : message), ok);
+                }));
+            })
+            {
+                IsBackground = true,
+                Name = "media-rescan"
+            };
+            thread.Start();
+        }
+
+        private void repairAppPermission_Click(object sender, RoutedEventArgs e)
+        {
+            if (_busy || !_inPackageList) return;
+            List<DeviceFileEntry> apps = SelectedEntries()
+                .Where(o => !string.IsNullOrEmpty(o.Package) && (o.CanOpen || _rootShell))
+                .ToList();
+            if (apps.Count == 0)
+            {
+                ShowActionTip("选中的应用当前不可访问，无法修复数据权限", false);
+                return;
+            }
+
+            if (!Dialogs.Confirm(
+                "将把选中应用的私有数据目录属主与权限恢复为应用自身 uid，并保证属主可读写、目录可进入。\r\n\r\n"
+                + "不会修改文件内容；非 root 设备只能修复可调试应用，SELinux 标签仅在 root 下尝试恢复。\r\n"
+                + "此操作需要遍历应用数据目录，可能耗时较长。确定继续吗？",
+                "修复数据权限", this, "继续修复", danger: true, icon: MessageBoxImage.Warning))
+            {
+                return;
+            }
+
+            _busy = true;
+            _cancelRequested = false;
+            SetBusyUi(true, "正在修复应用数据权限…");
+            SetProgressBusy(true);
+            transferBar.IsIndeterminate = true;
+
+            var thread = new Thread(() =>
+            {
+                int done = 0;
+                int failed = 0;
+                string firstError = null;
+                foreach (DeviceFileEntry app in apps)
+                {
+                    if (_cancelRequested || _closed) break;
+                    int current = done + failed + 1;
+                    Dispatcher.BeginInvoke(new Action(() =>
+                    {
+                        if (!_closed) SetStatus("正在修复 " + app.Package + " 的数据权限… " + current + "/" + apps.Count);
+                    }));
+
+                    string message;
+                    bool ok;
+                    try
+                    {
+                        ok = _service.RepairAppDataPermissions(app.Package,
+                            "/data/data/" + app.Package, () => _cancelRequested || _closed, out message);
+                    }
+                    catch (Exception ex)
+                    {
+                        ok = false;
+                        message = ex.Message;
+                    }
+                    if (ok) done++;
+                    else
+                    {
+                        failed++;
+                        if (firstError == null)
+                        {
+                            firstError = app.Package + "：" + (string.IsNullOrEmpty(message) ? "修复失败" : message);
+                        }
+                    }
+                }
+
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    if (_closed) return;
+                    _busy = false;
+                    _cancelRequested = false;
+                    SetProgressBusy(false);
+                    SetBusyUi(false, null);
+                    UpdateCountStatus();
+
+                    if (failed == 0)
+                    {
+                        ShowActionTip("已修复 " + done + " 个应用的数据权限", true);
+                    }
+                    else if (done > 0)
+                    {
+                        ShowActionTip("已修复 " + done + " 个应用，失败 " + failed + " 个" + (firstError != null ? "：" + firstError : string.Empty), false);
+                    }
+                    else
+                    {
+                        ShowActionTip("修复数据权限失败" + (firstError != null ? "：" + firstError : string.Empty), false);
+                    }
+                }));
+            })
+            {
+                IsBackground = true,
+                Name = "repair-app-permissions"
+            };
+            thread.Start();
         }
 
         /// <summary>取设备路径的末级名称，用于菜单里说明操作目标；根目录显示 “/”。</summary>
@@ -4114,6 +5046,348 @@ namespace AdbTools.FileBrowser
                 bool active = string.Equals(SortKeyOf(pair.Value), _sortKey, StringComparison.Ordinal);
                 pair.Key.Header = active ? pair.Value + (_sortAscending ? " ▲" : " ▼") : pair.Value;
             }
+        }
+
+        #endregion
+
+        #region 《收藏夹》
+
+        private List<FileFavoriteEntry> Favorites
+        {
+            get
+            {
+                if (_favorites == null) _favorites = FileFavoriteStore.Load(_deviceKey);
+                return _favorites;
+            }
+        }
+
+        private FileFavoriteEntry FindFavorite(string path)
+        {
+            if (string.IsNullOrEmpty(path)) return null;
+            string normalized = DeviceFileService.Normalize(path);
+            return Favorites.FirstOrDefault(
+                f => string.Equals(f.Path, normalized, StringComparison.Ordinal));
+        }
+
+        private bool AddFavoritePath(string path, bool isDirectory)
+        {
+            if (string.IsNullOrEmpty(path)) return false;
+            string normalized = DeviceFileService.Normalize(path);
+            if (FindFavorite(normalized) != null) return false;
+            if (!FileFavoriteStore.Add(_deviceKey, normalized, isDirectory)) return false;
+            Favorites.Add(new FileFavoriteEntry { Path = normalized, IsDirectory = isDirectory });
+            return true;
+        }
+
+        private bool RemoveFavoritePath(string path)
+        {
+            FileFavoriteEntry entry = FindFavorite(path);
+            if (entry == null) return false;
+            if (!FileFavoriteStore.Remove(_deviceKey, entry.Path)) return false;
+            Favorites.Remove(entry);
+            return true;
+        }
+
+        private void favorites_Click(object sender, RoutedEventArgs e)
+        {
+            // 点击收藏夹按钮时 Popup 可能已先因点击外部而收起，本轮输入里不再重新展开
+            int sinceClosed = unchecked(Environment.TickCount - _favoritesPopupClosedTick);
+            if (_favoritesPopupClosedTick != 0 && sinceClosed >= 0 && sinceClosed < 250)
+            {
+                _favoritesPopupClosedTick = 0;
+                return;
+            }
+            if (favoritesPopup.IsOpen)
+            {
+                favoritesPopup.IsOpen = false;
+                return;
+            }
+            RebuildFavoritesRows();
+            favoritesPopup.IsOpen = true;
+            // Popup 内容刚打开时还没完成布局，延后到输入优先级再聚焦搜索框
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (favoritesPopup.IsOpen && favoritesSearchBox != null)
+                {
+                    favoritesSearchBox.Focus();
+                    favoritesSearchBox.SelectAll();
+                }
+            }), DispatcherPriority.Input);
+        }
+
+        private void favoritesPopup_Closed(object sender, EventArgs e)
+        {
+            _favoritesPopupClosedTick = Environment.TickCount;
+        }
+
+        private void favoritesSearchBox_TextChanged(object sender, TextChangedEventArgs e)
+        {
+            if (favoritesMenuPanel == null || favoritesListHost == null) return;
+            RebuildFavoritesRows();
+        }
+
+        private void RebuildFavoritesRows()
+        {
+            if (favoritesMenuPanel == null) return;
+
+            string query = (favoritesSearchBox == null ? string.Empty : favoritesSearchBox.Text ?? string.Empty).Trim();
+            List<FileFavoriteEntry> all = Favorites;
+            List<FileFavoriteEntry> visible = string.IsNullOrEmpty(query)
+                ? all
+                : all.Where(f => FavoriteDisplayName(f).IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0
+                    || f.Path.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0).ToList();
+
+            favoritesMenuPanel.Children.Clear();
+            foreach (FileFavoriteEntry item in visible)
+            {
+                favoritesMenuPanel.Children.Add(BuildFavoriteRow(item));
+            }
+
+            bool hasAny = all.Count > 0;
+            bool hasVisible = visible.Count > 0;
+            favoritesListHost.Visibility = hasVisible ? Visibility.Visible : Visibility.Collapsed;
+            favoritesEmptyPanel.Visibility = hasVisible ? Visibility.Collapsed : Visibility.Visible;
+
+            if (!hasAny)
+            {
+                favoritesCountText.Text = "共 0 项";
+                favoritesEmptyTitle.Text = "还没有收藏";
+                favoritesEmptyHint.Text = "在文件或文件夹上右键选择「收藏」即可添加";
+            }
+            else if (!hasVisible)
+            {
+                favoritesCountText.Text = "共 " + all.Count + " 项";
+                favoritesEmptyTitle.Text = "没有匹配的收藏";
+                favoritesEmptyHint.Text = "换个名称或路径关键词试试";
+            }
+            else if (string.IsNullOrEmpty(query))
+            {
+                favoritesCountText.Text = "共 " + all.Count + " 项";
+            }
+            else
+            {
+                favoritesCountText.Text = "找到 " + visible.Count + " / " + all.Count + " 项";
+            }
+        }
+
+        private FrameworkElement BuildFavoriteRow(FileFavoriteEntry entry)
+        {
+            var row = new Grid { Margin = new Thickness(0, 1, 0, 1) };
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            var open = new Button
+            {
+                Style = TryFindResource("LocationMenuItemStyle") as Style,
+                ToolTip = entry.Path,
+                Tag = entry,
+                Padding = new Thickness(8, 7, 8, 7)
+            };
+            open.Click += (s, args) => OpenFavorite((FileFavoriteEntry)((Button)s).Tag);
+
+            var content = new Grid();
+            content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(34) });
+            content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            content.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            bool folder = entry.IsDirectory;
+            var badge = new Border
+            {
+                Width = 28,
+                Height = 28,
+                CornerRadius = new CornerRadius(8),
+                Background = folder ? CreateBrush(0xFE, 0xF3, 0xC7) : CreateBrush(0xEA, 0xF3, 0xFF),
+                HorizontalAlignment = HorizontalAlignment.Left,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            badge.Child = new System.Windows.Shapes.Path
+            {
+                Data = TryFindResource(folder ? "IconFolder" : "IconDoc") as Geometry,
+                Width = 15,
+                Height = 15,
+                Stretch = Stretch.Uniform,
+                Fill = Brushes.Transparent,
+                Stroke = folder ? CreateBrush(0xD9, 0x77, 0x06) : LocationAccentBrush,
+                StrokeThickness = 1.5,
+                StrokeStartLineCap = PenLineCap.Round,
+                StrokeEndLineCap = PenLineCap.Round,
+                StrokeLineJoin = PenLineJoin.Round,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            content.Children.Add(badge);
+
+            var texts = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            texts.Children.Add(new TextBlock
+            {
+                Text = FavoriteDisplayName(entry),
+                FontSize = 12.5,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = CreateBrush(0x1F, 0x29, 0x37),
+                TextTrimming = TextTrimming.CharacterEllipsis
+            });
+            texts.Children.Add(new TextBlock
+            {
+                Text = entry.Path,
+                FontSize = 11,
+                Foreground = LocationSubtitleBrush,
+                Margin = new Thickness(0, 1, 0, 0),
+                TextTrimming = TextTrimming.CharacterEllipsis
+            });
+            Grid.SetColumn(texts, 1);
+            content.Children.Add(texts);
+
+            var tag = new Border
+            {
+                CornerRadius = new CornerRadius(4),
+                Padding = new Thickness(6, 1.5, 6, 1.5),
+                Background = folder ? CreateBrush(0xFE, 0xF3, 0xC7) : CreateBrush(0xEA, 0xF3, 0xFF),
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(8, 0, 0, 0),
+                Child = new TextBlock
+                {
+                    Text = folder ? "文件夹" : "文件",
+                    FontSize = 10.5,
+                    Foreground = folder ? CreateBrush(0xB4, 0x53, 0x09) : CreateBrush(0x25, 0x63, 0xEB)
+                }
+            };
+            Grid.SetColumn(tag, 2);
+            content.Children.Add(tag);
+
+            open.Content = content;
+            row.Children.Add(open);
+
+            var remove = new Button
+            {
+                Style = TryFindResource("FavoriteRemoveButtonStyle") as Style,
+                Content = "✕",
+                Tag = entry,
+                ToolTip = "从收藏夹移除",
+                Margin = new Thickness(4, 0, 2, 0),
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            remove.Click += (s, args) =>
+            {
+                args.Handled = true;
+                RemoveFavoriteFromPopup((FileFavoriteEntry)((Button)s).Tag);
+            };
+            Grid.SetColumn(remove, 1);
+            row.Children.Add(remove);
+
+            return row;
+        }
+
+        private void RemoveFavoriteFromPopup(FileFavoriteEntry entry)
+        {
+            if (entry == null) return;
+            string name = FavoriteDisplayName(entry);
+            bool wasOpen = favoritesPopup.IsOpen;
+            bool confirmed = Dialogs.Confirm(
+                "确定将“" + name + "”从收藏夹移除吗？\r\n" + entry.Path,
+                "移除收藏", this, "移除", danger: true, icon: MessageBoxImage.Question);
+            if (!confirmed)
+            {
+                // 确认框会让窗口短暂失去激活，返回后恢复收藏夹展开状态
+                if (wasOpen && !favoritesPopup.IsOpen) favoritesPopup.IsOpen = true;
+                return;
+            }
+            if (!RemoveFavoritePath(entry.Path))
+            {
+                ShowActionTip("移除收藏失败，请稍后再试", false);
+                if (wasOpen && !favoritesPopup.IsOpen) favoritesPopup.IsOpen = true;
+                return;
+            }
+            RebuildFavoritesRows();
+            if (wasOpen && !favoritesPopup.IsOpen) favoritesPopup.IsOpen = true;
+            ShowActionTip("已取消收藏：" + name, true);
+        }
+
+        private void OpenFavorite(FileFavoriteEntry entry)
+        {
+            if (entry == null) return;
+            if (_busy)
+            {
+                ShowActionTip("当前有操作进行中，稍后再试", false);
+                return;
+            }
+            // 打开成功后在 Navigate 回调里提示并收起；失败时保持收藏夹展开
+            _navHistory.Clear();
+            LeaveSpecialModes();
+            if (entry.IsDirectory)
+            {
+                Navigate(entry.Path, null, entry.Path);
+            }
+            else
+            {
+                string name = entry.Path == "/"
+                    ? string.Empty
+                    : entry.Path.Substring(entry.Path.LastIndexOf('/') + 1);
+                Navigate(DeviceFileService.ParentPath(entry.Path), name, entry.Path);
+            }
+        }
+
+        private void favoriteItem_Click(object sender, RoutedEventArgs e)
+        {
+            if (_inPackageList) return;
+            List<DeviceFileEntry> selected = SelectedEntries();
+            if (selected.Count == 0) return;
+            bool allFavorited = selected.All(o => FindFavorite(o.FullPath) != null);
+            int changed = 0;
+            foreach (DeviceFileEntry item in selected)
+            {
+                if (allFavorited)
+                {
+                    if (RemoveFavoritePath(item.FullPath)) changed++;
+                }
+                else if (FindFavorite(item.FullPath) == null
+                    && AddFavoritePath(item.FullPath, item.IsDirectory))
+                {
+                    changed++;
+                }
+            }
+            if (changed == 0)
+            {
+                ShowActionTip(allFavorited ? "选中项都不在收藏夹中" : "收藏失败，请稍后再试", false);
+                return;
+            }
+            ShowActionTip(allFavorited
+                ? "已取消收藏 " + changed + " 项"
+                : "已收藏 " + changed + " 项", true);
+        }
+
+        private void favoriteFolder_Click(object sender, RoutedEventArgs e)
+        {
+            if (_inPackageList || _currentPathInaccessible) return;
+            string path = _currentPath;
+            if (FindFavorite(path) != null)
+            {
+                if (RemoveFavoritePath(path))
+                {
+                    ShowActionTip("已取消收藏当前文件夹", true);
+                }
+                else
+                {
+                    ShowActionTip("取消收藏失败，请稍后再试", false);
+                }
+                return;
+            }
+            if (AddFavoritePath(path, true))
+            {
+                ShowActionTip("已收藏当前文件夹", true);
+            }
+            else
+            {
+                ShowActionTip("收藏失败，请稍后再试", false);
+            }
+        }
+
+        private static string FavoriteDisplayName(FileFavoriteEntry entry)
+        {
+            string path = entry == null ? string.Empty : DeviceFileService.Normalize(entry.Path);
+            if (path == "/") return "根目录";
+            int index = path.LastIndexOf('/');
+            string name = index >= 0 && index < path.Length - 1 ? path.Substring(index + 1) : path;
+            return string.IsNullOrEmpty(name) ? path : name;
         }
 
         #endregion
@@ -4360,14 +5634,32 @@ namespace AdbTools.FileBrowser
             if (_inPackageList && !string.IsNullOrEmpty(_packageStatusBase))
             {
                 text = _packageStatusBase;
+                if (HasActiveFilter()) text += " · 筛选后 " + _itemCount + " 项";
             }
             else
             {
-                text = "共 " + _itemCount + " 项";
+                text = "共 " + _filterBaseCount + " 项";
+                if (HasActiveFilter()) text += " · 筛选后 " + _itemCount + " 项";
             }
 
             if (selected > 0) text += " · 已选 " + selected + " 项";
             statusText.Text = text;
+        }
+
+        private void InvertSelection()
+        {
+            if (_visibleEntries.Count == 0) return;
+            var selected = new HashSet<DeviceFileEntry>(
+                fileList.SelectedItems.Cast<DeviceFileEntry>());
+            fileList.UnselectAll();
+            foreach (DeviceFileEntry entry in _visibleEntries)
+            {
+                if (!selected.Contains(entry))
+                {
+                    fileList.SelectedItems.Add(entry);
+                }
+            }
+            UpdateCountStatus();
         }
 
         private void fileList_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)

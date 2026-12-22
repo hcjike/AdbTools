@@ -170,6 +170,14 @@ namespace AdbTools.FileBrowser
         private string _volumeError;
         private string _resolvedLink;
 
+        private bool _checksumQueried;
+        private FileChecksumResult _checksum;
+        private string _checksumError;
+
+        private bool _securityQueried;
+        private FileSecurityInfo _securityInfo;
+        private string _securityError;
+
         private string _baseFooter = string.Empty;
         private DispatcherTimer _footerTimer;
 
@@ -611,6 +619,14 @@ namespace AdbTools.FileBrowser
             AddField("所属组", FormatOptional(target.Group));
             AddField("硬链接数", target.LinkCount > 0 ? target.LinkCount.ToString(CultureInfo.InvariantCulture) : "-");
             AddField("当前权限", WriteDescription(target));
+            AddField("SELinux 上下文", SecurityContextText());
+            AddField("挂载选项", MountOptionsText());
+
+            if (SupportsChecksum(target))
+            {
+                AddField("MD5", ChecksumFieldText(true));
+                AddField("SHA-256", ChecksumFieldText(false));
+            }
 
             if (_volume != null)
             {
@@ -713,6 +729,64 @@ namespace AdbTools.FileBrowser
             return DeviceFileEntry.FormatSize(volume.AvailableBytes) + " 可用 / "
                 + DeviceFileEntry.FormatSize(volume.TotalBytes) + " 总计 · 已用 "
                 + usedPercent.ToString("F1", CultureInfo.InvariantCulture) + "%";
+        }
+
+        /// <summary>校验和只针对单个普通文件；文件夹、符号链接与应用条目不算。</summary>
+        private static bool SupportsChecksum(PropertyTarget target)
+        {
+            return target != null && !target.IsDirectory && !target.IsLink && !target.IsAppEntry;
+        }
+
+        private string ChecksumFieldText(bool md5)
+        {
+            if (!_checksumQueried)
+            {
+                return _scanning ? "计算中…" : (_loaded ? "未计算或已取消" : "未计算");
+            }
+            if (_checksum == null)
+            {
+                return string.IsNullOrEmpty(_checksumError)
+                    ? "无法计算"
+                    : "无法计算：" + _checksumError;
+            }
+
+            string value = md5 ? _checksum.Md5 : _checksum.Sha256;
+            if (!string.IsNullOrEmpty(value)) return value;
+
+            string reason = md5 ? _checksum.Md5Error : _checksum.Sha256Error;
+            return string.IsNullOrEmpty(reason) ? "无法计算" : "无法计算：" + reason;
+        }
+
+        private string SecurityContextText()
+        {
+            if (!_securityQueried)
+            {
+                return _scanning ? "读取中…" : (_loaded ? "未读取或已取消" : "未读取");
+            }
+            if (_securityInfo != null && !string.IsNullOrEmpty(_securityInfo.SelinuxContext))
+            {
+                return _securityInfo.SelinuxContext;
+            }
+            return string.IsNullOrEmpty(_securityError) ? "未知" : "未知：" + _securityError;
+        }
+
+        private string MountOptionsText()
+        {
+            if (!_securityQueried)
+            {
+                return _scanning ? "读取中…" : (_loaded ? "未读取或已取消" : "未读取");
+            }
+            if (_securityInfo == null || string.IsNullOrEmpty(_securityInfo.MountOptions))
+            {
+                return string.IsNullOrEmpty(_securityError) ? "未知" : "未知：" + _securityError;
+            }
+
+            string options = _securityInfo.MountOptions;
+            string[] parts = options.Split(',');
+            string suffix = string.Empty;
+            if (Array.IndexOf(parts, "ro") >= 0) suffix += " · 只读挂载";
+            if (Array.IndexOf(parts, "noexec") >= 0) suffix += " · 不可执行";
+            return options + suffix;
         }
 
         private string SizeTextFor(PropertyTarget target)
@@ -1141,6 +1215,12 @@ namespace AdbTools.FileBrowser
             _volumeQueried = false;
             _volumeError = null;
             _resolvedLink = null;
+            _checksum = null;
+            _checksumError = null;
+            _checksumQueried = false;
+            _securityInfo = null;
+            _securityError = null;
+            _securityQueried = false;
 
             foreach (PropertyTarget target in _targets)
             {
@@ -1230,6 +1310,24 @@ namespace AdbTools.FileBrowser
                     });
                 }
 
+                // 2.5 SELinux 上下文与挂载选项：仅单个目标展示，避免多选时含义不清
+                if (!IsVersionActive(version)) return;
+                if (!_multi && _targets.Count == 1)
+                {
+                    PropertyTarget securityTarget = _targets[0];
+                    string securityError;
+                    FileSecurityInfo securityInfo = _service.QuerySecurityInfo(
+                        securityTarget.FullPath, securityTarget.IdentityPackage, cancelled, out securityError);
+                    if (!IsVersionActive(version)) return;
+                    Ui(version, () =>
+                    {
+                        _securityInfo = securityInfo;
+                        _securityError = securityError;
+                        _securityQueried = true;
+                        RefreshBasicFields();
+                    });
+                }
+
                 // 3. 单个符号链接解析最终目标
                 if (!IsVersionActive(version)) return;
                 if (!_multi && _targets.Count == 1 && _targets[0].IsLink && !string.IsNullOrEmpty(_targets[0].LinkTarget))
@@ -1302,6 +1400,26 @@ namespace AdbTools.FileBrowser
                         });
                     });
 
+                // 5. 校验和：仅单个普通文件，放在最后，避免与文件夹统计争抢设备 IO
+                if (IsVersionActive(version) && !_multi && _targets.Count == 1
+                    && SupportsChecksum(_targets[0]))
+                {
+                    PropertyTarget file = _targets[0];
+                    Ui(version, () => SetFooter("正在计算 MD5 / SHA-256…"));
+                    string checksumError;
+                    FileChecksumResult checksum = _service.ComputeChecksums(
+                        file.FullPath, file.IdentityPackage, cancelled, out checksumError);
+                    if (!IsVersionActive(version)) return;
+
+                    Ui(version, () =>
+                    {
+                        _checksum = checksum;
+                        _checksumError = checksumError;
+                        _checksumQueried = true;
+                        RefreshBasicFields();
+                    });
+                }
+
                 if (!IsVersionActive(version)) return;
                 Ui(version, () =>
                 {
@@ -1310,13 +1428,18 @@ namespace AdbTools.FileBrowser
                     RefreshBasicFields();
                     UpdateStatsUi();
                     UpdateDetailRowsAll();
+                    bool singleFile = !_multi && _targets.Count == 1 && SupportsChecksum(_targets[0]);
                     if (_scanFailed > 0 || _statCandidates.Any(t => !t.Accessible))
                     {
                         SetFooter("统计完成，部分项目无法访问或统计失败");
                     }
+                    else if (singleFile && _checksum == null)
+                    {
+                        SetFooter("读取完成，校验和计算失败 · " + FormatDateTime(DateTime.Now));
+                    }
                     else
                     {
-                        SetFooter("统计完成 · " + FormatDateTime(DateTime.Now));
+                        SetFooter((singleFile ? "读取完成" : "统计完成") + " · " + FormatDateTime(DateTime.Now));
                     }
                 });
             }
