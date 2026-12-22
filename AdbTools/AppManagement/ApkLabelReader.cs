@@ -1180,22 +1180,26 @@ namespace AdbTools
                         continue;
                     }
 
-                    byte valueType;
-                    uint valueData;
-                    if (!package.TryGetEntry(typeId, entryIndex, out valueType, out valueData))
+                    // 按语言优先级逐个配置尝试，某个语言下是空串或引用链也取不到值时，
+                    // 继续尝试下一个优先级的中文或默认配置，避免直接回退到包名。
+                    foreach (KeyValuePair<byte, uint> entry in package.GetEntries(typeId, entryIndex))
                     {
-                        continue;
+                        byte valueType = entry.Key;
+                        uint valueData = entry.Value;
+                        string text = null;
+                        if (valueType == ValueTypeString)
+                        {
+                            text = _values.Get((int)valueData);
+                        }
+                        else if (valueType == ValueTypeReference)
+                        {
+                            text = ResolveString(valueData, depth + 1);
+                        }
+                        if (!string.IsNullOrWhiteSpace(text))
+                        {
+                            return text;
+                        }
                     }
-
-                    if (valueType == ValueTypeString)
-                    {
-                        return _values.Get((int)valueData);
-                    }
-                    if (valueType == ValueTypeReference)
-                    {
-                        return ResolveString(valueData, depth + 1);
-                    }
-                    return null;
                 }
 
                 return null;
@@ -1375,6 +1379,28 @@ namespace AdbTools
                 return false;
             }
 
+            /// <summary>按语言优先级返回该条目在所有配置里的值，供字符串解析逐个回退。</summary>
+            public List<KeyValuePair<byte, uint>> GetEntries(byte typeId, int entryIndex)
+            {
+                var result = new List<KeyValuePair<byte, uint>>();
+                List<int> list;
+                if (!_types.TryGetValue(typeId, out list))
+                {
+                    return result;
+                }
+
+                foreach (int chunkPos in list)
+                {
+                    byte valueType;
+                    uint valueData;
+                    if (TryReadEntry(chunkPos, entryIndex, out valueType, out valueData))
+                    {
+                        result.Add(new KeyValuePair<byte, uint>(valueType, valueData));
+                    }
+                }
+                return result;
+            }
+
             /// <summary>按密度从高到低取值：图标有多份副本时取最清晰的那份。</summary>
             public bool TryGetEntryByDensity(byte typeId, int entryIndex, out byte valueType, out uint valueData)
             {
@@ -1426,8 +1452,10 @@ namespace AdbTools
             }
 
             /// <summary>
-            /// 语言优先级：简体中文 0，其他中文 1，默认配置 2，其他语言 3。
-            /// 默认配置通常是英文，中文环境下应尽量取到中文资源。
+            /// 语言优先级：简体中文 0，繁体中文 1，默认配置 2，其他语言 3。
+            /// 简体中文包含 zh-CN、zh-SG、zh-MY、zh-Hans 与只写 zh 的通用中文；
+            /// 繁体中文包含 zh-TW、zh-HK、zh-MO、zh-Hant 以及其他未单独列出的 zh 地区。
+            /// 默认配置通常是英文，优先于其他非中文语言。
             /// </summary>
             private int ConfigRank(int chunkPos)
             {
@@ -1451,12 +1479,36 @@ namespace AdbTools
                     return 2;
                 }
 
-                if (l0 == (byte)'z' && l1 == (byte)'h')
+                if ((l0 | 0x20) != (byte)'z' || (l1 | 0x20) != (byte)'h')
                 {
-                    return c0 == (byte)'C' && c1 == (byte)'N' ? 0 : 1;
+                    return 3;
                 }
 
-                return 3;
+                // BCP47 风格的语言脚本在 ResTable_config 偏移 36 起 4 字节，仅现代资源表才有
+                string script = null;
+                if (configSize >= 40 && configStart + 40 <= _data.Length && _data[configStart + 36] != 0)
+                {
+                    script = new string(new[]
+                    {
+                        (char)_data[configStart + 36],
+                        (char)_data[configStart + 37],
+                        (char)_data[configStart + 38],
+                        (char)_data[configStart + 39]
+                    });
+                }
+
+                if (!string.IsNullOrEmpty(script))
+                {
+                    if (script.StartsWith("Hans", StringComparison.OrdinalIgnoreCase)) return 0;
+                    if (script.StartsWith("Hant", StringComparison.OrdinalIgnoreCase)) return 1;
+                }
+
+                string region = ((char)c0).ToString() + ((char)c1).ToString();
+                region = region.Trim('\0').ToUpperInvariant();
+                if (region == "CN" || region == "SG" || region == "MY") return 0;
+                if (region == "TW" || region == "HK" || region == "MO") return 1;
+                if (region.Length == 0) return 0; // 只有 zh 的通用中文，按简体处理
+                return 1; // 其他 zh 地区归入繁体中文回退
             }
 
             private bool TryReadEntry(int chunkPos, int entryIndex, out byte valueType, out uint valueData)

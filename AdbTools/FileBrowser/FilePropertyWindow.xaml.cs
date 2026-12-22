@@ -174,6 +174,10 @@ namespace AdbTools.FileBrowser
         private FileChecksumResult _checksum;
         private string _checksumError;
 
+        private bool _securityQueried;
+        private FileSecurityInfo _securityInfo;
+        private string _securityError;
+
         private string _baseFooter = string.Empty;
         private DispatcherTimer _footerTimer;
 
@@ -615,6 +619,8 @@ namespace AdbTools.FileBrowser
             AddField("所属组", FormatOptional(target.Group));
             AddField("硬链接数", target.LinkCount > 0 ? target.LinkCount.ToString(CultureInfo.InvariantCulture) : "-");
             AddField("当前权限", WriteDescription(target));
+            AddField("SELinux 上下文", SecurityContextText());
+            AddField("挂载选项", MountOptionsText());
 
             if (SupportsChecksum(target))
             {
@@ -749,6 +755,38 @@ namespace AdbTools.FileBrowser
 
             string reason = md5 ? _checksum.Md5Error : _checksum.Sha256Error;
             return string.IsNullOrEmpty(reason) ? "无法计算" : "无法计算：" + reason;
+        }
+
+        private string SecurityContextText()
+        {
+            if (!_securityQueried)
+            {
+                return _scanning ? "读取中…" : (_loaded ? "未读取或已取消" : "未读取");
+            }
+            if (_securityInfo != null && !string.IsNullOrEmpty(_securityInfo.SelinuxContext))
+            {
+                return _securityInfo.SelinuxContext;
+            }
+            return string.IsNullOrEmpty(_securityError) ? "未知" : "未知：" + _securityError;
+        }
+
+        private string MountOptionsText()
+        {
+            if (!_securityQueried)
+            {
+                return _scanning ? "读取中…" : (_loaded ? "未读取或已取消" : "未读取");
+            }
+            if (_securityInfo == null || string.IsNullOrEmpty(_securityInfo.MountOptions))
+            {
+                return string.IsNullOrEmpty(_securityError) ? "未知" : "未知：" + _securityError;
+            }
+
+            string options = _securityInfo.MountOptions;
+            string[] parts = options.Split(',');
+            string suffix = string.Empty;
+            if (Array.IndexOf(parts, "ro") >= 0) suffix += " · 只读挂载";
+            if (Array.IndexOf(parts, "noexec") >= 0) suffix += " · 不可执行";
+            return options + suffix;
         }
 
         private string SizeTextFor(PropertyTarget target)
@@ -1180,6 +1218,9 @@ namespace AdbTools.FileBrowser
             _checksum = null;
             _checksumError = null;
             _checksumQueried = false;
+            _securityInfo = null;
+            _securityError = null;
+            _securityQueried = false;
 
             foreach (PropertyTarget target in _targets)
             {
@@ -1265,6 +1306,24 @@ namespace AdbTools.FileBrowser
                         _volume = volume;
                         _volumeError = volumeError;
                         _volumeQueried = true;
+                        RefreshBasicFields();
+                    });
+                }
+
+                // 2.5 SELinux 上下文与挂载选项：仅单个目标展示，避免多选时含义不清
+                if (!IsVersionActive(version)) return;
+                if (!_multi && _targets.Count == 1)
+                {
+                    PropertyTarget securityTarget = _targets[0];
+                    string securityError;
+                    FileSecurityInfo securityInfo = _service.QuerySecurityInfo(
+                        securityTarget.FullPath, securityTarget.IdentityPackage, cancelled, out securityError);
+                    if (!IsVersionActive(version)) return;
+                    Ui(version, () =>
+                    {
+                        _securityInfo = securityInfo;
+                        _securityError = securityError;
+                        _securityQueried = true;
                         RefreshBasicFields();
                     });
                 }

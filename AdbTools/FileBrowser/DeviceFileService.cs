@@ -171,6 +171,15 @@ namespace AdbTools.FileBrowser
         public string MountPoint { get; set; }
     }
 
+    /// <summary>文件安全与挂载信息：SELinux 上下文、所在挂载点与挂载选项。</summary>
+    public sealed class FileSecurityInfo
+    {
+        public string SelinuxContext { get; set; }
+        public string Filesystem { get; set; }
+        public string MountPoint { get; set; }
+        public string MountOptions { get; set; }
+    }
+
     /// <summary>文件校验和结果；某一种算法取不到时对应字段留空并记录原因。</summary>
     public sealed class FileChecksumResult
     {
@@ -1501,6 +1510,14 @@ namespace AdbTools.FileBrowser
             return output != null && output.TrimStart().StartsWith("d", StringComparison.Ordinal);
         }
 
+        /// <summary>以普通 shell 身份判断目录是否存在，不受 run-as 模式影响，供定位与媒体库刷新使用。</summary>
+        public bool IsDirectoryAsShell(string path)
+        {
+            string error;
+            string output = RunShellForPath("LC_ALL=C ls -ldL " + Quote(path), path, null, 8000, out error);
+            return output != null && output.TrimStart().StartsWith("d", StringComparison.Ordinal);
+        }
+
         #endregion
 
         #region 《应用私有数据（run-as）》
@@ -1553,6 +1570,80 @@ namespace AdbTools.FileBrowser
             }
             packages.Sort(StringComparer.OrdinalIgnoreCase);
             return packages;
+        }
+
+        /// <summary>列出设备上全部应用包名，含系统预装应用，供按包名定位目录使用。</summary>
+        public List<string> ListAllPackages(out string error)
+        {
+            var packages = new List<string>();
+            string output = RunShellRaw("pm list packages", 20000, out error);
+            if (output == null)
+            {
+                if (string.IsNullOrEmpty(error)) error = "读取应用列表失败";
+                return packages;
+            }
+
+            foreach (string raw in output.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                string line = raw.Trim();
+                if (!line.StartsWith("package:", StringComparison.Ordinal)) continue;
+                string name = line.Substring("package:".Length).Trim();
+                if (name.Length > 0) packages.Add(name);
+            }
+            packages.Sort(StringComparer.OrdinalIgnoreCase);
+            return packages;
+        }
+
+        /// <summary>列出设备上的系统应用包名，供应用信息解析判定系统服务。</summary>
+        public List<string> ListSystemPackages(out string error)
+        {
+            var packages = new List<string>();
+            string output = RunShellRaw("pm list packages -s", 20000, out error);
+            if (output == null)
+            {
+                if (string.IsNullOrEmpty(error)) error = "读取系统应用列表失败";
+                return packages;
+            }
+
+            foreach (string raw in output.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                string line = raw.Trim();
+                if (!line.StartsWith("package:", StringComparison.Ordinal)) continue;
+                string name = line.Substring("package:".Length).Trim();
+                if (name.Length > 0) packages.Add(name);
+            }
+            return packages;
+        }
+
+        /// <summary>解析单个应用的 APK 路径，返回 pm path 的全部结果，通常包含 base.apk 与 split。</summary>
+        public List<string> ResolvePackageApkPaths(string package, out string error)
+        {
+            var paths = new List<string>();
+            if (string.IsNullOrEmpty(package))
+            {
+                error = "包名为空";
+                return paths;
+            }
+
+            string output = RunShellRaw("pm path " + Quote(package), 10000, out error);
+            if (output == null)
+            {
+                if (string.IsNullOrEmpty(error)) error = "解析安装包路径失败";
+                return paths;
+            }
+
+            foreach (string raw in output.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                string line = raw.Trim();
+                if (!line.StartsWith("package:", StringComparison.Ordinal)) continue;
+                string path = line.Substring("package:".Length).Trim();
+                if (path.Length > 0) paths.Add(path);
+            }
+            if (paths.Count == 0 && string.IsNullOrEmpty(error))
+            {
+                error = "未找到该应用的安装包路径";
+            }
+            return paths;
         }
 
         /// <summary>
@@ -2303,6 +2394,250 @@ namespace AdbTools.FileBrowser
                 builder.Append(value.ToString("x2", CultureInfo.InvariantCulture));
             }
             return builder.ToString();
+        }
+
+        #endregion
+
+        #region 《媒体库刷新》
+
+        /// <summary>
+        /// 让系统媒体库重新扫描选中的共享存储文件或文件夹。
+        /// 文件优先调用 MediaProvider 的 scan_file 接口，失败回退到 MEDIA_SCANNER_SCAN_FILE 广播；
+        /// 文件夹触发整卷扫描。媒体库入库是异步的，返回成功只表示请求已发送。
+        /// </summary>
+        public bool RescanMedia(IList<string> paths, out string message)
+        {
+            message = null;
+            if (paths == null || paths.Count == 0)
+            {
+                message = "没有可刷新的项目";
+                return false;
+            }
+
+            var files = new List<string>();
+            var folders = new List<string>();
+            foreach (string raw in paths)
+            {
+                string path = Normalize(raw);
+                if (IsDirectoryAsShell(path)) folders.Add(path);
+                else files.Add(path);
+            }
+
+            var script = new StringBuilder();
+            if (folders.Count > 0)
+            {
+                script.Append("content call --uri content://media --method scan_volume --arg external_primary >/dev/null 2>&1 && echo @@OK || echo @@FAIL\n");
+            }
+            foreach (string file in files)
+            {
+                script.Append("(content call --uri content://media --method scan_file --arg ")
+                    .Append(Quote(file))
+                    .Append(" >/dev/null 2>&1 && echo @@OK || { am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d ")
+                    .Append(Quote(BuildFileUri(file)))
+                    .Append(" >/dev/null 2>&1 && echo @@OK || echo @@FAIL; })\n");
+            }
+            script.Append("echo @@DONE\n");
+
+            string error;
+            string samplePath = files.Count > 0 ? files[0] : folders[0];
+            string output = RunShellForPath(script.ToString(), samplePath, null, 60000, out error);
+            if (output == null)
+            {
+                message = string.IsNullOrEmpty(error) ? "刷新媒体库失败" : error;
+                return false;
+            }
+
+            int okCount = 0;
+            int failCount = 0;
+            foreach (string raw in output.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                string line = raw.Trim();
+                if (line == "@@OK") okCount++;
+                else if (line == "@@FAIL") failCount++;
+            }
+            if (okCount == 0 && failCount > 0)
+            {
+                message = "系统未接受媒体库刷新请求，可能受系统版本或厂商限制";
+                return false;
+            }
+
+            var parts = new List<string>();
+            if (folders.Count > 0) parts.Add("已触发整卷扫描");
+            if (files.Count > 0) parts.Add("已发送 " + files.Count + " 个文件的刷新请求");
+            message = string.Join("，", parts) + "，媒体库更新需要一些时间";
+            if (failCount > 0) message += "，另有 " + failCount + " 个请求失败";
+            return true;
+        }
+
+        private static string BuildFileUri(string path)
+        {
+            string normalized = Normalize(path);
+            string[] segments = normalized.Split('/');
+            var builder = new StringBuilder("file://");
+            for (int i = 0; i < segments.Length; i++)
+            {
+                if (i > 0) builder.Append('/');
+                builder.Append(Uri.EscapeDataString(segments[i]));
+            }
+            return builder.ToString();
+        }
+
+        #endregion
+
+        #region 《应用数据权限修复》
+
+        /// <summary>
+        /// 修复应用私有数据目录的属主与权限。root 身份下 chown 回应用 uid，
+        /// 并尽量恢复 SELinux 标签；非 root 时仅以 run-as 身份保证属主可读写、目录可进入。
+        /// 只修改属主与权限位，不改文件内容，权限策略保持保守。
+        /// </summary>
+        public bool RepairAppDataPermissions(string package, string path, Func<bool> cancelled, out string message)
+        {
+            message = null;
+            if (string.IsNullOrEmpty(package))
+            {
+                message = "包名为空";
+                return false;
+            }
+            string target = Normalize(string.IsNullOrEmpty(path) ? "/data/data/" + package : path);
+            if (!IsInsideAppDataDirectory(target, package))
+            {
+                message = "只能修复应用私有数据目录";
+                return false;
+            }
+            if (cancelled != null && cancelled())
+            {
+                message = "已取消";
+                return false;
+            }
+
+            bool root = ResolveRootMode() != RootModeNone;
+            if (root)
+            {
+                int uid;
+                string uidError;
+                if (!TryResolveAppUid(package, out uid, out uidError))
+                {
+                    message = string.IsNullOrEmpty(uidError) ? "无法解析应用 uid" : uidError;
+                    return false;
+                }
+
+                string uidText = uid.ToString(CultureInfo.InvariantCulture);
+                string command = "chown -R " + uidText + ":" + uidText + " " + Quote(target)
+                    + " && chmod -R u+rwX " + Quote(target) + " 2>&1";
+                string error;
+                string output = RunShellIsolatedForPath(command, target, null, 120000, cancelled, out error);
+                if (cancelled != null && cancelled())
+                {
+                    message = "已取消";
+                    return false;
+                }
+                if (!JudgeShellResult(output, error, out message))
+                {
+                    return false;
+                }
+
+                // SELinux 标签不影响主流程，存在 restorecon 时尽量恢复，失败也不阻断
+                string restoreOut = RunShellIsolatedForPath(
+                    "if command -v restorecon >/dev/null 2>&1; then restorecon -R " + Quote(target) + " 2>&1; fi",
+                    target, null, 60000, cancelled, out _);
+                if (cancelled != null && cancelled())
+                {
+                    message = "已取消";
+                    return false;
+                }
+                return true;
+            }
+
+            string script = AsPackageScript("chmod -R u+rwX " + Quote(target), package);
+            string nonRootError;
+            string nonRootOutput = RunShellIsolatedForPath(script, target, package, 120000, cancelled, out nonRootError);
+            if (cancelled != null && cancelled())
+            {
+                message = "已取消";
+                return false;
+            }
+            if (!JudgeShellResult(nonRootOutput, nonRootError, out message))
+            {
+                if (string.IsNullOrEmpty(message)
+                    || message.IndexOf("run-as", StringComparison.OrdinalIgnoreCase) >= 0
+                    || message.IndexOf("权限", StringComparison.Ordinal) >= 0)
+                {
+                    message = "修复失败：需要 root 权限，或该应用为可调试应用";
+                }
+                return false;
+            }
+            return true;
+        }
+
+        private static bool IsInsideAppDataDirectory(string path, string package)
+        {
+            string value = Normalize(path);
+            string root = "/data/data/" + package;
+            string userRoot = "/data/user/0/" + package;
+            return string.Equals(value, root, StringComparison.Ordinal)
+                || value.StartsWith(root + "/", StringComparison.Ordinal)
+                || string.Equals(value, userRoot, StringComparison.Ordinal)
+                || value.StartsWith(userRoot + "/", StringComparison.Ordinal);
+        }
+
+        /// <summary>解析应用 uid：优先 dumpsys package 的 userId，其次 pm list packages -U，最后尝试 run-as id。</summary>
+        private bool TryResolveAppUid(string package, out int uid, out string error)
+        {
+            uid = -1;
+            error = null;
+            string shellError;
+
+            string output = RunShellRaw("dumpsys package " + Quote(package), 12000, out shellError);
+            if (!string.IsNullOrEmpty(output))
+            {
+                Match match = Regex.Match(output, @"\buserId=(\d+)");
+                int parsed;
+                if (match.Success && int.TryParse(match.Groups[1].Value, out parsed) && parsed > 0)
+                {
+                    uid = parsed;
+                    return true;
+                }
+            }
+
+            output = RunShellRaw("pm list packages -U", 15000, out shellError);
+            if (!string.IsNullOrEmpty(output))
+            {
+                foreach (string raw in output.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+                {
+                    string line = raw.Trim();
+                    if (!line.StartsWith("package:", StringComparison.Ordinal)) continue;
+                    string rest = line.Substring("package:".Length);
+                    int space = rest.IndexOf(' ');
+                    string name = (space >= 0 ? rest.Substring(0, space) : rest).Trim();
+                    if (!string.Equals(name, package, StringComparison.Ordinal)) continue;
+                    Match match = Regex.Match(line, @"\buid:(\d+)");
+                    int parsed;
+                    if (match.Success && int.TryParse(match.Groups[1].Value, out parsed) && parsed > 0)
+                    {
+                        uid = parsed;
+                        return true;
+                    }
+                }
+            }
+
+            output = RunShellRaw(AsPackageScript("id -u", package), 8000, out shellError);
+            if (!string.IsNullOrEmpty(output))
+            {
+                string trimmed = output.Trim();
+                int end = 0;
+                while (end < trimmed.Length && !char.IsWhiteSpace(trimmed[end])) end++;
+                string token = end > 0 ? trimmed.Substring(0, end) : string.Empty;
+                int parsed;
+                if (int.TryParse(token, out parsed) && parsed > 0)
+                {
+                    uid = parsed;
+                    return true;
+                }
+            }
+
+            error = "无法解析应用 uid";
+            return false;
         }
 
         #endregion
@@ -3498,6 +3833,186 @@ namespace AdbTools.FileBrowser
 
             if (info == null) error = ErrorText.Describe(firstError ?? "未获取到分区容量信息", "读取分区信息失败");
             return info;
+        }
+
+        /// <summary>
+        /// 读取文件的 SELinux 上下文与所在挂载信息。只读操作，支持 run-as 与按需提权，可取消。
+        /// 设备输出的格式差异较大，取不到单项时对应字段留空，不影响其它信息。
+        /// </summary>
+        public FileSecurityInfo QuerySecurityInfo(string path, string package, Func<bool> cancelled, out string error)
+        {
+            error = null;
+            string target = Normalize(path);
+            string script = "echo @@CTX; ls -Zd " + Quote(target) + " 2>&1; "
+                + "stat -c '%C' " + Quote(target) + " 2>/dev/null; "
+                + "echo @@MNT; cat /proc/mounts 2>&1; "
+                + "echo @@DF; LC_ALL=C df -k " + Quote(target) + " 2>&1; "
+                + "echo @@END";
+
+            string shellError;
+            string output = RunShellIsolatedForPath(
+                AsPackageScript(script, package), path, package, 15000, cancelled, out shellError);
+            if (cancelled != null && cancelled())
+            {
+                error = "已取消";
+                return null;
+            }
+            if (output == null)
+            {
+                error = string.IsNullOrEmpty(shellError) ? "读取安全信息失败" : shellError;
+                return null;
+            }
+
+            var info = new FileSecurityInfo();
+            var mountLines = new List<string>();
+            string dfMountPoint = null;
+            string dfFilesystem = null;
+            string section = null;
+            foreach (string raw in output.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                string line = raw.Trim();
+                if (line.Length == 0) continue;
+                if (line.StartsWith("@@", StringComparison.Ordinal))
+                {
+                    section = line;
+                    continue;
+                }
+
+                if (section == "@@CTX")
+                {
+                    if (string.IsNullOrEmpty(info.SelinuxContext))
+                    {
+                        info.SelinuxContext = ExtractSelinuxContext(line);
+                    }
+                }
+                else if (section == "@@MNT")
+                {
+                    mountLines.Add(line);
+                }
+                else if (section == "@@DF")
+                {
+                    string[] parts = line.Split(new[] { ' ', '\t' }, 6, StringSplitOptions.RemoveEmptyEntries);
+                    long blocks;
+                    if (parts.Length >= 6
+                        && long.TryParse(parts[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out blocks)
+                        && !line.StartsWith("Filesystem", StringComparison.OrdinalIgnoreCase))
+                    {
+                        dfFilesystem = parts[0];
+                        dfMountPoint = UnescapeMountPath(parts[5]);
+                    }
+                }
+            }
+
+            if (!string.IsNullOrEmpty(info.SelinuxContext))
+            {
+                info.SelinuxContext = info.SelinuxContext.Trim();
+            }
+
+            var mounts = new List<MountLine>();
+            foreach (string line in mountLines)
+            {
+                MountLine parsed = ParseMountLine(line);
+                if (parsed != null) mounts.Add(parsed);
+            }
+
+            MountLine match = null;
+            if (!string.IsNullOrEmpty(dfMountPoint))
+            {
+                foreach (MountLine item in mounts)
+                {
+                    if (string.Equals(item.MountPoint, dfMountPoint, StringComparison.Ordinal))
+                    {
+                        match = item;
+                        break;
+                    }
+                }
+            }
+            if (match == null)
+            {
+                foreach (MountLine item in mounts)
+                {
+                    if (!IsPathInside(target, item.MountPoint)) continue;
+                    if (match == null || item.MountPoint.Length > match.MountPoint.Length) match = item;
+                }
+            }
+
+            if (match != null)
+            {
+                info.MountPoint = match.MountPoint;
+                info.MountOptions = match.Options;
+                info.Filesystem = match.Filesystem;
+            }
+            else if (!string.IsNullOrEmpty(dfMountPoint))
+            {
+                info.MountPoint = dfMountPoint;
+                info.Filesystem = dfFilesystem;
+            }
+
+            if (string.IsNullOrEmpty(info.SelinuxContext) && string.IsNullOrEmpty(info.MountOptions))
+            {
+                error = "当前系统不支持读取 SELinux 上下文或挂载信息";
+            }
+            return info;
+        }
+
+        private sealed class MountLine
+        {
+            public string Filesystem;
+            public string MountPoint;
+            public string Options;
+        }
+
+        private static MountLine ParseMountLine(string line)
+        {
+            string[] parts = line.Split(new[] { ' ', '\t' }, 6, StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length < 4) return null;
+            return new MountLine
+            {
+                Filesystem = UnescapeMountPath(parts[0]),
+                MountPoint = UnescapeMountPath(parts[1]),
+                Options = parts[3]
+            };
+        }
+
+        /// <summary>挂载路径里的空格等字符以三位八进制转义，例如 \040。</summary>
+        private static string UnescapeMountPath(string value)
+        {
+            if (string.IsNullOrEmpty(value) || value.IndexOf('\\') < 0) return value;
+            return Regex.Replace(value, @"\\([0-7]{3})", m =>
+                ((char)Convert.ToInt32(m.Groups[1].Value, 8)).ToString());
+        }
+
+        private static bool IsPathInside(string path, string root)
+        {
+            if (string.IsNullOrEmpty(root) || string.IsNullOrEmpty(path)) return false;
+            if (root == "/") return path.StartsWith("/", StringComparison.Ordinal);
+            string normalizedRoot = root.TrimEnd('/');
+            return string.Equals(path, normalizedRoot, StringComparison.Ordinal)
+                || path.StartsWith(normalizedRoot + "/", StringComparison.Ordinal);
+        }
+
+        /// <summary>从 ls -Z 或 stat -c %C 的输出里挑出 SELinux 上下文 token。</summary>
+        private static string ExtractSelinuxContext(string line)
+        {
+            if (string.IsNullOrEmpty(line)) return null;
+            string trimmed = line.Trim();
+            if (trimmed.IndexOf(':') != trimmed.LastIndexOf(':')
+                && trimmed.IndexOf(' ') < 0
+                && trimmed.IndexOf(':') >= 3)
+            {
+                return trimmed;
+            }
+
+            foreach (string token in trimmed.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                if (token.IndexOf(':') < 0) continue;
+                if (token.IndexOf(":object_r:", StringComparison.Ordinal) >= 0
+                    || token.IndexOf(":r:", StringComparison.Ordinal) >= 0)
+                {
+                    return token;
+                }
+            }
+            return null;
         }
 
         /// <summary>解析符号链接最终指向的完整路径；失败或无结果时返回 null。</summary>

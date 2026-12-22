@@ -132,7 +132,12 @@ namespace AdbTools.FileBrowser
             }
         }
 
-        /// <summary>按名称与属性归类，返回内部使用的类型键（同时用于图标缓存）。</summary>
+        /// <summary>返回普通文件的内部类型键，供主列表筛选归类使用。</summary>
+        public static string GetKind(string name)
+        {
+            return GetCategory(name, false, false, false);
+        }
+
         /// <summary>
         /// 应用数据列表里的应用图标：与位置下拉「应用私有数据」项同款的 Android 机器人，
         /// 白色机器人放在方形底色上。可访问为 Android 绿，不可访问（非调试包）为灰色。
