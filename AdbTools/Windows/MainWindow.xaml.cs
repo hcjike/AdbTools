@@ -2980,8 +2980,8 @@ namespace AdbTools.Windows
         }
 
         /// <summary>
-        /// 屏幕与电源：一次读回亮度、休眠时间与自动旋转，在同一个窗口里编辑，
-        /// 确认后只下发实际改动过的项。
+        /// 屏幕与电源：一次读回亮度、休眠时间、自动旋转、固定方向与保持常亮，
+        /// 在独立窗口内修改并立即写入设备，窗口自身负责任务队列与状态提示。
         /// </summary>
         private void screenPowerItem_Click(object sender, RoutedEventArgs e)
         {
@@ -3007,94 +3007,15 @@ namespace AdbTools.Windows
                     operation.Succeed();
 
                     ScreenPowerState state = ScreenPowerState.Parse(result);
-                    ScreenPowerWindow window = new ScreenPowerWindow(device.ShowDeviceName, state, device.DeviceMark);
+                    ScreenPowerWindow window = new ScreenPowerWindow(
+                        adbPath, device.SerialArg, device.ShowDeviceName, state, device.DeviceMark);
 
                     // 非模态窗口：设备在打开时就固定下来，之后主界面切换选中也不会影响这次设置
-                    window.Confirmed += value => ApplyScreenPower(device, state, value);
-                    window.ResetRequested += () => ResetScreenPower(device);
                     ScreenPowerWindow.ShowSingle(window);
                 },
                 err =>
                 {
                     operation.Fail("读取屏幕设置失败", device.ShowDeviceName, FirstLine(err), err);
-                    return true;
-                });
-        }
-
-        /// <summary>下发屏幕与电源设置：只处理与当前值不同的项，多条命令在同一 shell 会话里顺序执行。</summary>
-        private void ApplyScreenPower(Device device, ScreenPowerState current, ScreenPowerResult result)
-        {
-            if (device == null || result == null || current == null)
-            {
-                return;
-            }
-
-            List<string> commands = new List<string>();
-            if (result.Brightness != current.Brightness)
-            {
-                commands.Add($"{adbPath} -s {device.SerialArg} shell settings put system screen_brightness "
-                    + result.Brightness.ToString(CultureInfo.InvariantCulture));
-            }
-            if (result.AutoBrightness != current.AutoBrightness)
-            {
-                commands.Add($"{adbPath} -s {device.SerialArg} shell settings put system screen_brightness_mode "
-                    + (result.AutoBrightness ? "1" : "0"));
-            }
-            if (result.TimeoutMs != current.TimeoutMs)
-            {
-                commands.Add($"{adbPath} -s {device.SerialArg} shell settings put system screen_off_timeout "
-                    + result.TimeoutMs.ToString(CultureInfo.InvariantCulture));
-            }
-            if (result.AutoRotate != current.AutoRotate)
-            {
-                commands.Add($"{adbPath} -s {device.SerialArg} shell settings put system accelerometer_rotation "
-                    + (result.AutoRotate ? "1" : "0"));
-            }
-
-            // 什么也没改：直接返回，不刷状态位
-            if (commands.Count == 0)
-            {
-                return;
-            }
-
-            const string actionName = "修改屏幕设置";
-            RunScreenCommand(device, actionName, commands.ToArray(),
-                "检查设备是否已离线，或该设置是否被设备策略限制。");
-        }
-
-        /// <summary>恢复默认：删除三项系统覆盖值，回到设备自身默认。</summary>
-        private void ResetScreenPower(Device device)
-        {
-            if (device == null)
-            {
-                return;
-            }
-
-            RunScreenCommand(device, "恢复屏幕默认设置", new[]
-            {
-                $"{adbPath} -s {device.SerialArg} shell settings delete system screen_brightness",
-                $"{adbPath} -s {device.SerialArg} shell settings delete system screen_brightness_mode",
-                $"{adbPath} -s {device.SerialArg} shell settings delete system screen_off_timeout",
-                $"{adbPath} -s {device.SerialArg} shell settings delete system accelerometer_rotation"
-            }, "检查设备是否已离线。");
-        }
-
-        private void RunScreenCommand(Device device, string actionName, string[] commands, string failTip)
-        {
-            OperationScope operation = OperationHub.Begin(actionName,
-                "正在对 " + device.ShowDeviceName + " 执行" + actionName,
-                device.ShowDeviceName, ScreenLockPrefix + device.DeviceMark);
-            if (operation == null)
-            {
-                ReportOperationBusy(actionName, device.ShowDeviceName, ScreenLockPrefix + device.DeviceMark, null);
-                return;
-            }
-
-            CmdExecutor.ExecuteCommandAndReturnAsync(commands,
-                result => operation.Succeed(actionName + "成功"),
-                err =>
-                {
-                    operation.Fail(actionName + "失败", device.ShowDeviceName, FirstLine(err) + "\r\n" + failTip, err);
                     return true;
                 });
         }

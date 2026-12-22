@@ -120,6 +120,12 @@ namespace AdbTools.RemoteControl
         private readonly string _adbPath;
         private readonly string _serial;
 
+        /// <summary>进入远程控制前设备的 stay_on_while_plugged_in 原值，关闭时恢复而不是直接关闭常亮。</summary>
+        private string _stayOnBeforeRemote;
+        private bool _stayOnCaptured;
+        private readonly object _stayOnCaptureLock = new object();
+        private volatile bool _wakeRequested;
+
         // 界面元素（_image / _status / _textSink / _phoneFrame / _startupPanel /
         // _startupTitle / _startupSteps）均由 RemoteControlWindow.xaml 的 x:Name 生成，
         // 这里只保留启动过程文案的逻辑状态。
@@ -865,6 +871,8 @@ namespace AdbTools.RemoteControl
             // 会白白等看门狗超时，反而拖慢首帧。
             // 唤醒与解锁必须在取流前完成：与取流并发执行 adb 命令会拖慢取流启动。
             // 已合并为单次 adb 调用，耗时约 0.3~0.5 秒。
+            CaptureStayOnBeforeRemote();
+            _wakeRequested = true;
             try { stream.WakeUpDevice(); } catch { }
 
             // 唤醒期间窗口可能已经关闭（关闭流程抓不到这个会话），这里自行收尾
@@ -1977,12 +1985,47 @@ namespace AdbTools.RemoteControl
             });
         }
 
-        /// <summary>关闭窗口后取消"保持常亮"，恢复设备原有行为。</summary>
+        /// <summary>启动取流前记录设备原有的保持常亮设置，关闭时按原值恢复。</summary>
+        private void CaptureStayOnBeforeRemote()
+        {
+            lock (_stayOnCaptureLock)
+            {
+                if (_stayOnCaptured) return;
+
+                string value = RunAdbShell("settings get global stay_on_while_plugged_in");
+                if (value == null) return;
+
+                _stayOnBeforeRemote = value.Trim();
+                _stayOnCaptured = true;
+            }
+        }
+
+        /// <summary>关闭窗口后恢复设备原有的保持常亮设置，而不是无条件关闭。</summary>
         private void RestoreDeviceState()
         {
+            if (!_wakeRequested) return;
             try
             {
-                var psi = new ProcessStartInfo(_adbPath, "-s " + AdbTools.Common.Globals.QuoteSerial(_serial) + " shell svc power stayon false")
+                string script = "svc power stayon false";
+                if (_stayOnCaptured)
+                {
+                    string original = (_stayOnBeforeRemote ?? string.Empty).Trim();
+                    int value;
+                    if (original.Length == 0 || string.Equals(original, "null", StringComparison.OrdinalIgnoreCase))
+                    {
+                        script = "settings delete global stay_on_while_plugged_in";
+                    }
+                    else if (int.TryParse(original, NumberStyles.Integer, CultureInfo.InvariantCulture, out value))
+                    {
+                        script = value > 0
+                            ? "settings put global stay_on_while_plugged_in "
+                                + value.ToString(CultureInfo.InvariantCulture)
+                            : "svc power stayon false";
+                    }
+                }
+
+                var psi = new ProcessStartInfo(_adbPath,
+                    "-s " + AdbTools.Common.Globals.QuoteSerial(_serial) + " shell \"" + script + "\"")
                 {
                     UseShellExecute = false,
                     CreateNoWindow = true,
