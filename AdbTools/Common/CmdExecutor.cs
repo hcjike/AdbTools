@@ -68,7 +68,8 @@ namespace AdbTools.Common
             if (timeout <= 0) timeout = DefaultTimeoutSeconds;
 
             // 命令最长可能阻塞到超时，用后台线程：既不会拖住进程退出，也不占用线程池
-            var worker = new Thread(() => RunCommands(commands, executeResult, errorResult, null, timeout))
+            var worker = new Thread(() => RunCommands(commands, executeResult, errorResult, null, timeout,
+                CancellationToken.None))
             {
                 IsBackground = true,
                 Name = "cmd-executor"
@@ -83,6 +84,17 @@ namespace AdbTools.Common
         public static void ExecuteCommandStreamingAsync(string[] commands, ExecuteChunkResult chunkResult,
             ExecuteResult executeResult, ExecuteErrResult errorResult, int timeout = DefaultTimeoutSeconds)
         {
+            ExecuteCommandStreamingAsync(commands, chunkResult, executeResult, errorResult, timeout,
+                CancellationToken.None);
+        }
+
+        /// <summary>
+        /// 流式执行的取消版本：cancelToken 触发后会结束整棵进程树并提前返回，
+        /// 供命令台的停止按钮与窗口关闭使用。
+        /// </summary>
+        public static void ExecuteCommandStreamingAsync(string[] commands, ExecuteChunkResult chunkResult,
+            ExecuteResult executeResult, ExecuteErrResult errorResult, int timeout, CancellationToken cancelToken)
+        {
             if (commands == null || commands.Length == 0)
             {
                 NotifyUi(executeResult, string.Empty);
@@ -90,7 +102,8 @@ namespace AdbTools.Common
             }
             if (timeout <= 0) timeout = DefaultTimeoutSeconds;
 
-            var worker = new Thread(() => RunCommands(commands, executeResult, errorResult, chunkResult, timeout))
+            var worker = new Thread(() => RunCommands(commands, executeResult, errorResult, chunkResult, timeout,
+                cancelToken))
             {
                 IsBackground = true,
                 Name = "cmd-executor"
@@ -100,11 +113,13 @@ namespace AdbTools.Common
 
         /// <summary>在后台线程执行命令并回传结果。</summary>
         private static void RunCommands(string[] commands, ExecuteResult executeResult,
-            ExecuteErrResult errorResult, ExecuteChunkResult chunkResult, int timeout)
+            ExecuteErrResult errorResult, ExecuteChunkResult chunkResult, int timeout,
+            CancellationToken cancelToken)
         {
             string ret = string.Empty;
             string err = string.Empty;
             bool timedOut = false;
+            bool canceled = false;
 
             try
             {
@@ -132,6 +147,9 @@ namespace AdbTools.Common
                     var stdout = new StringBuilder();
                     var stderr = new StringBuilder();
                     var pump = new ChunkPump(chunkResult);
+                    // 推给界面的字符总量上限：后台缓冲已受 MaxOutputChars 约束，
+                    // 但流式推送此前没有上限，海量输出会把 UI 消息队列淹没
+                    long pushedChars = 0;
                     // cmd.exe 的横幅与提示符按系统代码页输出，与 UTF-8 解码不一致，也不属于命令结果：
                     // 横幅整行丢弃，提示符会与紧随其后的输出粘在同一行，由过滤器剥掉前缀
                     var outputFilter = new CmdOutputFilter(commands);
@@ -144,7 +162,11 @@ namespace AdbTools.Common
                         if (filtered == null) return;
 
                         AppendLine(stdout, filtered);
-                        pump.Push(filtered);
+                        if (pushedChars < MaxOutputChars)
+                        {
+                            pushedChars += filtered.Length + 1;
+                            pump.Push(filtered);
+                        }
                     });
                     Thread stderrReader = StartLineReader(process.StandardError.BaseStream,
                         line => AppendLine(stderr, line));
@@ -188,10 +210,33 @@ namespace AdbTools.Common
                         try { if (stdin != null) stdin.Close(); } catch { }
                     }
 
-                    if (!process.WaitForExit(timeout * 1000))
+                    // 轮询等待退出：既能响应取消，也保留超时兜底
+                    const int pollMs = 150;
+                    int elapsedMs = 0;
+                    int timeoutMs = timeout * 1000;
+                    while (true)
                     {
-                        timedOut = true;
-                        KillProcessTree(process);
+                        int remaining = timeoutMs - elapsedMs;
+                        if (remaining <= 0)
+                        {
+                            timedOut = true;
+                            KillProcessTree(process);
+                            break;
+                        }
+
+                        int step = Math.Min(pollMs, remaining);
+                        if (process.WaitForExit(step))
+                        {
+                            break;
+                        }
+                        elapsedMs += step;
+
+                        if (cancelToken.IsCancellationRequested)
+                        {
+                            canceled = true;
+                            KillProcessTree(process);
+                            break;
+                        }
                     }
 
                     // 进程退出后管道随之关闭，读线程读到 EOF 自行结束；等它们收完再汇总
@@ -209,7 +254,14 @@ namespace AdbTools.Common
                 err = "命令执行异常：" + ex.Message;
             }
 
-            if (timedOut)
+            if (canceled)
+            {
+                const string cancelMessage = "命令已取消。";
+                err = string.IsNullOrWhiteSpace(err)
+                    ? cancelMessage
+                    : err.TrimEnd() + Environment.NewLine + cancelMessage;
+            }
+            else if (timedOut)
             {
                 // 超时会让调用方拿到半截输出，必须显式告知，避免被当成成功
                 string timeoutMessage = "命令执行超时（" + timeout + " 秒），已终止。";
