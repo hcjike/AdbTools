@@ -19,6 +19,14 @@ using Microsoft.Win32;
 
 namespace AdbTools.Windows
 {
+    /// <summary>设备是否带有电池：证据不足时保持未知，不把读取失败误判成无电池。</summary>
+    public enum BatteryPresence
+    {
+        Unknown,
+        Present,
+        Absent
+    }
+
     /// <summary>
     /// 一次读取的设备状态快照：系统版本、电池、存储、内存、处理器、网络与屏幕参数。
     /// 读取命令都是只读的；设备已获 root 授权时经 su 提权执行，否则按普通 shell 权限读取。
@@ -39,6 +47,18 @@ namespace AdbTools.Windows
         public string BatteryLevel { get; set; }
         public string BatteryStatus { get; set; }
         public string BatteryPower { get; set; }
+
+        /// <summary>综合 dumpsys、power_supply 节点与电池物理量判定出的电池存在状态。</summary>
+        public BatteryPresence BatteryPresenceState { get; set; }
+
+        // 电池存在判定用的原始证据，由 ParseBattery / ParsePower / ParsePowerSupply 填充
+        public bool? BatteryDumpsysPresent { get; set; }
+        public bool BatteryDumpsysPhysical { get; set; }
+        public bool BatteryDumpsysServiceMissing { get; set; }
+        public bool BatterySysfsScanOk { get; set; }
+        public bool BatterySysfsBatteryNode { get; set; }
+        public bool BatterySysfsPresentZero { get; set; }
+        public bool BatteryCapacityEvidence { get; set; }
 
         /// <summary>是否接着外部电源，AC、USB、无线任一为真。</summary>
         public bool BatteryPlugged { get; set; }
@@ -382,6 +402,11 @@ namespace AdbTools.Windows
                 // 电量计与供电轨一次批量读，字段名自带 POWER_SUPPLY_ 前缀；
                 // 只取真实节点，不支持的机型输出为空，后续整卡隐藏
                 + "; echo @@PWR; grep -H . /sys/class/power_supply/*/uevent 2>/dev/null"
+                // 电池存在判定：确认该目录是否存在并列出节点名与 type，
+                // 区分「目录读得到但没有电池节点」和「整批读取失败」
+                + "; echo @@PSL; if [ -d /sys/class/power_supply ]; then echo DIR_OK;"
+                + " ls /sys/class/power_supply 2>/dev/null;"
+                + " grep -H . /sys/class/power_supply/*/type 2>/dev/null; else echo DIR_MISSING; fi"
                 // 容量兜底：属性文件与 uevent 都拿不到时，才读系统按充放电积分学到的容量，
                 // 避免每次都跑 batterystats 拖慢读取
                 + "; echo @@BATS; if ! grep -q . /sys/class/power_supply/*/charge_full 2>/dev/null"
@@ -441,6 +466,10 @@ namespace AdbTools.Windows
                 + "; echo @@BATF; grep -H . /sys/class/power_supply/*/charge_full 2>/dev/null"
                 + "; echo @@BATD; grep -H . /sys/class/power_supply/*/charge_full_design 2>/dev/null"
                 + "; echo @@PWR; grep -H . /sys/class/power_supply/*/uevent 2>/dev/null"
+                // 电池存在判定与全量命令保持一致，定时刷新时也能维持状态
+                + "; echo @@PSL; if [ -d /sys/class/power_supply ]; then echo DIR_OK;"
+                + " ls /sys/class/power_supply 2>/dev/null;"
+                + " grep -H . /sys/class/power_supply/*/type 2>/dev/null; else echo DIR_MISSING; fi"
                 // MTK 电流兜底节点与全量命令保持一致，定时刷新也能读到功耗
                 + "; echo @@GAUGE; cat /sys/class/power_supply/mtk-gauge/current_now 2>/dev/null"
                 + "; echo @@MEM; cat /proc/meminfo"
@@ -785,6 +814,9 @@ namespace AdbTools.Windows
                     ParseBattery(value, Text(multi, "BAT"), Text(multi, "BATF"), Text(multi, "BATD"),
                         Text(multi, "PWR"), Text(multi, "BATS"));
                     break;
+                case "PSL":
+                    ParsePowerSupply(value, Text(multi, "PSL"));
+                    break;
                 case "GAUGE":
                     // MTK 机型的电池电流兜底：PWR 段已解析完，只有电池电流缺失时才会生效
                     ApplyGaugeCurrent(value, Text(multi, "GAUGE"));
@@ -923,10 +955,28 @@ namespace AdbTools.Windows
                     case "voltage": voltage = item; break;
                     case "temperature": temperature = item; break;
                     case "Charge counter": long.TryParse(item, out counter); break;
+                    case "present":
+                        {
+                            if (item.Equals("true", StringComparison.OrdinalIgnoreCase) || item == "1")
+                            {
+                                value.BatteryDumpsysPresent = true;
+                            }
+                            else if (item.Equals("false", StringComparison.OrdinalIgnoreCase) || item == "0")
+                            {
+                                value.BatteryDumpsysPresent = false;
+                            }
+                        }
+                        break;
                     case "AC powered": ac = item.Equals("true", StringComparison.OrdinalIgnoreCase); break;
                     case "USB powered": usb = item.Equals("true", StringComparison.OrdinalIgnoreCase); break;
                     case "Wireless powered": wireless = item.Equals("true", StringComparison.OrdinalIgnoreCase); break;
                 }
+            }
+
+            if (text.IndexOf("Can't find service", StringComparison.OrdinalIgnoreCase) >= 0
+                || text.IndexOf("Unable to find service", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                value.BatteryDumpsysServiceMissing = true;
             }
 
             if (level >= 0)
@@ -950,6 +1000,12 @@ namespace AdbTools.Windows
             if (int.TryParse(voltage, out millivolts) && millivolts > 0)
             {
                 value.BatteryVoltage = (millivolts / 1000.0).ToString("0.00", CultureInfo.InvariantCulture) + " V";
+                value.BatteryDumpsysPhysical = true;
+            }
+
+            if (counter > 0)
+            {
+                value.BatteryDumpsysPhysical = true;
             }
 
             int tenths;
@@ -973,6 +1029,45 @@ namespace AdbTools.Windows
             value.BatteryDesign = FormatMilliAmpHours(design / 1000);
             value.BatteryCapacitySuspect = designRaw > 0 && designRaw < MinPlausibleDesignMicro;
             value.BatteryHealthPercent = DescribeHealthPercent(full, design);
+
+            if (full > 0 || designRaw > 0 || learnedMilli > 0)
+            {
+                value.BatteryCapacityEvidence = true;
+            }
+
+            ResolveBatteryPresence(value);
+        }
+
+        /// <summary>
+        /// 综合电池存在证据得出最终判定：明确报无电池或节点 present=0 直接判无电池；
+        /// 有电池节点、dumpsys 报出真实电压 / 计数或存在容量数据则判有电池；
+        /// 确认 sysfs 读得到且没有电池节点、或电池服务明确不存在时判无电池；
+        /// 其余证据不足的情况保持未知，避免读取失败被当成无电池。
+        /// </summary>
+        internal static void ResolveBatteryPresence(DeviceInfoSnapshot value)
+        {
+            if (value.BatteryDumpsysPresent == false || value.BatterySysfsPresentZero)
+            {
+                value.BatteryPresenceState = BatteryPresence.Absent;
+                return;
+            }
+
+            if (value.BatterySysfsBatteryNode
+                || value.BatteryDumpsysPhysical
+                || value.BatteryCapacityEvidence)
+            {
+                value.BatteryPresenceState = BatteryPresence.Present;
+                return;
+            }
+
+            if ((value.BatterySysfsScanOk && !value.BatterySysfsBatteryNode)
+                || value.BatteryDumpsysServiceMissing)
+            {
+                value.BatteryPresenceState = BatteryPresence.Absent;
+                return;
+            }
+
+            value.BatteryPresenceState = BatteryPresence.Unknown;
         }
 
         /// <summary>
@@ -1034,6 +1129,7 @@ namespace AdbTools.Windows
             }
 
             value.PowerRead = true;
+            value.BatterySysfsScanOk = true;
 
             Dictionary<string, string> battery = PickPowerRail(rails, "battery", "bms", "fuel_gauge");
             if (battery == null)
@@ -1045,6 +1141,15 @@ namespace AdbTools.Windows
                         battery = rail;
                         break;
                     }
+                }
+            }
+
+            if (battery != null)
+            {
+                value.BatterySysfsBatteryNode = true;
+                if (string.Equals(GetPowerField(battery, "PRESENT"), "0", StringComparison.Ordinal))
+                {
+                    value.BatterySysfsPresentZero = true;
                 }
             }
 
@@ -1108,6 +1213,81 @@ namespace AdbTools.Windows
             }
 
             ParsePowerInput(value, rails, battery);
+            ResolveBatteryPresence(value);
+        }
+
+        /// <summary>
+        /// 解析 @@PSL：power_supply 目录已确认存在或缺失，以及各节点名与 type 文件内容。
+        /// 只用来判断有没有电池节点，不显示；目录存在但没有电池节点就是无电池的直接证据。
+        /// </summary>
+        private static void ParsePowerSupply(DeviceInfoSnapshot value, string text)
+        {
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                return;
+            }
+
+            foreach (string raw in text.Split('\n'))
+            {
+                string line = raw.Trim();
+                if (line.Length == 0)
+                {
+                    continue;
+                }
+
+                if (line == "DIR_OK" || line == "DIR_MISSING")
+                {
+                    value.BatterySysfsScanOk = true;
+                    continue;
+                }
+
+                int colon = line.IndexOf(':');
+                if (colon > 0 && line.IndexOf('/') >= 0)
+                {
+                    string typePath = line.Substring(0, colon);
+                    string type = line.Substring(colon + 1).Trim();
+                    string name = PowerSupplyNodeName(typePath);
+                    if (type.Equals("Battery", StringComparison.OrdinalIgnoreCase) || IsBatteryNodeName(name))
+                    {
+                        value.BatterySysfsBatteryNode = true;
+                    }
+                    continue;
+                }
+
+                // ls 输出的裸节点名，没有路径也没有冒号
+                if (line.IndexOf('/') < 0 && line.IndexOf(' ') < 0 && IsBatteryNodeName(line))
+                {
+                    value.BatterySysfsBatteryNode = true;
+                }
+            }
+
+            ResolveBatteryPresence(value);
+        }
+
+        private static string PowerSupplyNodeName(string typePath)
+        {
+            int slash = typePath.LastIndexOf('/');
+            if (slash <= 0)
+            {
+                return null;
+            }
+
+            string dir = typePath.Substring(0, slash);
+            int dirSlash = dir.LastIndexOf('/');
+            return dirSlash < 0 ? dir : dir.Substring(dirSlash + 1);
+        }
+
+        private static bool IsBatteryNodeName(string name)
+        {
+            if (string.IsNullOrEmpty(name))
+            {
+                return false;
+            }
+
+            return string.Equals(name, "battery", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(name, "bms", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(name, "fuel_gauge", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(name, "mtk-gauge", StringComparison.OrdinalIgnoreCase);
         }
 
         /// <summary>
@@ -3539,6 +3719,9 @@ namespace AdbTools.Windows
         /// <summary>当前功耗卡片是按「未判可疑」还是「疑似固定值」建的：翻转时整卡重建挂标签。</summary>
         private bool _powerCardSuspect;
 
+        /// <summary>当前电池卡片是按有电池还是无电池建的：判定翻转时整卡重建。</summary>
+        private BatteryPresence _batteryCardPresence = BatteryPresence.Unknown;
+
         private bool _loading;
 
         /// <summary>
@@ -3617,12 +3800,12 @@ namespace AdbTools.Windows
         private static readonly string[] CpuSections = { "CPU", "CPUSTAT2", "FREQ" };
         private static readonly string[] MemorySections = { "MEM" };
         private static readonly string[] NetworkSections = { "IP" };
-        private static readonly string[] BatterySections = { "BAT", "BATF", "BATD", "PWR", "BATS" };
+        private static readonly string[] BatterySections = { "BAT", "BATF", "BATD", "PWR", "PSL", "BATS" };
         private static readonly string[] PowerSections = { "PWR", "BAT" };
         private static readonly string[] StorageSections = { "DISK" };
         private static readonly string[] ScreenSections = { "WM", "BR", "BM", "TO", "AR" };
-        private static readonly string[] HeroSections = { "B", "D", "R", "S", "SU", "IP", "BAT" };
-        private static readonly string[] OverviewSections = { "BAT", "MEM", "DISK", "CPU", "CPUSTAT2", "FREQ", "PWR" };
+        private static readonly string[] HeroSections = { "B", "D", "R", "S", "SU", "IP", "BAT", "PSL" };
+        private static readonly string[] OverviewSections = { "BAT", "MEM", "DISK", "CPU", "CPUSTAT2", "FREQ", "PWR", "PSL" };
 
         /// <summary>写复制文本用的目标：静音时写到丢弃区，界面上看不出来。</summary>
         private StringBuilder Plain
@@ -4096,6 +4279,7 @@ namespace AdbTools.Windows
             _liveTips.Clear();
             _powerRows.Clear();
             _powerCardRoot = null;
+            _batteryCardPresence = BatteryPresence.Unknown;
             _gauges.Clear();
             _thermalLabels.Clear();
             _heroFilled = false;
@@ -4301,8 +4485,22 @@ namespace AdbTools.Windows
 
         private void FillBatteryCard(StackPanel body, DeviceInfoSnapshot info)
         {
-            AddRow(body, "状态", info.BatteryStatus, null, null, null, "battery.status");
+            if (_captureLiveCells)
+            {
+                _batteryCardPresence = info.BatteryPresenceState;
+            }
+
+            bool absent = info.BatteryPresenceState == BatteryPresence.Absent;
+            AddRow(body, "状态", BatteryStatusText(info), null,
+                absent ? AccentAmber : null, null, "battery.status",
+                absent ? "设备没有可用的电池节点，系统也未上报电池电压或容量，按外部电源供电设备处理。" : null);
             AddRow(body, "供电", info.BatteryPower, null, null, null, "battery.power");
+
+            if (absent)
+            {
+                // 无电池设备只保留状态与供电来源，其余电池专属行没有意义
+                return;
+            }
 
             // 算得出健康度就显示百分比；算不出来直接拿系统给的「良好 / 过热…」兜底，不解释原因
             bool healthKnown = !string.IsNullOrWhiteSpace(info.BatteryHealthPercent);
@@ -4322,6 +4520,35 @@ namespace AdbTools.Windows
             AddRow(body, "容量", info.BatteryCapacity, design, null, BatteryCapacityTags(info), "battery.capacity");
             AddRow(body, "温度", info.BatteryTemperature, null, null, null, "battery.temperature");
             AddRow(body, "电压", info.BatteryVoltage, null, null, null, "battery.voltage");
+        }
+
+        /// <summary>电池状态行的显示文字：判定无电池时直接写明，避免假电量带上来的系统状态误导。</summary>
+        private static string BatteryStatusText(DeviceInfoSnapshot info)
+        {
+            return info.BatteryPresenceState == BatteryPresence.Absent ? "未检测到电池" : info.BatteryStatus;
+        }
+
+        /// <summary>电池存在判定翻转时重建一次电池卡片，行集合会随有电池 / 无电池变化。</summary>
+        private void RebuildBatteryCard(DeviceInfoSnapshot info)
+        {
+            StackPanel body;
+            if (!_filledCards.Contains("battery") || !_cardBodies.TryGetValue("battery", out body))
+            {
+                return;
+            }
+
+            body.Children.Clear();
+
+            bool previous = _captureLiveCells;
+            _captureLiveCells = true;
+            try
+            {
+                WithoutPlainText(() => FillBatteryCard(body, info));
+            }
+            finally
+            {
+                _captureLiveCells = previous;
+            }
         }
 
         /// <summary>
@@ -5006,6 +5233,9 @@ namespace AdbTools.Windows
         /// <summary>当前窗口中是否采到过可显示的功耗值；没有时图例与曲线整体隐藏。</summary>
         private bool _trendPowerAvailable;
 
+        /// <summary>设备是否带电池：判为无电池时图例、曲线与悬停行整体隐藏。</summary>
+        private bool _trendBatteryAvailable = true;
+
         // 悬停层：竖线 + 高亮点 + 数值卡片，全部不吃鼠标事件
         private Canvas _trendHoverLayer;
         private Line _trendHoverLine;
@@ -5056,6 +5286,7 @@ namespace AdbTools.Windows
         private void AddTrendCard(StackPanel host)
         {
             _trendPowerAvailable = false;
+            _trendBatteryAvailable = true;
             if (hoverOverlay != null)
             {
                 hoverOverlay.Children.Clear();
@@ -5233,8 +5464,16 @@ namespace AdbTools.Windows
                 AccentPurple, _trendHoverCpuRow);
             ApplyTrendSeriesVisual(_trendMemoryVisible, _trendMemoryLine, _trendMemoryLegend, _trendMemorySwatch,
                 AccentBlue, _trendHoverMemoryRow);
-            ApplyTrendSeriesVisual(_trendBatteryVisible, _trendBatteryLine, _trendBatteryLegend, _trendBatterySwatch,
+
+            // 电量曲线在无电池设备上整体隐藏，图例也不显示
+            bool batteryShown = _trendBatteryAvailable && _trendBatteryVisible;
+            ApplyTrendSeriesVisual(batteryShown, _trendBatteryLine, _trendBatteryLegend, _trendBatterySwatch,
                 AccentGreen, _trendHoverBatteryRow);
+            if (_trendBatteryLegend != null)
+            {
+                _trendBatteryLegend.Visibility = _trendBatteryAvailable
+                    ? Visibility.Visible : Visibility.Collapsed;
+            }
 
             // 功耗曲线只在设备确实读到过功率时出现，不支持时连图例一起隐藏
             bool powerShown = _trendPowerAvailable && _trendPowerVisible;
@@ -5426,7 +5665,8 @@ namespace AdbTools.Windows
             // 隐藏的曲线连悬停点一起收起：传 -1 让 PlaceTrendHoverDot 把点折叠掉
             PlaceTrendHoverDot(_trendHoverCpuDot, x, _trendCpuVisible ? _trendCpu[index] : -1);
             PlaceTrendHoverDot(_trendHoverMemoryDot, x, _trendMemoryVisible ? _trendMemory[index] : -1);
-            PlaceTrendHoverDot(_trendHoverBatteryDot, x, _trendBatteryVisible ? _trendBattery[index] : -1);
+            PlaceTrendHoverDot(_trendHoverBatteryDot, x,
+                _trendBatteryAvailable && _trendBatteryVisible ? _trendBattery[index] : -1);
             PlaceTrendHoverDot(_trendHoverPowerDot, x,
                 _trendPowerAvailable && _trendPowerVisible ? _trendPower[index] : -1);
 
@@ -5551,10 +5791,19 @@ namespace AdbTools.Windows
                 ApplyTrendSeriesVisuals();
             }
 
+            // 无电池设备不画电量曲线，图例也隐藏
+            bool batteryNow = info.BatteryPresenceState != BatteryPresence.Absent;
+            bool batteryChanged = batteryNow != _trendBatteryAvailable;
+            if (batteryChanged)
+            {
+                _trendBatteryAvailable = batteryNow;
+                ApplyTrendSeriesVisuals();
+            }
+
             DateTime now = DateTime.Now;
             if ((now - _trendLastSample).TotalMilliseconds < 500)
             {
-                if (becamePowerAvailable)
+                if (becamePowerAvailable || batteryChanged)
                 {
                     RedrawTrend();
                 }
@@ -5564,7 +5813,7 @@ namespace AdbTools.Windows
 
             _trendCpu.Add(ParsePercentValue(info.CpuUsage));
             _trendMemory.Add(ParsePercentValue(info.MemoryPercent));
-            _trendBattery.Add(ParsePercentValue(info.BatteryLevel));
+            _trendBattery.Add(batteryNow ? ParsePercentValue(info.BatteryLevel) : -1);
             bool powerNow = info.PowerGaugeWatt > 0;
             _trendPower.Add(powerNow
                 ? (int)Math.Round(Math.Min(100, info.PowerGaugeWatt * 100.0 / PowerTrendMaxWatts))
@@ -5639,7 +5888,9 @@ namespace AdbTools.Windows
                 // 隐藏的曲线传 null：清空点集即可，采样数据本身保留在列表里
                 DrawTrendSeries(_trendCpuLine, _trendCpuVisible ? _trendCpu : null, step, plotHeight, visibleStart);
                 DrawTrendSeries(_trendMemoryLine, _trendMemoryVisible ? _trendMemory : null, step, plotHeight, visibleStart);
-                DrawTrendSeries(_trendBatteryLine, _trendBatteryVisible ? _trendBattery : null, step, plotHeight, visibleStart);
+                DrawTrendSeries(_trendBatteryLine,
+                    _trendBatteryAvailable && _trendBatteryVisible ? _trendBattery : null,
+                    step, plotHeight, visibleStart);
                 DrawTrendSeries(_trendPowerLine, showPower ? _trendPower : null, step, plotHeight, visibleStart);
                 DrawTrendDots(step, plotHeight, visibleStart);
 
@@ -5812,7 +6063,10 @@ namespace AdbTools.Windows
             _trendDotLayer.Children.Clear();
             if (_trendCpuVisible) AddTrendDots(_trendCpu, AccentPurple, step, plotHeight, visibleStart);
             if (_trendMemoryVisible) AddTrendDots(_trendMemory, AccentBlue, step, plotHeight, visibleStart);
-            if (_trendBatteryVisible) AddTrendDots(_trendBattery, AccentGreen, step, plotHeight, visibleStart);
+            if (_trendBatteryAvailable && _trendBatteryVisible)
+            {
+                AddTrendDots(_trendBattery, AccentGreen, step, plotHeight, visibleStart);
+            }
             if (_trendPowerAvailable && _trendPowerVisible) AddTrendDots(_trendPower, AccentAmber, step, plotHeight, visibleStart);
         }
 
@@ -6213,10 +6467,11 @@ namespace AdbTools.Windows
 
             StackPanel body = AddCard(overviewHost, "关键指标", AccentBlue, ChipBlueBg, IconGauge);
 
+            bool showBattery = info.BatteryPresenceState != BatteryPresence.Absent;
             bool showPower = info.PowerGaugeWatt > 0;
-            int gaugeCount = showPower ? 5 : 4;
+            int gaugeCount = 3 + (showBattery ? 1 : 0) + (showPower ? 1 : 0);
             // 五栏时收窄单栏宽度，避免超出指标区
-            double tileWidth = showPower ? 126 : 150;
+            double tileWidth = gaugeCount >= 5 ? 126 : 150;
 
             Grid row = new Grid { Margin = new Thickness(0, 2, 0, 2) };
             for (int i = 0; i < gaugeCount; i++)
@@ -6228,18 +6483,26 @@ namespace AdbTools.Windows
                 }
             }
 
-            // 顺序：CPU、内存、存储、电量；功耗只在有可靠总功耗时出现
-            AddGauge(row, 0, "CPU", AccentPurple, info.CpuUsage, CpuLoadText(info), null, null, tileWidth);
-            AddGauge(row, 2, "内存", AccentBlue, info.MemoryPercent,
+            // 顺序：CPU、内存、存储、电量；功耗只在有可靠总功耗时出现，无电池设备不显示电量环
+            int gaugeColumn = 0;
+            AddGauge(row, gaugeColumn, "CPU", AccentPurple, info.CpuUsage, CpuLoadText(info), null, null, tileWidth);
+            gaugeColumn += 2;
+            AddGauge(row, gaugeColumn, "内存", AccentBlue, info.MemoryPercent,
                 Join(info.MemoryTotal == null ? null : "共 " + info.MemoryTotal, info.MemoryFree),
                 null, null, tileWidth);
-            AddGauge(row, 4, "存储", AccentAmber, info.StoragePercent,
+            gaugeColumn += 2;
+            AddGauge(row, gaugeColumn, "存储", AccentAmber, info.StoragePercent,
                 Join(info.StorageUsed, info.StorageFree), null, null, tileWidth);
-            AddGauge(row, 6, "电量", AccentGreen, info.BatteryLevel,
-                Join(info.BatteryStatus, info.BatteryPower), null, null, tileWidth);
+            gaugeColumn += 2;
+            if (showBattery)
+            {
+                AddGauge(row, gaugeColumn, "电量", AccentGreen, info.BatteryLevel,
+                    Join(BatteryStatusText(info), info.BatteryPower), null, null, tileWidth);
+                gaugeColumn += 2;
+            }
             if (showPower)
             {
-                AddGauge(row, 8, "功耗", AccentAmber, PowerGaugeNumber(info.PowerGaugeWatt),
+                AddGauge(row, gaugeColumn, "功耗", AccentAmber, PowerGaugeNumber(info.PowerGaugeWatt),
                     info.PowerGaugeDetail, PowerGaugeTipFor(info), PowerArcPercent(info.PowerGaugeWatt),
                     tileWidth, "W");
             }
@@ -6266,7 +6529,7 @@ namespace AdbTools.Windows
             }
             Plain.Append("内存占用：").AppendLine(Fallback(info.MemoryPercent));
             Plain.Append("存储占用：").AppendLine(Fallback(info.StoragePercent));
-            Plain.Append("电量：").AppendLine(Fallback(info.BatteryLevel));
+            Plain.Append("电量：").AppendLine(showBattery ? Fallback(info.BatteryLevel) : "未检测到电池");
             if (showPower)
             {
                 Plain.Append("功耗：").AppendLine(Fallback(info.PowerGaugeValue));
@@ -6285,9 +6548,10 @@ namespace AdbTools.Windows
                 return;
             }
 
-            // 功耗环可能在刷新时出现或消失，此时重建一次指标区
+            // 功耗环或电量环可能在刷新时出现或消失，此时重建一次指标区
             bool wantPower = info.PowerGaugeWatt > 0;
-            if (wantPower != _gauges.ContainsKey("功耗"))
+            bool wantBattery = info.BatteryPresenceState != BatteryPresence.Absent;
+            if (wantPower != _gauges.ContainsKey("功耗") || wantBattery != _gauges.ContainsKey("电量"))
             {
                 BuildOverview(info);
                 return;
@@ -6300,8 +6564,11 @@ namespace AdbTools.Windows
                 Join(info.MemoryTotal == null ? null : "共 " + info.MemoryTotal, info.MemoryFree), null);
             UpdateGauge(TryGauge("存储"), info.StoragePercent,
                 Join(info.StorageUsed, info.StorageFree), null);
-            UpdateGauge(TryGauge("电量"), info.BatteryLevel,
-                Join(info.BatteryStatus, info.BatteryPower), null);
+            if (wantBattery)
+            {
+                UpdateGauge(TryGauge("电量"), info.BatteryLevel,
+                    Join(BatteryStatusText(info), info.BatteryPower), null);
+            }
             if (wantPower)
             {
                 UpdateGauge(TryGauge("功耗"), PowerGaugeNumber(info.PowerGaugeWatt),
@@ -6645,9 +6912,16 @@ namespace AdbTools.Windows
                 string.IsNullOrEmpty(info.SdkVersion) ? null : "SDK " + info.SdkVersion),
                 AccentBlue, ChipBlueBg);
             AddChip(heroChips, info.IpAddress, AccentSky, ChipSkyBg);
-            AddChip(heroChips,
-                string.IsNullOrWhiteSpace(info.BatteryLevel) ? null : "电量 " + info.BatteryLevel,
-                AccentGreen, ChipGreenBg);
+            if (info.BatteryPresenceState == BatteryPresence.Absent)
+            {
+                AddChip(heroChips, "无电池", AccentAmber, ChipAmberBg);
+            }
+            else
+            {
+                AddChip(heroChips,
+                    string.IsNullOrWhiteSpace(info.BatteryLevel) ? null : "电量 " + info.BatteryLevel,
+                    AccentGreen, ChipGreenBg);
+            }
             AddChip(heroChips, info.CpuCores, AccentPurple, ChipPurpleBg);
         }
 
@@ -7568,6 +7842,20 @@ namespace AdbTools.Windows
                 target.ChargeCounter = live.ChargeCounter;
             }
 
+            // 电池存在判定需要 dumpsys、uevent 与目录探针三段到齐才重算；
+            // 缺失任意一段时保留上一轮结论，避免一次读取失败让卡片在有电池 / 无电池之间跳动
+            if (sections.Contains("BAT") && sections.Contains("PWR") && sections.Contains("PSL"))
+            {
+                target.BatteryDumpsysPresent = live.BatteryDumpsysPresent;
+                target.BatteryDumpsysPhysical = live.BatteryDumpsysPhysical;
+                target.BatteryDumpsysServiceMissing = live.BatteryDumpsysServiceMissing;
+                target.BatterySysfsScanOk = live.BatterySysfsScanOk;
+                target.BatterySysfsBatteryNode = live.BatterySysfsBatteryNode;
+                target.BatterySysfsPresentZero = live.BatterySysfsPresentZero;
+                target.BatteryCapacityEvidence = target.BatteryCapacityEvidence || live.BatteryCapacityEvidence;
+                DeviceInfoSnapshot.ResolveBatteryPresence(target);
+            }
+
             // 功耗一键整组替换：充放电状态切换时整机功耗 / 充电功率要互相清掉；
             // 只有真正读到 uevent（PowerRead）才覆盖，命令偶发失败时保留上一轮
             if (sections.Contains("PWR") && live.PowerRead)
@@ -7669,14 +7957,25 @@ namespace AdbTools.Windows
             UpdateCell("device.uptime", info.Uptime);
 
             bool healthKnown = !string.IsNullOrWhiteSpace(info.BatteryHealthPercent);
-            UpdateCell("battery.status", info.BatteryStatus);
-            UpdateCell("battery.power", info.BatteryPower);
-            UpdateCell("battery.health", info.BatteryHealth);
-            UpdateCell("battery.healthPercent", healthKnown ? info.BatteryHealthPercent : info.BatteryHealth,
-                healthKnown ? AccentGreen : null);
-            UpdateCell("battery.capacity", info.BatteryCapacity);
-            UpdateCell("battery.temperature", info.BatteryTemperature);
-            UpdateCell("battery.voltage", info.BatteryVoltage);
+            if (info.BatteryPresenceState != _batteryCardPresence)
+            {
+                RebuildBatteryCard(info);
+            }
+
+            if (info.BatteryPresenceState == _batteryCardPresence)
+            {
+                UpdateCell("battery.status", BatteryStatusText(info));
+                UpdateCell("battery.power", info.BatteryPower);
+                if (info.BatteryPresenceState != BatteryPresence.Absent)
+                {
+                    UpdateCell("battery.health", info.BatteryHealth);
+                    UpdateCell("battery.healthPercent", healthKnown ? info.BatteryHealthPercent : info.BatteryHealth,
+                        healthKnown ? AccentGreen : null);
+                    UpdateCell("battery.capacity", info.BatteryCapacity);
+                    UpdateCell("battery.temperature", info.BatteryTemperature);
+                    UpdateCell("battery.voltage", info.BatteryVoltage);
+                }
+            }
             UpdatePowerCard(info);
 
             UpdateCell("memory.free", info.MemoryFree);
