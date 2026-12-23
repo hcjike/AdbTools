@@ -133,7 +133,7 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="{x:Type CheckBox}">
                         <Border x:Name="row" Background="Transparent" BorderBrush="Transparent"
-                                BorderThickness="1" CornerRadius="8" Padding="9,7"
+                                BorderThickness="1" CornerRadius="9" Padding="10,8"
                                 SnapsToDevicePixels="True">
                             <Grid>
                                 <Grid.ColumnDefinitions>
@@ -142,10 +142,10 @@
                                 </Grid.ColumnDefinitions>
                                 <Grid Grid.Column="0" Width="18" Height="18" VerticalAlignment="Center">
                                     <Border x:Name="box" CornerRadius="5" Background="White"
-                                            BorderBrush="#FFC7D0DD" BorderThickness="1.5"
+                                            BorderBrush="#FFC6CFDB" BorderThickness="1.5"
                                             SnapsToDevicePixels="True"/>
                                     <Path x:Name="check" Width="11" Height="8" Stretch="Uniform"
-                                          Data="M0,4.5 L4,8.5 L11,0" Stroke="#FFFFFFFF" StrokeThickness="1.9"
+                                          Data="M0,4.5 L4,8.5 L11,0" Stroke="#FFFFFFFF" StrokeThickness="2"
                                           StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
                                           HorizontalAlignment="Center" VerticalAlignment="Center"
                                           Visibility="Collapsed"/>
@@ -156,16 +156,35 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="row" Property="Background" Value="#FFF6F9FE"/>
-                                <Setter TargetName="box" Property="BorderBrush" Value="#FF7EB6FF"/>
+                                <Setter TargetName="row" Property="Background" Value="#FFF6FAFF"/>
+                                <Setter TargetName="row" Property="BorderBrush" Value="#FFE3EEFF"/>
+                                <Setter TargetName="box" Property="BorderBrush" Value="#FF6FB1FF"/>
+                                <Setter TargetName="box" Property="Background" Value="#FFF5FAFF"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="box" Property="Opacity" Value="0.85"/>
                             </Trigger>
                             <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="row" Property="Background" Value="#FFF2F8FF"/>
-                                <Setter TargetName="row" Property="BorderBrush" Value="#FFD5E7FF"/>
-                                <Setter TargetName="box" Property="Background" Value="#FF2A9FFF"/>
+                                <Setter TargetName="row" Property="Background" Value="#FFF1F8FF"/>
+                                <Setter TargetName="row" Property="BorderBrush" Value="#FFD2E5FF"/>
+                                <Setter TargetName="box" Property="Background" Value="{StaticResource CheckBoxCheckedFill}"/>
                                 <Setter TargetName="box" Property="BorderBrush" Value="#FF2A9FFF"/>
+                                <Setter TargetName="box" Property="Effect">
+                                    <Setter.Value>
+                                        <DropShadowEffect BlurRadius="6" ShadowDepth="1" Direction="270"
+                                                          Color="#FF2A9FFF" Opacity="0.35"/>
+                                    </Setter.Value>
+                                </Setter>
                                 <Setter TargetName="check" Property="Visibility" Value="Visible"/>
                             </Trigger>
+                            <MultiTrigger>
+                                <MultiTrigger.Conditions>
+                                    <Condition Property="IsChecked" Value="True"/>
+                                    <Condition Property="IsMouseOver" Value="True"/>
+                                </MultiTrigger.Conditions>
+                                <Setter TargetName="row" Property="Background" Value="#FFE9F3FF"/>
+                                <Setter TargetName="row" Property="BorderBrush" Value="#FFC3DCFF"/>
+                            </MultiTrigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter TargetName="row" Property="Opacity" Value="0.55"/>
                             </Trigger>
