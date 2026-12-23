@@ -12,6 +12,12 @@
     <SolidColorBrush x:Key="TipToastForeground" Color="#FFFFFFFF"/>
     <SolidColorBrush x:Key="TipToastWarnForeground" Color="#FFFFE3E3"/>
 
+    <!-- 复选框选中态填充：顶部略亮、底部略深，让平面蓝色多一点层次，全局复选框共用 -->
+    <LinearGradientBrush x:Key="CheckBoxCheckedFill" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Color="#FF58B3FF" Offset="0"/>
+        <GradientStop Color="#FF1E88E5" Offset="1"/>
+    </LinearGradientBrush>
+
     <Style x:Key="UserButtonStyle" TargetType="{x:Type Button}">
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="Template">
@@ -82,11 +88,11 @@
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
-                            <Grid Width="16" Height="16" VerticalAlignment="Center">
-                                <Border x:Name="box" CornerRadius="4" Background="White"
-                                        BorderBrush="#FFD1D5DB" BorderThickness="1.5" />
+                            <Grid Width="18" Height="18" VerticalAlignment="Center">
+                                <Border x:Name="box" CornerRadius="5" Background="White"
+                                        BorderBrush="#FFC6CFDB" BorderThickness="1.5" SnapsToDevicePixels="True" />
                                 <Path x:Name="check" Stretch="Uniform" Width="11" Height="8"
-                                      Data="M0,4.5 L4,8.5 L11,0" Stroke="White" StrokeThickness="1.8"
+                                      Data="M0,4.5 L4,8.5 L11,0" Stroke="White" StrokeThickness="2"
                                       StrokeStartLineCap="Round" StrokeEndLineCap="Round"
                                       StrokeLineJoin="Round" HorizontalAlignment="Center"
                                       VerticalAlignment="Center" Visibility="Collapsed" />
@@ -101,14 +107,21 @@
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter TargetName="bg" Property="Background" Value="#FFF3F6FB" />
+                            <Setter TargetName="box" Property="BorderBrush" Value="#FF6FB1FF" />
                         </Trigger>
                         <Trigger Property="IsChecked" Value="True">
-                            <Setter TargetName="box" Property="Background" Value="#FF2A9FFF" />
+                            <Setter TargetName="box" Property="Background" Value="{StaticResource CheckBoxCheckedFill}" />
                             <Setter TargetName="box" Property="BorderBrush" Value="#FF2A9FFF" />
+                            <Setter TargetName="box" Property="Effect">
+                                <Setter.Value>
+                                    <DropShadowEffect BlurRadius="6" ShadowDepth="1" Direction="270"
+                                                      Color="#FF2A9FFF" Opacity="0.35" />
+                                </Setter.Value>
+                            </Setter>
                             <Setter TargetName="check" Property="Visibility" Value="Visible" />
                         </Trigger>
                         <Trigger Property="IsChecked" Value="{x:Null}">
-                            <Setter TargetName="box" Property="Background" Value="#FF2A9FFF" />
+                            <Setter TargetName="box" Property="Background" Value="{StaticResource CheckBoxCheckedFill}" />
                             <Setter TargetName="box" Property="BorderBrush" Value="#FF2A9FFF" />
                             <Setter TargetName="dash" Property="Visibility" Value="Visible" />
                         </Trigger>
@@ -492,7 +505,7 @@
         </Setter>
     </Style>
 
-    <!--全局复选框：圆角蓝勾，无悬停背景，未选中也保留方框占位-->
+    <!--全局复选框：圆角渐变蓝底 + 柔和蓝色投影，悬停描边变亮，未选中也保留方框占位-->
     <Style TargetType="{x:Type CheckBox}">
         <Setter Property="Foreground" Value="#FF1F2937"/>
         <Setter Property="Cursor" Value="Hand"/>
@@ -501,27 +514,54 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="{x:Type CheckBox}">
-                    <Border x:Name="bg" Background="Transparent" CornerRadius="4" Padding="{TemplateBinding Padding}" SnapsToDevicePixels="True">
+                    <Border x:Name="bg" Background="Transparent" CornerRadius="6" Padding="{TemplateBinding Padding}" SnapsToDevicePixels="True">
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto"/>
                                 <ColumnDefinition Width="*"/>
                             </Grid.ColumnDefinitions>
-                            <Grid Width="16" Height="16" VerticalAlignment="Center">
-                                <Border x:Name="box" CornerRadius="4" Background="White" BorderBrush="#FFD1D5DB" BorderThickness="1.5"/>
-                                <Path x:Name="check" Stretch="Uniform" Width="11" Height="8" Data="M0,4.5 L4,8.5 L11,0" Stroke="White" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed"/>
+                            <Grid Width="18" Height="18" VerticalAlignment="Center">
+                                <Border x:Name="box" CornerRadius="5" Background="White" BorderBrush="#FFC6CFDB"
+                                        BorderThickness="1.5" SnapsToDevicePixels="True"/>
+                                <Path x:Name="check" Stretch="Uniform" Width="11" Height="8"
+                                      Data="M0,4.5 L4,8.5 L11,0" Stroke="White" StrokeThickness="2"
+                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                      HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed"/>
+                                <Rectangle x:Name="dash" Width="8" Height="2" RadiusX="1" RadiusY="1"
+                                           Fill="White" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                           Visibility="Collapsed"/>
                             </Grid>
                             <ContentPresenter Grid.Column="1" Margin="8,0,0,0" VerticalAlignment="Center" RecognizesAccessKey="True"/>
                         </Grid>
                     </Border>
                     <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="box" Property="BorderBrush" Value="#FF6FB1FF"/>
+                            <Setter TargetName="box" Property="Background" Value="#FFF5FAFF"/>
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="box" Property="Opacity" Value="0.85"/>
+                        </Trigger>
                         <Trigger Property="IsChecked" Value="True">
-                            <Setter TargetName="box" Property="Background" Value="#FF2A9FFF"/>
+                            <Setter TargetName="box" Property="Background" Value="{StaticResource CheckBoxCheckedFill}"/>
                             <Setter TargetName="box" Property="BorderBrush" Value="#FF2A9FFF"/>
+                            <Setter TargetName="box" Property="Effect">
+                                <Setter.Value>
+                                    <DropShadowEffect BlurRadius="6" ShadowDepth="1" Direction="270"
+                                                      Color="#FF2A9FFF" Opacity="0.35"/>
+                                </Setter.Value>
+                            </Setter>
                             <Setter TargetName="check" Property="Visibility" Value="Visible"/>
+                        </Trigger>
+                        <Trigger Property="IsChecked" Value="{x:Null}">
+                            <Setter TargetName="box" Property="Background" Value="{StaticResource CheckBoxCheckedFill}"/>
+                            <Setter TargetName="box" Property="BorderBrush" Value="#FF2A9FFF"/>
+                            <Setter TargetName="dash" Property="Visibility" Value="Visible"/>
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter Property="Opacity" Value="0.5"/>
+                            <Setter TargetName="box" Property="Background" Value="#FFF3F5F8"/>
+                            <Setter TargetName="box" Property="BorderBrush" Value="#FFD9E0E8"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
