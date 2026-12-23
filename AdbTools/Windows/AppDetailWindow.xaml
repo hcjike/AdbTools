@@ -228,10 +228,8 @@
                         </Border>
 
                         <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                            <TextBlock x:Name="titleText" FontSize="15.5" FontWeight="SemiBold"
-                                       Foreground="#FF0F172A" TextTrimming="CharacterEllipsis"/>
-                            <TextBlock x:Name="subtitleText" FontSize="11.5" Foreground="#FF404C63"
-                                       TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
+                            <TextBlock x:Name="titleText" Style="{StaticResource TitleBarTextStyle}"/>
+                            <TextBlock x:Name="subtitleText" Style="{StaticResource TitleBarSubTextStyle}"/>
                         </StackPanel>
 
                         <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">

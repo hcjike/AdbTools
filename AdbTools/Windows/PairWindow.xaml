@@ -76,11 +76,24 @@
                         SnapsToDevicePixels="True">
                     <Grid Margin="14,8,8,8" Background="Transparent"
                           MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
-                        <TextBlock Text="配对设备" FontSize="15" FontWeight="SemiBold"
-                                   Foreground="#FF1F2937" VerticalAlignment="Center"/>
-                        <Button x:Name="closeButton" Style="{StaticResource WindowCloseButton}"
-                                HorizontalAlignment="Right" VerticalAlignment="Center"
-                                ToolTip="关闭" Click="closeButton_Click">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <Border Grid.Column="0" Style="{StaticResource TitleBadgeStyle}">
+                            <Viewbox Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <Path Data="M1.8,5.8 A8.6,8.6 0 0 1 14.2,5.8 M4,8.4 A5.6,5.6 0 0 1 12,8.4 M6.2,11 A2.5,2.5 0 0 1 9.8,11 M8,13.2 H8.01"
+                                      Stroke="White" StrokeThickness="1.6" Fill="Transparent"
+                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
+                            </Viewbox>
+                        </Border>
+                        <StackPanel Grid.Column="1" Margin="10,0,32,0" VerticalAlignment="Center">
+                            <TextBlock Text="配对设备" Style="{StaticResource TitleBarTextStyle}"/>
+                            <TextBlock Style="{StaticResource TitleBarSubTextStyle}" Text="无线调试配对码或二维码"/>
+                        </StackPanel>
+                        <Button x:Name="closeButton" Grid.Column="2" Style="{StaticResource WindowCloseButton}"
+                                VerticalAlignment="Center" ToolTip="关闭" Click="closeButton_Click">
                             <Path Style="{StaticResource WindowIconClose}"/>
                         </Button>
                     </Grid>

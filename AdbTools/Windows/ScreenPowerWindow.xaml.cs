@@ -1,4 +1,5 @@
 using AdbTools.Common;
+using AdbTools.bean;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
@@ -143,8 +144,6 @@ namespace AdbTools.Windows
             public Action OnFailure { get; set; }
         }
 
-        private static readonly Brush HintBrush = CreateBrush(0x1F, 0x29, 0x37);
-        private static readonly Brush HighlightBrush = CreateBrush(0x1D, 0x4E, 0xD8);
         private static readonly Brush ToastErrorBrush = CreateBrush(0xB9, 0x1C, 0x1C);
 
         private static readonly Dictionary<string, ScreenPowerWindow> openWindows =
@@ -152,6 +151,9 @@ namespace AdbTools.Windows
 
         private readonly string _adbPath;
         private readonly string _serialArg;
+
+        /// <summary>标题栏设备图标的数据源：设备类型轮廓与 ROOT 角标取自该设备。</summary>
+        public Device DeviceBadge { get; set; }
         private readonly string _deviceName;
         private readonly string _deviceKey;
         private readonly DispatcherTimer _brightnessTimer;
@@ -162,18 +164,26 @@ namespace AdbTools.Windows
         private bool _loaded;
         private bool _running;
         private bool _closed;
+
+        /// <summary>强制固定旋转方向开关，默认关闭，只在用户主动勾选时下发给系统。</summary>
+        private bool _fixedRotation;
         private int? _pendingBrightness;
 
         public ScreenPowerWindow(string adbPath, string serialArg, string deviceName,
-            ScreenPowerState state, string deviceKey)
+            ScreenPowerState state, string deviceKey, Device device = null)
         {
             InitializeComponent();
 
+            DeviceBadge = device;
             _adbPath = adbPath ?? string.Empty;
             _serialArg = serialArg ?? "\"\"";
             _deviceName = deviceName;
             _deviceKey = string.IsNullOrEmpty(deviceKey) ? "unknown" : deviceKey;
             _state = state ?? new ScreenPowerState();
+
+            subtitleText.Text = string.IsNullOrWhiteSpace(_deviceName)
+                ? _serialArg.Trim('"')
+                : _deviceName;
 
             _brightnessTimer = new DispatcherTimer
             {
@@ -295,7 +305,6 @@ namespace AdbTools.Windows
                 autoRotateCheck.IsChecked = _state.AutoRotate;
                 stayOnCheck.IsChecked = _state.StayOn;
                 UpdateRotationButtons();
-                UpdateHint();
             }
             finally
             {
@@ -303,15 +312,6 @@ namespace AdbTools.Windows
             }
 
             _loaded = true;
-        }
-
-        private void UpdateHint()
-        {
-            hintText.Inlines.Clear();
-            AppendHint("当前设备：");
-            AppendHint(string.IsNullOrWhiteSpace(_deviceName) ? "未知" : _deviceName, true);
-            AppendHintLineBreak();
-            AppendHint("窗口内的修改会立即写入设备，无需再点确定；亮度拖动或连续点击时先在界面更新进度，停止操作后统一下发最终值，滑块松手立即生效。重启后仍然生效，「恢复默认」会删除这些覆盖值。");
         }
 
         private void UpdateRotationButtons()
@@ -627,11 +627,13 @@ namespace AdbTools.Windows
             _state.AutoRotate = enabled;
             if (enabled)
             {
-                // 允许自动旋转时解除强制固定，否则桌面等固定方向界面仍会被按角度锁住；
-                // 有些设备关闭强制固定时会把 user_rotation 复位成 0，这里显式同步。
+                // 允许自动旋转时解除此前可能残留的强制固定，并把角度同步回 0，
+                // 否则桌面等固定方向界面仍会被按旧角度锁住。
                 _state.UserRotation = 0;
+                _fixedRotation = false;
+                fixedRotationCheck.IsChecked = false;
                 UpdateRotationButtons();
-                EnqueueFixedRotation(false);
+                EnqueueFixedRotation(false, true);
             }
 
             Enqueue(new ScreenCommand
@@ -663,9 +665,7 @@ namespace AdbTools.Windows
                 return;
             }
 
-            // 即使点的是当前已选中的角度也重新下发一次：
-            // 重启后 settings 里的角度还在，但 fixed-to-user-rotation 可能已经恢复默认，
-            // 重按一次可以重新强制固定。
+            // 即使点的是当前已选中的角度也重新下发一次，确保 settings 里的偏好值落盘。
             _state.UserRotation = index;
             _state.AutoRotate = false;
             if (autoRotateCheck.IsChecked == true)
@@ -674,39 +674,76 @@ namespace AdbTools.Windows
             }
             UpdateRotationButtons();
 
-            // 只写 user_rotation 时，桌面或锁定方向的应用会忽略全局角度；
-            // 支持 fixed-to-user-rotation 的设备先用它把显示强制固定到用户方向，
-            // 不支持的设备在 EnqueueFixedRotation 里静默失败，仍由后面的 settings 兜底。
-            EnqueueFixedRotation(true);
+            // 强制固定只在开关打开时下发；开关关闭时顺带解除旧版本可能残留的固定状态。
+            EnqueueFixedRotation(_fixedRotation, !_fixedRotation);
             Enqueue(new ScreenCommand
             {
-                ActionName = "固定旋转方向",
+                ActionName = "锁定旋转角度",
                 CoalesceKey = "rotation",
                 Commands = new[]
                 {
                     ShellCommand("settings put system accelerometer_rotation 0; settings put system user_rotation "
                         + index.ToString(CultureInfo.InvariantCulture))
                 },
-                SuccessText = "已固定为 " + (index * 90) + "°",
+                SuccessText = "已锁定为 " + (index * 90) + "°",
                 FailTip = "检查设备是否已离线，或该设置是否被设备策略限制。"
             });
         }
 
+        private void fixedRotationCheck_Click(object sender, RoutedEventArgs e)
+        {
+            if (_suppressEvents || !_loaded)
+            {
+                return;
+            }
+
+            bool enabled = fixedRotationCheck.IsChecked == true;
+            if (enabled == _fixedRotation)
+            {
+                return;
+            }
+
+            _fixedRotation = enabled;
+            if (enabled)
+            {
+                // 强制固定以 user_rotation 生效为前提：先关闭自动旋转并把当前角度落盘。
+                _state.AutoRotate = false;
+                autoRotateCheck.IsChecked = false;
+                Enqueue(new ScreenCommand
+                {
+                    ActionName = "锁定旋转角度",
+                    CoalesceKey = "rotation",
+                    Commands = new[]
+                    {
+                        ShellCommand("settings put system accelerometer_rotation 0; settings put system user_rotation "
+                            + _state.UserRotation.ToString(CultureInfo.InvariantCulture))
+                    },
+                    SuccessText = "已锁定为 " + (_state.UserRotation * 90) + "°",
+                    FailTip = "检查设备是否已离线，或该设置是否被设备策略限制。"
+                });
+            }
+
+            EnqueueFixedRotation(enabled, !enabled);
+        }
+
         /// <summary>
-        /// 单独下发 fixed-to-user-rotation 开关并忽略失败：老系统没有该命令时会返回错误，
-        /// 但不能影响后续 settings 写入，也不能弹出失败提示。
+        /// 下发 fixed-to-user-rotation 开关：开启后所有窗口按用户旋转角度强制显示，
+        /// 关闭时只保留系统旋转偏好锁定；老系统不支持该命令时静默失败，不影响旋转角度写入。
         /// 注意命令里不能带重定向或 ||，cmd.exe 通过标准输入执行时会误解析这些符号。
         /// </summary>
-        private void EnqueueFixedRotation(bool enabled)
+        private void EnqueueFixedRotation(bool enabled, bool ignoreError)
         {
             Enqueue(new ScreenCommand
             {
-                ActionName = enabled ? "固定旋转方向" : "解除固定旋转",
+                ActionName = enabled ? "开启强制固定" : "解除强制固定",
+                CoalesceKey = "fixedRotation",
                 Commands = new[]
                 {
                     ShellCommand("wm fixed-to-user-rotation " + (enabled ? "enabled" : "disabled"))
                 },
-                IgnoreError = true
+                SuccessText = enabled ? "已开启强制固定" : null,
+                FailTip = "当前设备可能不支持该命令，保持关闭只锁定系统旋转偏好即可。",
+                IgnoreError = ignoreError
             });
         }
 
@@ -779,7 +816,9 @@ namespace AdbTools.Windows
             resetButton.IsEnabled = false;
             ShowToast("正在恢复默认设置…");
 
-            EnqueueFixedRotation(false);
+            _fixedRotation = false;
+            fixedRotationCheck.IsChecked = false;
+            EnqueueFixedRotation(false, true);
             // 所有删除合成一条设备端 shell 脚本：多条命令写进同一个 cmd 标准输入时，
             // 前一条 adb 还在执行就可能吞掉后续行，曾导致恢复默认只执行一部分。
             Enqueue(new ScreenCommand
@@ -996,20 +1035,5 @@ namespace AdbTools.Windows
             }
         }
 
-        private void AppendHint(string text, bool highlight = false)
-        {
-            if (string.IsNullOrEmpty(text)) return;
-
-            hintText.Inlines.Add(new Run(text)
-            {
-                Foreground = highlight ? HighlightBrush : HintBrush,
-                FontWeight = highlight ? FontWeights.SemiBold : FontWeights.Normal
-            });
-        }
-
-        private void AppendHintLineBreak()
-        {
-            hintText.Inlines.Add(new LineBreak());
-        }
     }
 }

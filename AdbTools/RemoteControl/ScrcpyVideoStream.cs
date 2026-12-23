@@ -54,6 +54,10 @@ namespace AdbTools.RemoteControl
 
         /// <summary>剪贴板消息序号：每次写入自增，设备端用它过滤自己刚设过的内容。</summary>
         private long _clipboardSequence;
+
+        /// <summary>设备消息里剪贴板文本的最大字节数，与 scrcpy 协议的单帧上限保持一致。</summary>
+        private const int MaxClipboardMessageBytes = (1 << 18) - 5;
+
         private volatile bool _controlReady;
 
         /// <summary>服务端提供不了控制通道时置位，后续片段改用纯视频模式（control=false）。</summary>
@@ -72,6 +76,12 @@ namespace AdbTools.RemoteControl
         private int _notReadySegments;
 
         public event Action<string> Log;
+
+        /// <summary>
+        /// 设备端剪贴板发生变化时触发，参数是设备上的文本内容。
+        /// 回调来自控制通道读取线程，订阅方需要自行切回界面线程。
+        /// </summary>
+        public event Action<string> DeviceClipboard;
 
         public int SegmentCount { get; private set; }
 
@@ -451,7 +461,7 @@ namespace AdbTools.RemoteControl
             sb.Append(" scid=").Append(_scid.ToString("x8", CultureInfo.InvariantCulture));
             sb.Append(" log_level=info tunnel_forward=true audio=false control=");
             sb.Append(_controlDisabled ? "false" : "true");
-            sb.Append(" cleanup=false raw_stream=true");
+            sb.Append(" clipboard_autosync=true cleanup=false raw_stream=true");
             if (maxSize > 0) sb.Append(" max_size=").Append(maxSize.ToString(CultureInfo.InvariantCulture));
             if (_bitRate > 0) sb.Append(" video_bit_rate=").Append(_bitRate.ToString(CultureInfo.InvariantCulture));
             sb.Append(" max_fps=").Append(MaxFps.ToString(CultureInfo.InvariantCulture));
@@ -617,6 +627,14 @@ namespace AdbTools.RemoteControl
                 }
                 _controlReady = true;
                 Log?.Invoke("scrcpy 控制通道已就绪（实时输入）");
+
+                // 同一控制通道设备还会推送剪贴板变化等消息，单独读取避免写入缓冲堆积
+                var reader = new Thread(() => ReadDeviceMessages(ns))
+                {
+                    IsBackground = true,
+                    Name = "scrcpy-control-reader"
+                };
+                reader.Start();
                 return true;
             }
             catch (Exception ex)
@@ -626,6 +644,113 @@ namespace AdbTools.RemoteControl
                 Log?.Invoke("scrcpy 控制通道不可用，改用纯视频通道重试：" + ex.Message);
                 return false;
             }
+        }
+
+        /// <summary>
+        /// 从控制通道读取设备消息：剪贴板变化、剪贴板确认与 UHID 输出共用这条反向链路。
+        /// 帧格式为 type(1) + length(4, 仅剪贴板) + payload，读取线程只处理剪贴板，其余类型按长度跳过。
+        /// </summary>
+        private void ReadDeviceMessages(NetworkStream stream)
+        {
+            var header = new byte[1];
+            var lengthBuffer = new byte[4];
+            var sequenceBuffer = new byte[8];
+            var uhidHeader = new byte[4];
+
+            try
+            {
+                while (_controlReady && !_stopped)
+                {
+                    if (!ReadExact(stream, header, 1)) break;
+
+                    int type = header[0];
+                    if (type == 0)
+                    {
+                        if (!ReadExact(stream, lengthBuffer, 4)) break;
+
+                        uint length = ReadU32BE(lengthBuffer, 0);
+                        if (length > MaxClipboardMessageBytes)
+                        {
+                            Log?.Invoke("设备剪贴板消息超过上限，已停止读取控制消息");
+                            break;
+                        }
+
+                        var payload = new byte[(int)length];
+                        if (length > 0 && !ReadExact(stream, payload, payload.Length)) break;
+
+                        string text = Encoding.UTF8.GetString(payload);
+                        if (text.Length == 0) continue;
+
+                        Action<string> handler = DeviceClipboard;
+                        if (handler != null)
+                        {
+                            try
+                            {
+                                handler(text);
+                            }
+                            catch (Exception ex)
+                            {
+                                Log?.Invoke("处理设备剪贴板消息失败：" + ex.Message);
+                            }
+                        }
+                    }
+                    else if (type == 1)
+                    {
+                        if (!ReadExact(stream, sequenceBuffer, sequenceBuffer.Length)) break;
+                    }
+                    else if (type == 2)
+                    {
+                        // UHID 输出：id(2) + size(2) + data；本工具不创建 UHID 设备，仅按长度跳过保持后续帧对齐
+                        if (!ReadExact(stream, uhidHeader, 4)) break;
+                        int dataSize = (uhidHeader[2] << 8) | uhidHeader[3];
+                        if (!SkipExact(stream, dataSize)) break;
+                    }
+                    else
+                    {
+                        Log?.Invoke("收到未识别的 scrcpy 设备消息类型 " + type + "，已停止读取控制消息");
+                        break;
+                    }
+                }
+            }
+            catch (Exception)
+            {
+                // 片段结束或关闭窗口会主动关闭 socket，读取线程随之退出
+            }
+        }
+
+        private static bool ReadExact(Stream stream, byte[] buffer, int count)
+        {
+            int offset = 0;
+            while (offset < count)
+            {
+                int read = stream.Read(buffer, offset, count - offset);
+                if (read <= 0) return false;
+                offset += read;
+            }
+            return true;
+        }
+
+        private static bool SkipExact(Stream stream, int count)
+        {
+            if (count <= 0) return true;
+
+            var buffer = new byte[Math.Min(count, 4096)];
+            int remaining = count;
+            while (remaining > 0)
+            {
+                int read = stream.Read(buffer, 0, Math.Min(remaining, buffer.Length));
+                if (read <= 0) return false;
+                remaining -= read;
+            }
+            return true;
+        }
+
+        private static uint ReadU32BE(byte[] buffer, int offset)
+        {
+            return ((uint)buffer[offset] << 24)
+                | ((uint)buffer[offset + 1] << 16)
+                | ((uint)buffer[offset + 2] << 8)
+                | buffer[offset + 3];
         }
 
         /// <summary>关闭控制通道：片段重启时同步关闭，避免向已结束的 server 写数据。</summary>
@@ -708,8 +833,8 @@ namespace AdbTools.RemoteControl
         }
 
         /// <summary>
-        /// 把文本写入设备剪贴板（scrcpy 控制协议 type=9）。中文等非 ASCII 只能走这条路：
-        /// adb shell 的 input text 只接受 ASCII，超出范围的字符会被直接丢弃。
+        /// 把文本写入设备剪贴板（scrcpy 控制协议 type=9）。控制通道可用时整段文本都优先走这条粘贴路径：
+        /// adb shell 的 input text 只能逐字注入 ASCII，且软键盘打开时会被输入法组词状态拦截。
         /// paste 为 true 时由设备端自己粘贴，一般传 false，再由调用方发 KEYCODE_PASTE 更可控。
         /// </summary>
         public bool SendSetClipboard(string text, bool paste)

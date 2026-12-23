@@ -43,9 +43,9 @@
                                        VerticalAlignment="Center"/>
                         </Border>
 
-                        <TextBlock x:Name="titleText" Grid.Column="1" FontSize="15" FontWeight="SemiBold"
-                                   Foreground="#FF1F2937" VerticalAlignment="Center"
-                                   TextTrimming="CharacterEllipsis"/>
+                        <TextBlock x:Name="titleText" Grid.Column="1"
+                                   Style="{StaticResource TitleBarTextStyle}"
+                                   VerticalAlignment="Center"/>
                     </Grid>
                 </Border>
 

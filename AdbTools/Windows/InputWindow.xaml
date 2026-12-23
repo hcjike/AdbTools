@@ -30,11 +30,21 @@
                 <Border Grid.Row="0" Background="{StaticResource TitleBarBackground}" CornerRadius="9,9,0,0"
                         BorderBrush="{StaticResource TitleBarDivider}" BorderThickness="0,0,0,1"
                         SnapsToDevicePixels="True">
-                    <Grid Margin="14,10,14,10" Background="Transparent"
+                    <Grid Margin="14,8,14,8" Background="Transparent"
                           MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
-                        <TextBlock x:Name="titleText" FontSize="15" FontWeight="SemiBold"
-                                   Foreground="#FF1F2937" VerticalAlignment="Center"
-                                   TextTrimming="CharacterEllipsis"/>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <Border Grid.Column="0" Style="{StaticResource TitleBadgeStyle}">
+                            <Viewbox Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <Path Data="M3,13 L4,9.5 L10.5,3 L13,5.5 L6.5,12 Z M9,4.5 L11.5,7"
+                                      Stroke="White" StrokeThickness="1.6" Fill="Transparent"
+                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
+                            </Viewbox>
+                        </Border>
+                        <TextBlock x:Name="titleText" Grid.Column="1" Margin="10,0,32,0"
+                                   VerticalAlignment="Center" Style="{StaticResource TitleBarTextStyle}"/>
                     </Grid>
                 </Border>
 

@@ -7964,7 +7964,9 @@ namespace AdbTools.Windows
 
             if (info.BatteryPresenceState == _batteryCardPresence)
             {
-                UpdateCell("battery.status", BatteryStatusText(info));
+                // 无电池判定要一直保持橙色强调，定时刷新不能把它刷回普通取值色
+                bool batteryAbsent = info.BatteryPresenceState == BatteryPresence.Absent;
+                UpdateCell("battery.status", BatteryStatusText(info), batteryAbsent ? AccentAmber : null);
                 UpdateCell("battery.power", info.BatteryPower);
                 if (info.BatteryPresenceState != BatteryPresence.Absent)
                 {

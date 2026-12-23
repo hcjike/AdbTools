@@ -105,6 +105,8 @@
                       common:MenuIcon.Data="{StaticResource IconCode}"/>
             <MenuItem x:Name="openShell" Header="Shell窗口" Cursor="Hand" Click="openShell_Click"
                       common:MenuIcon.Data="{StaticResource IconTerminal}"/>
+            <MenuItem x:Name="developerOptionsItem" Header="开发者选项" ToolTip="动画缩放、显示与布局调试、强制 RTL、夜间模式、调试应用、模拟位置应用、日志与安装辅助" Cursor="Hand" Click="developerOptionsItem_Click"
+                      common:MenuIcon.Data="{StaticResource IconGear}"/>
             <Separator/>
             <MenuItem Header="查看日志" Cursor="Hand" common:MenuIcon.Data="{StaticResource IconDoc}">
                 <MenuItem x:Name="logcatItem" Header="实时日志" Cursor="Hand" Click="logcatItem_Click"

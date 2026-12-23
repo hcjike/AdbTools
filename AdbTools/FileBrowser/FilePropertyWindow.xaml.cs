@@ -1,4 +1,5 @@
 using AdbTools.Common;
+using AdbTools.bean;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -150,6 +151,9 @@ namespace AdbTools.FileBrowser
         private readonly bool _inPackageList;
         private readonly string _deviceName;
 
+        /// <summary>标题栏设备图标的数据源：设备类型轮廓与 ROOT 角标取自该设备。</summary>
+        public Device DeviceBadge { get; set; }
+
         private readonly ObservableCollection<PropertyField> _fields = new ObservableCollection<PropertyField>();
         private readonly ObservableCollection<PropertyField> _statFields = new ObservableCollection<PropertyField>();
         private readonly ObservableCollection<PropertyDetailRow> _rows = new ObservableCollection<PropertyDetailRow>();
@@ -182,9 +186,12 @@ namespace AdbTools.FileBrowser
         private DispatcherTimer _footerTimer;
 
         internal FilePropertyWindow(DeviceFileService service, IList<DeviceFileEntry> entries,
-            string originFolder, bool inPackageList, string runAsPackage, bool rootShell, string deviceName)
+            string originFolder, bool inPackageList, string runAsPackage, bool rootShell, string deviceName,
+            Device device = null)
         {
             InitializeComponent();
+
+            DeviceBadge = device;
 
             // 必须在 SourceInitialized 之前注册，否则拿不到窗口句柄，边缘缩放会失效
             CustomWindowHelper.EnableCustomChrome(this, chromeRoot, chromeContent, titleBar,
@@ -197,6 +204,7 @@ namespace AdbTools.FileBrowser
             _originFolder = originFolder ?? "/";
             _inPackageList = inPackageList;
             _deviceName = deviceName ?? string.Empty;
+            deviceText.Text = _deviceName;
 
             _targets = new List<PropertyTarget>();
             if (entries != null)

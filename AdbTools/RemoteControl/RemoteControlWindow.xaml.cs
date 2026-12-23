@@ -331,6 +331,15 @@ namespace AdbTools.RemoteControl
         /// <summary>本次截图完成后是否把 PNG 复制到剪贴板，由顶栏的复制按钮设置。</summary>
         private volatile bool _copyScreenshotToClipboard;
 
+        /// <summary>单次同步到电脑剪贴板的最大字符数，超过后忽略，避免超大文本占用剪贴板。</summary>
+        private const int MaxClipboardSyncChars = 256 * 1024;
+
+        /// <summary>剪贴板浮层最近一次关闭的时刻，用于避免点顶栏按钮关浮层时同一次点击又立即打开。</summary>
+        private int _clipboardPopupClosedTick;
+
+        /// <summary>截屏浮层最近一次关闭的时刻，用途同上。</summary>
+        private int _shotPopupClosedTick;
+
         /// <summary>录制按钮的常态与录制态底色（模板用 TemplateBinding 取背景）。</summary>
         private static readonly System.Windows.Media.SolidColorBrush RecordIdleBrush =
             CreateFrozenBrush(0x2A, 0x2A, 0x33);
@@ -798,6 +807,8 @@ namespace AdbTools.RemoteControl
                 AbandonStream(stream);
                 return;
             }
+
+            stream.DeviceClipboard += OnDeviceClipboard;
 
             SetStartupStep("正在启动设备端编码服务", "建立视频通道");
             stream.Log += msg =>
@@ -1339,11 +1350,32 @@ namespace AdbTools.RemoteControl
 
         private void Window_Loaded(object sender, RoutedEventArgs e)
         {
+            UpdateClipboardUi();
             _textSink.Focus();
         }
 
         private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
         {
+            if (e.Key == Key.Escape)
+            {
+                bool closed = false;
+                if (_clipboardPopup != null && _clipboardPopup.IsOpen)
+                {
+                    _clipboardPopup.IsOpen = false;
+                    closed = true;
+                }
+                if (_shotPopup != null && _shotPopup.IsOpen)
+                {
+                    _shotPopup.IsOpen = false;
+                    closed = true;
+                }
+                if (closed)
+                {
+                    e.Handled = true;
+                    return;
+                }
+            }
+
             if (_injector == null) return;
 
             // Ctrl+V：把电脑剪贴板内容粘到设备当前光标处
@@ -1397,22 +1429,23 @@ namespace AdbTools.RemoteControl
         }
 
         /// <summary>
-        /// 输入一段文本：纯 ASCII 走 input text，含中文等非 ASCII 字符时写入设备剪贴板再发粘贴键。
-        /// 返回 false 表示控制通道不可用，文本没有送出去。
+        /// 输入一段文本：只要控制通道可用，一律先写入设备剪贴板再发粘贴键，
+        /// 避免 input text 逐字注入被输入法的组词状态拦截；控制通道不可用时才退回 input text，仅支持 ASCII。
+        /// 返回 false 表示文本没有送出去。
         /// </summary>
         private bool InjectText(string text)
         {
             if (_injector == null || string.IsNullOrEmpty(text)) return false;
 
-            if (IsAsciiText(text))
+            if (_injector.SetClipboard(text))
             {
-                _injector.Text(text);
+                _injector.KeyEvent(279); // KEYCODE_PASTE，整段粘贴而不是逐字输入
                 return true;
             }
 
-            if (_injector.SetClipboard(text))
+            if (IsAsciiText(text))
             {
-                _injector.KeyEvent(279); // KEYCODE_PASTE
+                _injector.Text(text);
                 return true;
             }
 
@@ -1422,6 +1455,168 @@ namespace AdbTools.RemoteControl
                 ShowToast("当前控制通道不支持中文输入，只能输入英文");
             }
             return false;
+        }
+
+        private void ScreenshotMenu_Click(object sender, RoutedEventArgs e)
+        {
+            if (_shotPopup == null) return;
+
+            if (_clipboardPopup != null && _clipboardPopup.IsOpen) _clipboardPopup.IsOpen = false;
+
+            // 浮层打开时点按钮，外部点击会先关闭浮层，这次点击不应再把它打开
+            if (!_shotPopup.IsOpen && _shotPopupClosedTick != 0
+                && unchecked(Environment.TickCount - _shotPopupClosedTick) >= 0
+                && unchecked(Environment.TickCount - _shotPopupClosedTick) < 200)
+            {
+                return;
+            }
+
+            _shotPopup.IsOpen = !_shotPopup.IsOpen;
+        }
+
+        private void ScreenshotRow_Click(object sender, RoutedEventArgs e)
+        {
+            if (_shotPopup != null) _shotPopup.IsOpen = false;
+            _copyScreenshotToClipboard = false;
+            StartScreenshot();
+            _textSink.Focus();
+        }
+
+        private void ScreenshotToClipboardRow_Click(object sender, RoutedEventArgs e)
+        {
+            if (_shotPopup != null) _shotPopup.IsOpen = false;
+            _copyScreenshotToClipboard = true;
+            StartScreenshot();
+            _textSink.Focus();
+        }
+
+        private void ShotPopup_Closed(object sender, EventArgs e)
+        {
+            _shotPopupClosedTick = Environment.TickCount;
+            if (!_closing && !_closed && _textSink != null) _textSink.Focus();
+        }
+
+        private void ClipboardMenu_Click(object sender, RoutedEventArgs e)
+        {
+            if (_clipboardPopup == null) return;
+
+            if (_shotPopup != null && _shotPopup.IsOpen) _shotPopup.IsOpen = false;
+
+            // 浮层打开时点按钮，外部点击会先关闭浮层，这次点击不应再把它打开
+            if (!_clipboardPopup.IsOpen && _clipboardPopupClosedTick != 0
+                && unchecked(Environment.TickCount - _clipboardPopupClosedTick) >= 0
+                && unchecked(Environment.TickCount - _clipboardPopupClosedTick) < 200)
+            {
+                return;
+            }
+
+            UpdateClipboardUi();
+            _clipboardPopup.IsOpen = !_clipboardPopup.IsOpen;
+        }
+
+        private void ClipboardSendRow_Click(object sender, RoutedEventArgs e)
+        {
+            if (_clipboardPopup != null) _clipboardPopup.IsOpen = false;
+            PasteFromClipboard();
+            _textSink.Focus();
+        }
+
+        private void ClipboardSyncToggle_Click(object sender, RoutedEventArgs e)
+        {
+            bool enabled = _clipboardSyncToggle.IsChecked == true;
+            Globals.AppSettings.REMOTE_CLIPBOARD_SYNC = enabled;
+            UpdateClipboardUi();
+            ShowToast(enabled
+                ? "已开启设备剪贴板同步，设备复制文本后自动写入电脑剪贴板"
+                : "已关闭设备剪贴板同步");
+        }
+
+        private void ClipboardPopup_Closed(object sender, EventArgs e)
+        {
+            _clipboardPopupClosedTick = Environment.TickCount;
+            if (!_closing && !_closed && _textSink != null) _textSink.Focus();
+        }
+
+        private void UpdateClipboardUi()
+        {
+            if (_clipboardButton == null) return;
+
+            bool sync = Globals.AppSettings.REMOTE_CLIPBOARD_SYNC;
+            if (_clipboardSyncToggle != null) _clipboardSyncToggle.IsChecked = sync;
+            if (_clipboardSyncHintText != null)
+            {
+                _clipboardSyncHintText.Text = sync
+                    ? "已开启，设备复制文字后自动写入电脑剪贴板"
+                    : "已关闭，仅发送电脑剪贴板到设备";
+            }
+
+            _clipboardButton.ToolTip = "剪贴板：发送电脑剪贴板，或同步设备剪贴板到电脑\n设备剪贴板同步："
+                + (sync ? "已开启" : "已关闭");
+
+            var scrcpy = _stream as ScrcpyVideoStream;
+            bool streamReady = _stream != null;
+            bool controlAvailable = scrcpy != null && scrcpy.ControlAvailable;
+            if (_clipboardSupportHint != null)
+            {
+                _clipboardSupportHint.Visibility = streamReady && !controlAvailable
+                    ? Visibility.Visible
+                    : Visibility.Collapsed;
+                _clipboardSupportHint.Text = "当前为纯视频取流，设备剪贴板同步不可用；发送电脑剪贴板仍可使用";
+            }
+        }
+
+        /// <summary>设备端剪贴板变化回调，运行在控制通道读取线程，需切回界面线程写电脑剪贴板。</summary>
+        private void OnDeviceClipboard(string text)
+        {
+            if (_closing || _closed || string.IsNullOrEmpty(text)) return;
+            if (text.Length > MaxClipboardSyncChars)
+            {
+                LogToFile("设备剪贴板内容过长，已忽略同步，共 " + text.Length + " 个字符");
+                return;
+            }
+
+            try
+            {
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    if (_closing || _closed || !Globals.AppSettings.REMOTE_CLIPBOARD_SYNC) return;
+
+                    // 与电脑当前剪贴板相同多半是刚由电脑写入设备的内容，跳过以免重复覆盖
+                    string current = null;
+                    try { current = Clipboard.GetText(); } catch { }
+                    if (string.Equals(current, text, StringComparison.Ordinal)) return;
+
+                    bool copied = false;
+                    Exception lastError = null;
+                    for (int attempt = 0; attempt < 3 && !copied; attempt++)
+                    {
+                        try
+                        {
+                            Clipboard.SetDataObject(text, true);
+                            copied = true;
+                        }
+                        catch (Exception ex)
+                        {
+                            lastError = ex;
+                            Thread.Sleep(50);
+                        }
+                    }
+
+                    if (!copied)
+                    {
+                        LogToFile("同步设备剪贴板到电脑失败：" + (lastError == null ? "未知错误" : lastError.Message));
+                        ShowToast("同步设备剪贴板失败，电脑剪贴板可能正被其他程序占用");
+                        return;
+                    }
+
+                    LogToFile("已同步设备剪贴板到电脑，共 " + text.Length + " 个字符");
+                    ShowToast("已同步设备剪贴板到电脑");
+                }));
+            }
+            catch (Exception ex)
+            {
+                LogToFile("调度设备剪贴板同步失败：" + ex.Message);
+            }
         }
 
         /// <summary>
@@ -3384,22 +3579,10 @@ namespace AdbTools.RemoteControl
         }
 
         /// <summary>
-        /// 截屏：走设备端 screencap，拿到设备原始分辨率（与采集档位无关）。
-        /// 设备端失败（安全窗口、adb 异常）时退回当前显示帧，保证按钮总有产物。
+        /// 截屏从顶栏菜单触发：普通截屏与截屏并复制到剪贴板共用同一条 screencap 流程，
+        /// 拿到设备原始分辨率（与采集档位无关）；设备端失败时退回当前显示帧，保证总有产物。
+        /// 复制到剪贴板失败时仍保留已保存的文件。
         /// </summary>
-        private void Screenshot_Click(object sender, RoutedEventArgs e)
-        {
-            _copyScreenshotToClipboard = false;
-            StartScreenshot();
-        }
-
-        /// <summary>截屏到剪贴板：与普通截屏同一条流程，复制失败时仍保留已保存的文件。</summary>
-        private void ScreenshotToClipboard_Click(object sender, RoutedEventArgs e)
-        {
-            _copyScreenshotToClipboard = true;
-            StartScreenshot();
-        }
-
         private void StartScreenshot()
         {
             if (Interlocked.CompareExchange(ref _capturing, 1, 0) != 0)
@@ -3409,7 +3592,6 @@ namespace AdbTools.RemoteControl
             }
 
             _shotButton.IsEnabled = false;
-            if (_shotClipboardButton != null) _shotClipboardButton.IsEnabled = false;
             ShowToast("正在截取设备画面…");
 
             string adbPath = _adbPath;
@@ -3484,7 +3666,6 @@ namespace AdbTools.RemoteControl
         {
             Interlocked.Exchange(ref _capturing, 0);
             if (_shotButton != null) _shotButton.IsEnabled = true;
-            if (_shotClipboardButton != null) _shotClipboardButton.IsEnabled = true;
 
             bool copyToClipboard = _copyScreenshotToClipboard;
             _copyScreenshotToClipboard = false;
@@ -3886,6 +4067,8 @@ namespace AdbTools.RemoteControl
             StopPrepareTimeout();
             _recordState = RecordState.Idle;
             EndWheelGesture();
+            try { if (_clipboardPopup != null) _clipboardPopup.IsOpen = false; } catch { }
+            try { if (_shotPopup != null) _shotPopup.IsOpen = false; } catch { }
 
             IVideoStream stream = _stream;
             H264DecoderMft decoder = _decoder;

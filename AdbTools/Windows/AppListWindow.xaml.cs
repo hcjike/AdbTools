@@ -4,8 +4,11 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Globalization;
+using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Text;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -77,6 +80,13 @@ namespace AdbTools.Windows
             Export
         }
 
+        private enum AppExportOutcome
+        {
+            Success,
+            Failed,
+            Skipped
+        }
+
         private sealed class AppActionPlan
         {
             public AppInfo App;
@@ -87,15 +97,6 @@ namespace AdbTools.Windows
             public Action<AppInfo> OnSuccess;
             public int TimeoutSeconds;
             public bool PauseResolving;
-
-            /// <summary>进度文案里的补充信息，导出时用来显示应用名。</summary>
-            public string Detail;
-
-            /// <summary>命令执行前的前置动作，返回非空代表失败原因。</summary>
-            public Func<string> Prepare;
-
-            /// <summary>stderr 非空时也用 CheckFailure 判定，导出以此确认文件是否真的落盘。</summary>
-            public bool ValidateOnStderr;
         }
 
         public string AdbPath { get; set; }
@@ -140,6 +141,7 @@ namespace AdbTools.Windows
                     ? DeviceInfo.DeviceMark
                     : DeviceInfo.ShowDeviceName;
                 Title = string.IsNullOrEmpty(name) ? "应用列表" : "应用列表 - " + name;
+                deviceText.Text = name;
             }
 
             LoadApps();
@@ -1330,7 +1332,7 @@ namespace AdbTools.Windows
         /// <summary>
         /// 导出 APK：选择一次目标文件夹，把选中应用的安装包逐个 pull 到本地。
         /// 单个与多个共用同一流程，状态栏显示「导出 APK 2/5 · 应用名」。
-        /// 只导出列表里记录的那一个路径，split 包为 base.apk，不改动设备。
+        /// split 应用会先用 pm path 取回全部分片并打包为 .apks，导出后可被安装列表直接识别。
         /// </summary>
         private void ExportApks(IEnumerable<AppInfo> apps)
         {
@@ -1377,6 +1379,368 @@ namespace AdbTools.Windows
             {
                 return false;
             }
+        }
+
+        /// <summary>
+        /// 导出一个应用：先查 pm path 取全部安装包路径，单包导出 .apk，
+        /// split 应用把 base 与各个 split 一并打包成 .apks，避免只拿到 base.apk 无法回装。
+        /// </summary>
+        private void ExportAppAsync(AppInfo app, int index, int total, Action<AppExportOutcome, string> done)
+        {
+            if (app == null)
+            {
+                done(AppExportOutcome.Failed, "应用信息为空");
+                return;
+            }
+
+            string package = (app.PackageName ?? string.Empty).Trim();
+            if (package.Length == 0)
+            {
+                done(AppExportOutcome.Failed, "缺少包名，无法读取安装包路径");
+                return;
+            }
+
+            if (string.IsNullOrWhiteSpace(_exportFolder))
+            {
+                done(AppExportOutcome.Failed, "没有选择导出目录");
+                return;
+            }
+
+            CmdExecutor.ExecuteCommandAndReturnAsync(
+                new[] { Command("shell pm path " + package) },
+                result =>
+                {
+                    List<string> paths = ParsePmPaths(result);
+                    if (paths.Count == 0 && !string.IsNullOrWhiteSpace(app.ApkPath))
+                    {
+                        paths.Add(app.ApkPath.Trim());
+                    }
+
+                    if (paths.Count == 0)
+                    {
+                        done(AppExportOutcome.Failed, DescribePmPathFailure(result));
+                        return;
+                    }
+
+                    BeginExportPaths(app, package, paths, index, total, done);
+                },
+                err =>
+                {
+                    if (!string.IsNullOrWhiteSpace(app.ApkPath))
+                    {
+                        BeginExportPaths(app, package, new List<string> { app.ApkPath.Trim() }, index, total, done);
+                    }
+                    else
+                    {
+                        done(AppExportOutcome.Failed, "读取安装包路径失败：" + FirstLine(err));
+                    }
+                    return true;
+                },
+                30);
+        }
+
+        private void BeginExportPaths(AppInfo app, string package, List<string> paths, int index, int total,
+            Action<AppExportOutcome, string> done)
+        {
+            string baseName = SafeExportFileName(package);
+            string title = app.Title;
+
+            if (paths.Count <= 1)
+            {
+                string destination = Path.Combine(_exportFolder, baseName + ".apk");
+                ExportSingleApkAsync(paths[0], destination, index, total, title, done);
+                return;
+            }
+
+            string archivePath = Path.Combine(_exportFolder, baseName + ".apks");
+            ExportSplitApksAsync(paths, archivePath, index, total, title, done);
+        }
+
+        private static List<string> ParsePmPaths(string output)
+        {
+            var paths = new List<string>();
+            if (string.IsNullOrWhiteSpace(output)) return paths;
+
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            foreach (string raw in output.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                string line = raw.Trim();
+                const string prefix = "package:";
+                if (!line.StartsWith(prefix, StringComparison.Ordinal)) continue;
+
+                string path = line.Substring(prefix.Length).Trim();
+                if (path.Length == 0 || !seen.Add(path)) continue;
+                paths.Add(path);
+            }
+            return paths;
+        }
+
+        private static string DescribePmPathFailure(string result)
+        {
+            string line = FirstMeaningfulLine(result);
+            if (string.IsNullOrWhiteSpace(line) || line == "未知错误")
+            {
+                return "未找到安装包，可能已被卸载";
+            }
+            return "读取安装包路径失败：" + line;
+        }
+
+        private static string SafeExportFileName(string name)
+        {
+            if (string.IsNullOrWhiteSpace(name)) return "app";
+
+            foreach (char c in Path.GetInvalidFileNameChars())
+            {
+                name = name.Replace(c, '_');
+            }
+            name = name.Trim().TrimEnd('.');
+            return name.Length == 0 ? "app" : name;
+        }
+
+        private static string SafeApkEntryName(string remotePath, int fallbackIndex)
+        {
+            string normalized = (remotePath ?? string.Empty).Replace('\\', '/');
+            int slash = normalized.LastIndexOf('/');
+            string name = slash >= 0 ? normalized.Substring(slash + 1) : normalized;
+            if (string.IsNullOrWhiteSpace(name)) name = "split-" + fallbackIndex + ".apk";
+
+            foreach (char c in Path.GetInvalidFileNameChars())
+            {
+                name = name.Replace(c, '_');
+            }
+            if (!name.EndsWith(".apk", StringComparison.OrdinalIgnoreCase)) name += ".apk";
+            return name;
+        }
+
+        private void UpdateExportProgress(int index, int total, string title, string detail)
+        {
+            if (_closed) return;
+
+            string text = "导出 APK " + (index + 1) + "/" + total;
+            if (!string.IsNullOrWhiteSpace(title)) text += " · " + title;
+            if (!string.IsNullOrWhiteSpace(detail)) text += " " + detail;
+            progressText.Text = text;
+        }
+
+        private void ExportSingleApkAsync(string remotePath, string destination, int index, int total, string title,
+            Action<AppExportOutcome, string> done)
+        {
+            UpdateExportProgress(index, total, title, null);
+
+            try
+            {
+                if (File.Exists(destination)) File.Delete(destination);
+            }
+            catch (Exception ex)
+            {
+                done(AppExportOutcome.Failed, "无法覆盖同名文件：" + ex.Message);
+                return;
+            }
+
+            CmdExecutor.ExecuteCommandAndReturnAsync(
+                new[] { Command("pull \"" + remotePath + "\" \"" + destination + "\"") },
+                result =>
+                {
+                    if (IsExportedApkValid(destination))
+                    {
+                        done(AppExportOutcome.Success, null);
+                        return;
+                    }
+
+                    TryDeleteFile(destination);
+                    string detail = string.IsNullOrWhiteSpace(result)
+                        ? "文件未写入本地，请检查磁盘空间与设备连接"
+                        : FirstMeaningfulLine(result);
+                    done(AppExportOutcome.Failed, detail);
+                },
+                err =>
+                {
+                    // adb pull 可能边输出进度边写 stderr，以文件是否落盘为准
+                    if (IsExportedApkValid(destination))
+                    {
+                        done(AppExportOutcome.Success, null);
+                    }
+                    else
+                    {
+                        TryDeleteFile(destination);
+                        done(AppExportOutcome.Failed,
+                            string.IsNullOrWhiteSpace(err) ? "导出失败" : FirstLine(err));
+                    }
+                    return true;
+                },
+                600);
+        }
+
+        private void ExportSplitApksAsync(List<string> remotePaths, string archivePath, int index, int total,
+            string title, Action<AppExportOutcome, string> done)
+        {
+            string tempDir = Path.Combine(Globals.CacheDirectory, "apk-export-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                Directory.CreateDirectory(tempDir);
+                if (File.Exists(archivePath)) File.Delete(archivePath);
+            }
+            catch (Exception ex)
+            {
+                TryDeleteDirectory(tempDir);
+                done(AppExportOutcome.Failed, "无法准备导出目录：" + ex.Message);
+                return;
+            }
+
+            var files = new List<KeyValuePair<string, string>>();
+            var usedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            for (int i = 0; i < remotePaths.Count; i++)
+            {
+                string name = SafeApkEntryName(remotePaths[i], i + 1);
+                string unique = name;
+                int suffix = 2;
+                while (!usedNames.Add(unique))
+                {
+                    unique = Path.GetFileNameWithoutExtension(name) + "-" + suffix
+                        + Path.GetExtension(name);
+                    suffix++;
+                }
+                files.Add(new KeyValuePair<string, string>(remotePaths[i], Path.Combine(tempDir, unique)));
+            }
+
+            Action<int> pullNext = null;
+            pullNext = i =>
+            {
+                if (_batchCancelled || _closed)
+                {
+                    TryDeleteDirectory(tempDir);
+                    done(AppExportOutcome.Skipped, null);
+                    return;
+                }
+
+                if (i >= files.Count)
+                {
+                    CreateApksArchiveAsync(archivePath, files, tempDir, index, total, title, done);
+                    return;
+                }
+
+                UpdateExportProgress(index, total, title, "分片 " + (i + 1) + "/" + files.Count);
+                string remote = files[i].Key;
+                string local = files[i].Value;
+                string entryName = Path.GetFileName(local);
+
+                CmdExecutor.ExecuteCommandAndReturnAsync(
+                    new[] { Command("pull \"" + remote + "\" \"" + local + "\"") },
+                    result =>
+                    {
+                        if (!IsExportedApkValid(local))
+                        {
+                            TryDeleteDirectory(tempDir);
+                            string detail = string.IsNullOrWhiteSpace(result)
+                                ? "文件未写入本地，请检查磁盘空间与设备连接"
+                                : FirstMeaningfulLine(result);
+                            done(AppExportOutcome.Failed, "分片 " + entryName + " 拉取失败：" + detail);
+                            return;
+                        }
+                        pullNext(i + 1);
+                    },
+                    err =>
+                    {
+                        if (IsExportedApkValid(local))
+                        {
+                            pullNext(i + 1);
+                        }
+                        else
+                        {
+                            TryDeleteDirectory(tempDir);
+                            done(AppExportOutcome.Failed,
+                                "分片 " + entryName + " 拉取失败：" + FirstLine(err));
+                        }
+                        return true;
+                    },
+                    600);
+            };
+
+            pullNext(0);
+        }
+
+        private void CreateApksArchiveAsync(string archivePath, List<KeyValuePair<string, string>> files,
+            string tempDir, int index, int total, string title, Action<AppExportOutcome, string> done)
+        {
+            if (_batchCancelled || _closed)
+            {
+                TryDeleteDirectory(tempDir);
+                done(AppExportOutcome.Skipped, null);
+                return;
+            }
+
+            UpdateExportProgress(index, total, title, "正在打包 " + files.Count + " 个分片");
+            string partialPath = archivePath + ".part";
+
+            Task.Run(() =>
+            {
+                string error = null;
+                try
+                {
+                    using (var fs = new FileStream(partialPath, FileMode.Create, FileAccess.ReadWrite, FileShare.None))
+                    using (var archive = new ZipArchive(fs, ZipArchiveMode.Create))
+                    {
+                        foreach (var file in files)
+                        {
+                            string entryName = Path.GetFileName(file.Value);
+                            ZipArchiveEntry entry = archive.CreateEntry(entryName, CompressionLevel.Optimal);
+                            using (Stream output = entry.Open())
+                            using (var input = new FileStream(file.Value, FileMode.Open, FileAccess.Read, FileShare.Read))
+                            {
+                                input.CopyTo(output);
+                            }
+                        }
+                    }
+
+                    if (!IsExportedApkValid(partialPath))
+                    {
+                        throw new IOException("压缩包未生成有效文件");
+                    }
+                    if (File.Exists(archivePath)) File.Delete(archivePath);
+                    File.Move(partialPath, archivePath);
+                }
+                catch (Exception ex)
+                {
+                    error = ex.Message;
+                    TryDeleteFile(partialPath);
+                }
+                finally
+                {
+                    TryDeleteDirectory(tempDir);
+                }
+
+                try
+                {
+                    Dispatcher.BeginInvoke(new Action(() =>
+                    {
+                        if (_closed) return;
+                        if (error != null)
+                        {
+                            done(AppExportOutcome.Failed, "打包 .apks 失败：" + error);
+                        }
+                        else
+                        {
+                            done(AppExportOutcome.Success, null);
+                        }
+                    }));
+                }
+                catch
+                {
+                    // 窗口关闭后 Dispatcher 已停止，临时目录已经清理，无需再回调界面
+                }
+            });
+        }
+
+        private static void TryDeleteFile(string path)
+        {
+            if (string.IsNullOrEmpty(path)) return;
+            try { if (File.Exists(path)) File.Delete(path); } catch { }
+        }
+
+        private static void TryDeleteDirectory(string path)
+        {
+            if (string.IsNullOrEmpty(path)) return;
+            try { if (Directory.Exists(path)) Directory.Delete(path, true); } catch { }
         }
 
         /// <summary>
@@ -1656,6 +2020,32 @@ namespace AdbTools.Windows
                     return;
                 }
 
+                if (action == AppAction.Export)
+                {
+                    app.IsBusy = true;
+                    progressText.Text = "导出 APK " + (index + 1) + "/" + targets.Length + " · " + app.Title;
+                    ExportAppAsync(app, index, targets.Length, (outcome, failure) =>
+                    {
+                        app.IsBusy = false;
+                        if (_closed) return;
+
+                        if (outcome == AppExportOutcome.Success)
+                        {
+                            successCount++;
+                        }
+                        else if (outcome == AppExportOutcome.Skipped)
+                        {
+                            skippedCount++;
+                        }
+                        else
+                        {
+                            failures.Add(app.Title + "：" + (string.IsNullOrWhiteSpace(failure) ? "导出失败" : failure));
+                        }
+                        runNext(index + 1);
+                    });
+                    return;
+                }
+
                 AppActionPlan plan = BuildPlan(app, action);
                 if (plan == null)
                 {
@@ -1664,21 +2054,8 @@ namespace AdbTools.Windows
                     return;
                 }
 
-                if (plan.Prepare != null)
-                {
-                    string prepareFailure = plan.Prepare();
-                    if (prepareFailure != null)
-                    {
-                        failures.Add(app.Title + "：" + prepareFailure);
-                        runNext(index + 1);
-                        return;
-                    }
-                }
-
                 app.IsBusy = true;
-                progressText.Text = string.IsNullOrEmpty(plan.Detail)
-                    ? plan.Name + " " + (index + 1) + "/" + targets.Length
-                    : plan.Name + " " + (index + 1) + "/" + targets.Length + " · " + plan.Detail;
+                progressText.Text = plan.Name + " " + (index + 1) + "/" + targets.Length;
 
                 CmdExecutor.ExecuteCommandAndReturnAsync(new[] { plan.Command },
                     result =>
@@ -1699,16 +2076,7 @@ namespace AdbTools.Windows
                     err =>
                     {
                         app.IsBusy = false;
-                        // 导出以文件是否落盘为准：adb pull 可能既有进度输出又有错误行
-                        string failure = plan.ValidateOnStderr && plan.CheckFailure != null
-                            ? plan.CheckFailure(err ?? string.Empty)
-                            : null;
-                        if (plan.ValidateOnStderr && failure == null)
-                        {
-                            successCount++;
-                            if (plan.OnSuccess != null) plan.OnSuccess(app);
-                        }
-                        else if (err != null && err.IndexOf("命令执行超时", StringComparison.Ordinal) >= 0)
+                        if (err != null && err.IndexOf("命令执行超时", StringComparison.Ordinal) >= 0)
                         {
                             failures.Add(app.Title + "：命令超时，设备端可能仍在处理");
                         }
@@ -1806,42 +2174,6 @@ namespace AdbTools.Windows
                         TimeoutSeconds = 180,
                         PauseResolving = true
                     };
-                case AppAction.Export:
-                {
-                    if (string.IsNullOrWhiteSpace(app.ApkPath)) return null;
-
-                    string fileName = (string.IsNullOrWhiteSpace(app.PackageName) ? "app" : app.PackageName) + ".apk";
-                    string destination = System.IO.Path.Combine(_exportFolder ?? string.Empty, fileName);
-                    return new AppActionPlan
-                    {
-                        App = app,
-                        Action = effective,
-                        Name = "导出 APK",
-                        Detail = app.Title,
-                        Command = Command("pull \"" + app.ApkPath + "\" \"" + destination + "\""),
-                        Prepare = () =>
-                        {
-                            // 先删同名旧文件：pull 失败时残留的旧文件会被误判成导出成功
-                            try
-                            {
-                                if (System.IO.File.Exists(destination)) System.IO.File.Delete(destination);
-                                return null;
-                            }
-                            catch (Exception ex)
-                            {
-                                return "无法覆盖同名文件：" + ex.Message;
-                            }
-                        },
-                        CheckFailure = result => IsExportedApkValid(destination)
-                            ? null
-                            : string.IsNullOrWhiteSpace(result)
-                                ? "文件未写入本地，请检查磁盘空间与设备连接"
-                                : FirstMeaningfulLine(result),
-                        ValidateOnStderr = true,
-                        TimeoutSeconds = 600,
-                        OnSuccess = a => SetStatus("已导出 " + fileName + " 到 " + _exportFolder, OkBrush, false)
-                    };
-                }
             }
             return null;
         }

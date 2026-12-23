@@ -342,9 +342,15 @@ namespace AdbTools.FileBrowser
         private readonly Dictionary<System.Windows.Controls.GridViewColumn, string> _headerTitles =
             new Dictionary<System.Windows.Controls.GridViewColumn, string>();
 
-        public FileBrowserWindow(string adbPath, string serial, string deviceName, string deviceKey = null)
+        /// <summary>标题栏设备图标的数据源：设备类型轮廓与 ROOT 角标取自该设备。</summary>
+        public Device DeviceBadge { get; set; }
+
+        public FileBrowserWindow(string adbPath, string serial, string deviceName, string deviceKey = null,
+            Device device = null)
         {
             InitializeComponent();
+
+            DeviceBadge = device;
 
             // 无边框窗口：统一自绘圆角/阴影/边缘缩放，最大化限制在系统工作区
             CustomWindowHelper.EnableCustomChrome(this, chromeRoot, chromeContent, titleBar,
@@ -392,6 +398,7 @@ namespace AdbTools.FileBrowser
             _service = new DeviceFileService(adbPath, serial);
             // 标题基于 XAML 中定义的基础标题追加设备名，改 XAML 的 Title 即可生效
             Title = Title + " - " + _deviceName;
+            deviceText.Text = _deviceName;
 
             LoadSortPreference();
             InitSorting();
@@ -662,7 +669,7 @@ namespace AdbTools.FileBrowser
         {
             string start = _inPackageList ? "/sdcard" : _currentPath;
             FileSearchWindow.ShowSingle(new FileSearchWindow(
-                _adbPath, _serial, _deviceName, start, path => Navigate(path)));
+                _adbPath, _serial, _deviceName, start, path => Navigate(path), DeviceBadge));
         }
 
         /// <summary>位置下拉里的一项：根目录、内部存储、外置卷、临时目录或应用私有数据。</summary>
@@ -1683,7 +1690,7 @@ namespace AdbTools.FileBrowser
 
             bool root = _rootShell || _service.IsShellRoot();
             var window = new FilePropertyWindow(_service, selected, _currentPath, _inPackageList,
-                _runAsPackage, root, _deviceName);
+                _runAsPackage, root, _deviceName, DeviceBadge);
             window.Owner = this;
             window.ShowDialog();
         }

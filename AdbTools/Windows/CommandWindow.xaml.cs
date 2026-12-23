@@ -234,10 +234,15 @@ namespace AdbTools.Windows
         private static readonly Dictionary<string, CommandWindow> openWindows =
             new Dictionary<string, CommandWindow>();
 
+        /// <summary>标题栏设备图标的数据源：设备类型轮廓与 ROOT 角标取自该设备。</summary>
+        public Device DeviceBadge { get; set; }
+
         public CommandWindow(string adbPath, string serial, string deviceName,
-            IList<Device> devices = null)
+            IList<Device> devices = null, Device device = null)
         {
             InitializeComponent();
+
+            DeviceBadge = device;
 
             // 无边框窗口：统一自绘圆角、边缘缩放与最小化 / 最大化，最小尺寸就是默认打开尺寸
             CustomWindowHelper.EnableCustomChrome(this, chromeRoot, chromeContent, titleBar,
@@ -253,7 +258,7 @@ namespace AdbTools.Windows
             _deviceName = string.IsNullOrWhiteSpace(deviceName) ? _serial : deviceName;
             _windowKey = _serial;
 
-            subtitleText.Text = _deviceName + " · " + _serial;
+            subtitleText.Text = _deviceName;
             Title = "命令台 - " + _deviceName;
 
             // 弹层是 StaysOpen=false，点按钮本身会先触发关闭，这里先记住按下前的状态
