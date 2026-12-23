@@ -6,7 +6,7 @@
         mc:Ignorable="d"
         x:ClassModifier="internal"
         Title="远程控制"
-        Width="532" Height="912" MinWidth="300" MinHeight="300"
+        Width="532" Height="912" MinWidth="500" MinHeight="300"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent" ResizeMode="CanResize"
         WindowStartupLocation="CenterScreen"
         Loaded="Window_Loaded"
@@ -382,7 +382,9 @@
         </Grid.RowDefinitions>
 
         <!-- 顶部：左侧只显示帧率，右侧是截屏 / 录制 / 1:1、分辨率菜单与窗口按钮。
-             上下留白让这一栏与窗口边缘、画面区分开，不显得贴在一起 -->
+             上下留白让这一栏与窗口边缘、画面区分开，不显得贴在一起。
+             窗口 MinWidth 需容纳这一栏全部控件合计约 449 与左侧帧率文字，
+             否则窗口拖到最窄时窗口按钮会被裁掉 -->
         <Grid x:Name="_topBar" Grid.Row="0" Height="36" Margin="6,2,6,2" Background="Transparent">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
