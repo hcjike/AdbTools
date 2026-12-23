@@ -2356,6 +2356,7 @@ namespace AdbTools.Windows
                 case "portForwardItem": portForwardItem_Click(this, args); break;
                 case "openShell": openShell_Click(this, args); break;
                 case "commandPanelItem": commandPanelItem_Click(this, args); break;
+                case "developerOptionsItem": developerOptionsItem_Click(this, args); break;
 
                 case "logcatItem": logcatItem_Click(this, args); break;
                 case "captureCrashItem": captureCrashItem_Click(this, args); break;
