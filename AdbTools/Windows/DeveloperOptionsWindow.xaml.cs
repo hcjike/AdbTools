@@ -412,6 +412,9 @@ namespace AdbTools.Windows
 
         private const double ScaleEpsilon = 0.001;
 
+        /// <summary>应用选择列表的默认最大高度，与 XAML 中的 MaxHeight 保持一致。</summary>
+        private const double PickerListMaxHeight = 280;
+
         private static readonly double[] ScalePresets = { 0, 0.5, 1, 1.5, 2, 5, 10 };
 
         /// <summary>日志缓冲区大小预设，与系统开发者选项里的档位一致。</summary>
@@ -468,6 +471,20 @@ namespace AdbTools.Windows
                 _closed = true;
                 StopAppResolver();
                 _toastTimer.Stop();
+                CloseAppPicker();
+            };
+
+            // 面板是 Popup，不在窗口视觉树内：点窗口外时窗口失活，但点面板内部也可能触发失活，
+            // 所以延迟一帧确认鼠标和焦点都不在面板里才收起
+            Deactivated += (s, e) =>
+            {
+                if (!_pickerOpen) return;
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    if (!_pickerOpen) return;
+                    if (pickerCard.IsMouseOver || pickerPopup.IsKeyboardFocusWithin) return;
+                    CloseAppPicker();
+                }), DispatcherPriority.Input);
             };
 
             string baseTitle = "开发者选项";
@@ -909,52 +926,97 @@ namespace AdbTools.Windows
             pickerSearchBox.Text = string.Empty;
             RefreshPickerList();
             ShowPickerAt(mockLocation ? (FrameworkElement)mockLocationField : debugAppField);
-            pickerSearchBox.Focus();
+            // 面板在 Popup 里，等展开布局完成后再把输入焦点给搜索框
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (_pickerOpen) pickerSearchBox.Focus();
+            }), DispatcherPriority.Input);
         }
 
         private void CloseAppPicker()
         {
             if (!_pickerOpen) return;
             _pickerOpen = false;
-            pickerCard.Visibility = Visibility.Collapsed;
-            pickerCanvas.Visibility = Visibility.Collapsed;
+            if (pickerPopup.IsOpen) pickerPopup.IsOpen = false;
         }
 
-        /// <summary>把面板贴到字段下方；下方放不下时改为浮在字段上方，并左右夹在工作区内。</summary>
+        /// <summary>面板关闭时同步状态，避免下次点击字段误判为“再点一次关闭”。</summary>
+        private void pickerPopup_Closed(object sender, EventArgs e)
+        {
+            _pickerOpen = false;
+        }
+
+        /// <summary>面板打开时，点击窗口内其它位置即收起；点当前字段只收起不重新展开。</summary>
+        private void Window_PreviewMouseDown(object sender, MouseButtonEventArgs e)
+        {
+            if (!_pickerOpen) return;
+
+            DependencyObject source = e.OriginalSource as DependencyObject;
+            // 面板内容不在窗口视觉树内，正常不会走到这里；兜底防止面板内点击被误判为外部点击
+            if (IsDescendantOf(source, pickerCard)) return;
+
+            bool onDebugField = IsDescendantOf(source, debugAppField);
+            bool onMockField = IsDescendantOf(source, mockLocationField);
+            bool onCurrentField = onDebugField && !_pickerForMockLocation
+                || onMockField && _pickerForMockLocation;
+
+            CloseAppPicker();
+            if (onCurrentField)
+            {
+                // 点的是当前展开面板对应的字段：本次点击只负责收起，不再触发重新展开
+                e.Handled = true;
+            }
+        }
+
+        private static bool IsDescendantOf(DependencyObject source, DependencyObject ancestor)
+        {
+            while (source != null)
+            {
+                if (ReferenceEquals(source, ancestor)) return true;
+                DependencyObject parent = source is Visual || source is System.Windows.Media.Media3D.Visual3D
+                    ? VisualTreeHelper.GetParent(source)
+                    : LogicalTreeHelper.GetParent(source);
+                if (parent == null) parent = LogicalTreeHelper.GetParent(source);
+                source = parent;
+            }
+            return false;
+        }
+
+        /// <summary>把面板贴到字段下方；面板由 Popup 承载，可超出窗口，仅按屏幕工作区夹取位置。</summary>
         private void ShowPickerAt(FrameworkElement anchor)
         {
             if (anchor == null || !_pickerOpen) return;
 
-            pickerCanvas.Visibility = Visibility.Visible;
-            pickerCard.Visibility = Visibility.Visible;
-            pickerCanvas.UpdateLayout();
+            pickerList.MaxHeight = PickerListMaxHeight;
+            pickerPopup.PlacementTarget = anchor;
+            if (!pickerPopup.IsOpen) pickerPopup.IsOpen = true;
             pickerCard.UpdateLayout();
 
             double width = pickerCard.ActualWidth > 0 ? pickerCard.ActualWidth : pickerCard.DesiredSize.Width;
             double height = pickerCard.ActualHeight > 0 ? pickerCard.ActualHeight : pickerCard.DesiredSize.Height;
-            double canvasWidth = pickerCanvas.ActualWidth;
-            double canvasHeight = pickerCanvas.ActualHeight;
 
-            Point point = anchor.TranslatePoint(new Point(0, anchor.ActualHeight + 6), pickerCanvas);
-            double left = point.X;
-            if (canvasWidth > 0 && left + width > canvasWidth - 8) left = canvasWidth - width - 8;
-            if (left < 8) left = 8;
+            // Popup 的绝对定位使用屏幕坐标（DIP），PointToScreen 返回的是物理像素，需要按 DPI 换算
+            Point screenPoint = anchor.PointToScreen(new Point(0, anchor.ActualHeight + 6));
+            PresentationSource source = PresentationSource.FromVisual(this);
+            Matrix transform = source != null && source.CompositionTarget != null
+                ? source.CompositionTarget.TransformFromDevice
+                : Matrix.Identity;
+            if (!transform.IsIdentity) screenPoint = transform.Transform(screenPoint);
 
-            double top = point.Y;
-            if (canvasHeight > 0 && top + height > canvasHeight - 8)
+            Rect work = SystemParameters.WorkArea;
+            double left = screenPoint.X;
+            if (left + width > work.Right - 8) left = work.Right - width - 8;
+            if (left < work.Left + 8) left = work.Left + 8;
+
+            double top = screenPoint.Y;
+            if (top + height > work.Bottom - 8)
             {
-                double above = point.Y - anchor.ActualHeight - 12 - height;
-                if (above >= 8) top = above;
+                double above = screenPoint.Y - anchor.ActualHeight - 12 - height;
+                if (above >= work.Top + 8) top = above;
             }
 
-            Canvas.SetLeft(pickerCard, left);
-            Canvas.SetTop(pickerCard, top);
-        }
-
-        private void pickerCanvas_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
-        {
-            if (pickerCard.IsMouseOver) return;
-            CloseAppPicker();
+            pickerPopup.HorizontalOffset = left;
+            pickerPopup.VerticalOffset = top;
         }
 
         private void pickerCloseButton_Click(object sender, RoutedEventArgs e)

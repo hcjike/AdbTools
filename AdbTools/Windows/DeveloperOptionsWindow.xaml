@@ -10,6 +10,7 @@
         ResizeMode="NoResize" SizeToContent="Height"
         WindowStartupLocation="CenterScreen" ShowInTaskbar="True"
         UseLayoutRounding="True" Loaded="Window_Loaded" PreviewKeyDown="Window_PreviewKeyDown"
+        PreviewMouseDown="Window_PreviewMouseDown"
         Closing="Window_Closing">
     <Window.Resources>
         <Style x:Key="SectionCardStyle" TargetType="{x:Type Border}">
@@ -195,13 +196,10 @@
                             </Grid>
                         </Border>
                         <ControlTemplate.Triggers>
-                            <MultiTrigger>
-                                <MultiTrigger.Conditions>
-                                    <Condition Property="Text" Value=""/>
-                                    <Condition Property="IsKeyboardFocused" Value="False"/>
-                                </MultiTrigger.Conditions>
+                            <!-- 输入框为空就显示提示文字，不因获得焦点而隐藏，打开面板后能直接看到可搜索的内容 -->
+                            <Trigger Property="Text" Value="">
                                 <Setter TargetName="hintText" Property="Visibility" Value="Visible"/>
-                            </MultiTrigger>
+                            </Trigger>
                             <Trigger Property="IsKeyboardFocusWithin" Value="True">
                                 <Setter TargetName="bd" Property="BorderBrush" Value="#FF2A9FFF"/>
                             </Trigger>
@@ -288,13 +286,19 @@
                               HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Grid>
                 </Border>
-                <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                    <TextBlock Text="{Binding DisplayName}" FontSize="12.5" FontWeight="SemiBold"
-                               Foreground="#FF1F2937" TextTrimming="CharacterEllipsis"/>
-                    <TextBlock Text="{Binding Subtitle}" FontSize="10.5"
+                <!-- 用 Grid 分两行：StackPanel 会按无限宽度测量子项，省略号不会生效，长名称会被直接裁掉 -->
+                <Grid Grid.Column="1" VerticalAlignment="Center">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+                    <TextBlock Grid.Row="0" Text="{Binding DisplayName}" FontSize="12.5" FontWeight="SemiBold"
+                               Foreground="#FF1F2937" TextTrimming="CharacterEllipsis"
+                               ToolTip="{Binding DisplayName}"/>
+                    <TextBlock Grid.Row="1" Text="{Binding Subtitle}" FontSize="10.5"
                                Foreground="#FF94A3B8" Margin="0,1,0,0"
                                TextTrimming="CharacterEllipsis"/>
-                </StackPanel>
+                </Grid>
             </Grid>
             <DataTemplate.Triggers>
                 <DataTrigger Binding="{Binding IsNone}" Value="True">
@@ -830,14 +834,18 @@
                                                           HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                                 </Grid>
                                             </Border>
-                                            <StackPanel Grid.Column="1" Margin="8,0,0,0" VerticalAlignment="Center">
-                                                <TextBlock x:Name="debugAppFieldName" FontSize="12.5" FontWeight="SemiBold"
+                                            <Grid Grid.Column="1" Margin="8,0,0,0" VerticalAlignment="Center">
+                                                <Grid.RowDefinitions>
+                                                    <RowDefinition Height="Auto"/>
+                                                    <RowDefinition Height="Auto"/>
+                                                </Grid.RowDefinitions>
+                                                <TextBlock x:Name="debugAppFieldName" Grid.Row="0" FontSize="12.5" FontWeight="SemiBold"
                                                            Foreground="#FF1F2937" TextTrimming="CharacterEllipsis"
                                                            Text="不设置"/>
-                                                <TextBlock x:Name="debugAppFieldSubtitle" FontSize="10.5" Foreground="#FF94A3B8"
+                                                <TextBlock x:Name="debugAppFieldSubtitle" Grid.Row="1" FontSize="10.5" Foreground="#FF94A3B8"
                                                            Margin="0,1,0,0" TextTrimming="CharacterEllipsis"
                                                            Text="不使用任何应用"/>
-                                            </StackPanel>
+                                            </Grid>
                                             <Path Grid.Column="2" Data="M2,4 L6,8 L2,12"
                                                   Width="12" Height="12" Stretch="Uniform"
                                                   Stroke="#FF94A3B8" StrokeThickness="1.6" Fill="Transparent"
@@ -932,14 +940,18 @@
                                                           HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                                 </Grid>
                                             </Border>
-                                            <StackPanel Grid.Column="1" Margin="8,0,0,0" VerticalAlignment="Center">
-                                                <TextBlock x:Name="mockLocationFieldName" FontSize="12.5" FontWeight="SemiBold"
+                                            <Grid Grid.Column="1" Margin="8,0,0,0" VerticalAlignment="Center">
+                                                <Grid.RowDefinitions>
+                                                    <RowDefinition Height="Auto"/>
+                                                    <RowDefinition Height="Auto"/>
+                                                </Grid.RowDefinitions>
+                                                <TextBlock x:Name="mockLocationFieldName" Grid.Row="0" FontSize="12.5" FontWeight="SemiBold"
                                                            Foreground="#FF1F2937" TextTrimming="CharacterEllipsis"
                                                            Text="不设置"/>
-                                                <TextBlock x:Name="mockLocationFieldSubtitle" FontSize="10.5" Foreground="#FF94A3B8"
+                                                <TextBlock x:Name="mockLocationFieldSubtitle" Grid.Row="1" FontSize="10.5" Foreground="#FF94A3B8"
                                                            Margin="0,1,0,0" TextTrimming="CharacterEllipsis"
                                                            Text="不使用任何应用"/>
-                                            </StackPanel>
+                                            </Grid>
                                             <Path Grid.Column="2" Data="M2,4 L6,8 L2,12"
                                                   Width="12" Height="12" Stretch="Uniform"
                                                   Stroke="#FF94A3B8" StrokeThickness="1.6" Fill="Transparent"
@@ -1089,11 +1101,13 @@
             </Grid>
         </Border>
 
-        <!-- 应用选择面板：覆盖整个窗口的透明画布，点面板外关闭；面板用 MenuCard 与日志窗口一致 -->
-        <Canvas x:Name="pickerCanvas" Panel.ZIndex="500" Background="Transparent"
-                Visibility="Collapsed"
-                MouseLeftButtonDown="pickerCanvas_MouseLeftButtonDown">
-            <customcontrol:MenuCard x:Name="pickerCard" Visibility="Collapsed"
+        <!-- 应用选择面板：用 Popup 承载，可以超出窗口显示而不被裁切；
+             关闭由窗口点击与窗口失活统一处理，避免 StaysOpen=False 时松手即关；
+             面板用 MenuCard 与日志窗口一致 -->
+        <Popup x:Name="pickerPopup" Placement="Absolute" AllowsTransparency="True"
+               StaysOpen="True" PopupAnimation="Fade" Focusable="False"
+               Closed="pickerPopup_Closed">
+            <customcontrol:MenuCard x:Name="pickerCard"
                                     HorizontalContentAlignment="Stretch">
                 <Grid Width="360">
                     <Grid.RowDefinitions>
@@ -1139,6 +1153,6 @@
                              PreviewMouseLeftButtonDown="pickerList_PreviewMouseLeftButtonDown"/>
                 </Grid>
             </customcontrol:MenuCard>
-        </Canvas>
+        </Popup>
     </Grid>
 </Window>
