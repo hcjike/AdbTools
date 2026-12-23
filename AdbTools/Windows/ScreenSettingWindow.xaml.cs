@@ -1,4 +1,5 @@
 using AdbTools.Common;
+using AdbTools.bean;
 using System;
 using System.Collections.Generic;
 using System.Windows;
@@ -67,18 +68,24 @@ namespace AdbTools.Windows
         private ScreenInfo _info;
 
         /// <summary>用显示参数预填输入框，并展示当前值与物理值。</summary>
-        public ScreenSettingWindow(string deviceName, ScreenInfo info, string deviceKey)
+        public ScreenSettingWindow(string deviceName, ScreenInfo info, string deviceKey, Device device = null)
         {
             InitializeComponent();
 
+            DeviceBadge = device;
             _deviceName = deviceName;
             _deviceKey = deviceKey;
             _info = info ?? new ScreenInfo();
+
+            subtitleText.Text = _deviceName ?? string.Empty;
 
             Title = string.IsNullOrEmpty(deviceName) ? "显示设置" : "显示设置 - " + deviceName;
         }
 
         /// <summary>用户确认后的编辑结果：分辨率与 DPI 都带上，未改动由调用方比较后跳过。</summary>
+        /// <summary>标题栏设备图标的数据源：设备类型轮廓与 ROOT 角标取自该设备。</summary>
+        public Device DeviceBadge { get; set; }
+
         public ScreenSettingResult Result { get; private set; }
 
         /// <summary>
@@ -263,8 +270,6 @@ namespace AdbTools.Windows
         private void ShowEditor()
         {
             hintText.Inlines.Clear();
-            AppendHint(string.IsNullOrWhiteSpace(_deviceName) ? "当前设备" : _deviceName, true);
-            AppendHintLineBreak();
 
             AppendHint("物理 ");
             AppendHint(DescribeSize(_info.PhysicalSize), true);

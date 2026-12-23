@@ -1,4 +1,5 @@
 using AdbTools.Common;
+using AdbTools.bean;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -53,10 +54,15 @@ namespace AdbTools.FileBrowser
 
         private bool _busy;
 
+        /// <summary>标题栏设备图标的数据源：设备类型轮廓与 ROOT 角标取自该设备。</summary>
+        public Device DeviceBadge { get; set; }
+
         public FileSearchWindow(string adbPath, string serial, string deviceName,
-            string startDirectory, Action<string> navigate)
+            string startDirectory, Action<string> navigate, Device device = null)
         {
             InitializeComponent();
+
+            DeviceBadge = device;
 
             _adbPath = (adbPath ?? string.Empty).Trim('"');
             _serial = serial ?? string.Empty;
@@ -65,6 +71,7 @@ namespace AdbTools.FileBrowser
             _navigate = navigate;
 
             Title = string.IsNullOrEmpty(deviceName) ? "查找文件" : "查找文件 - " + deviceName;
+            deviceText.Text = deviceName ?? string.Empty;
         }
 
         public static void ShowSingle(FileSearchWindow window)

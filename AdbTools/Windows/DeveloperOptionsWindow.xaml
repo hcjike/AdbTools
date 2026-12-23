@@ -1,0 +1,1144 @@
+<Window x:Class="AdbTools.Windows.DeveloperOptionsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:customcontrol="clr-namespace:AdbTools.CustomControl"
+        mc:Ignorable="d"
+        Title="开发者选项" FontSize="13" Width="560"
+        WindowStyle="None" AllowsTransparency="True" Background="Transparent"
+        ResizeMode="NoResize" SizeToContent="Height"
+        WindowStartupLocation="CenterScreen" ShowInTaskbar="True"
+        UseLayoutRounding="True" Loaded="Window_Loaded" PreviewKeyDown="Window_PreviewKeyDown"
+        Closing="Window_Closing">
+    <Window.Resources>
+        <Style x:Key="SectionCardStyle" TargetType="{x:Type Border}">
+            <Setter Property="Background" Value="White"/>
+            <Setter Property="BorderBrush" Value="#FFDDE5EF"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="10"/>
+            <Setter Property="Padding" Value="16,12"/>
+            <Setter Property="SnapsToDevicePixels" Value="True"/>
+        </Style>
+        <Style x:Key="SectionTitleStyle" TargetType="{x:Type TextBlock}">
+            <Setter Property="FontSize" Value="13.5"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="#FF1F2937"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+        <Style x:Key="SectionSubtitleStyle" TargetType="{x:Type TextBlock}">
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="Foreground" Value="#FF94A3B8"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="HorizontalAlignment" Value="Right"/>
+            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+        </Style>
+        <Style x:Key="SectionIconBadgeStyle" TargetType="{x:Type Border}">
+            <Setter Property="Width" Value="26"/>
+            <Setter Property="Height" Value="26"/>
+            <Setter Property="CornerRadius" Value="7"/>
+            <Setter Property="Background" Value="#FFEDF5FF"/>
+            <Setter Property="BorderBrush" Value="#FFD5E8FF"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="SnapsToDevicePixels" Value="True"/>
+        </Style>
+        <Style x:Key="RowLabelStyle" TargetType="{x:Type TextBlock}">
+            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="Foreground" Value="#FF4B5563"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+        <Style x:Key="CardDividerStyle" TargetType="{x:Type Rectangle}">
+            <Setter Property="Height" Value="1"/>
+            <Setter Property="Fill" Value="#FFEEF1F5"/>
+            <Setter Property="SnapsToDevicePixels" Value="True"/>
+        </Style>
+
+        <!-- 动画快捷按钮：主按钮实心蓝，次按钮白底深描边，两个操作一眼能分开 -->
+        <Style x:Key="QuickButtonBase" TargetType="{x:Type Button}">
+            <Setter Property="Height" Value="34"/>
+            <Setter Property="MinWidth" Value="0"/>
+            <Setter Property="Padding" Value="10,0"/>
+            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="HorizontalContentAlignment" Value="Center"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+        </Style>
+        <Style x:Key="QuickPrimaryButtonStyle" TargetType="{x:Type Button}"
+               BasedOn="{StaticResource QuickButtonBase}">
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="{x:Type Button}">
+                        <Border x:Name="bd" Background="#FF2A9FFF" BorderBrush="#FF2A9FFF"
+                                BorderThickness="1" CornerRadius="7"
+                                Padding="{TemplateBinding Padding}" SnapsToDevicePixels="True">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="#FF1E8FFF"/>
+                                <Setter TargetName="bd" Property="BorderBrush" Value="#FF1E8FFF"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="#FF177BE0"/>
+                                <Setter TargetName="bd" Property="BorderBrush" Value="#FF177BE0"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="bd" Property="Opacity" Value="0.5"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="QuickSecondaryButtonStyle" TargetType="{x:Type Button}"
+               BasedOn="{StaticResource QuickButtonBase}">
+            <Setter Property="Foreground" Value="#FF374151"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="{x:Type Button}">
+                        <Border x:Name="bd" Background="#FFFFFFFF" BorderBrush="#FFB9C4D3"
+                                BorderThickness="1" CornerRadius="7"
+                                Padding="{TemplateBinding Padding}" SnapsToDevicePixels="True">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="#FFF1F5FA"/>
+                                <Setter TargetName="bd" Property="BorderBrush" Value="#FF8FA3BC"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="#FFE2E9F2"/>
+                                <Setter TargetName="bd" Property="BorderBrush" Value="#FF8FA3BC"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="bd" Property="Opacity" Value="0.55"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- 显示与调试的整行复选框：左勾选框、中标题、右说明，整行可点且悬停提亮 -->
+        <Style x:Key="DeveloperOptionRowStyle" TargetType="{x:Type CheckBox}">
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Foreground" Value="#FF1F2937"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="{x:Type CheckBox}">
+                        <Border x:Name="row" Background="Transparent" BorderBrush="Transparent"
+                                BorderThickness="1" CornerRadius="8" Padding="9,7"
+                                SnapsToDevicePixels="True">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <Grid Grid.Column="0" Width="18" Height="18" VerticalAlignment="Center">
+                                    <Border x:Name="box" CornerRadius="5" Background="White"
+                                            BorderBrush="#FFC7D0DD" BorderThickness="1.5"
+                                            SnapsToDevicePixels="True"/>
+                                    <Path x:Name="check" Width="11" Height="8" Stretch="Uniform"
+                                          Data="M0,4.5 L4,8.5 L11,0" Stroke="#FFFFFFFF" StrokeThickness="1.9"
+                                          StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                          HorizontalAlignment="Center" VerticalAlignment="Center"
+                                          Visibility="Collapsed"/>
+                                </Grid>
+                                <ContentPresenter Grid.Column="1" Margin="10,0,0,0"
+                                                  HorizontalAlignment="Stretch" VerticalAlignment="Center"/>
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="row" Property="Background" Value="#FFF6F9FE"/>
+                                <Setter TargetName="box" Property="BorderBrush" Value="#FF7EB6FF"/>
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="row" Property="Background" Value="#FFF2F8FF"/>
+                                <Setter TargetName="row" Property="BorderBrush" Value="#FFD5E7FF"/>
+                                <Setter TargetName="box" Property="Background" Value="#FF2A9FFF"/>
+                                <Setter TargetName="box" Property="BorderBrush" Value="#FF2A9FFF"/>
+                                <Setter TargetName="check" Property="Visibility" Value="Visible"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="row" Property="Opacity" Value="0.55"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- 圆角输入框：与日志窗口的搜索框同款，Tag 作为空内容时的灰色提示文字 -->
+        <Style x:Key="PickerSearchBox" TargetType="TextBox">
+            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="Foreground" Value="#FF374151"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TextBox">
+                        <Border x:Name="bd" Background="White" BorderBrush="#FFD5D9DF"
+                                BorderThickness="1" CornerRadius="7" Padding="8,3,10,3">
+                            <Grid>
+                                <ScrollViewer x:Name="PART_ContentHost" Focusable="False"
+                                              HorizontalScrollBarVisibility="Hidden"
+                                              VerticalScrollBarVisibility="Hidden"/>
+                                <TextBlock x:Name="hintText" Text="{TemplateBinding Tag}"
+                                           Foreground="#FFA8B3C2" FontSize="12.5"
+                                           Margin="1,0,0,0" VerticalAlignment="Center"
+                                           IsHitTestVisible="False" Visibility="Collapsed"
+                                           TextTrimming="CharacterEllipsis"/>
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <MultiTrigger>
+                                <MultiTrigger.Conditions>
+                                    <Condition Property="Text" Value=""/>
+                                    <Condition Property="IsKeyboardFocused" Value="False"/>
+                                </MultiTrigger.Conditions>
+                                <Setter TargetName="hintText" Property="Visibility" Value="Visible"/>
+                            </MultiTrigger>
+                            <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                                <Setter TargetName="bd" Property="BorderBrush" Value="#FF2A9FFF"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- 面板标题栏右侧的关闭按钮：透明底，悬停浅灰 -->
+        <Style x:Key="PickerCloseButtonStyle" TargetType="Button">
+            <Setter Property="Width" Value="22"/>
+            <Setter Property="Height" Value="22"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Foreground" Value="#FF64748B"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="bd" Background="Transparent" CornerRadius="6">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="#FFEDF1F6"/>
+                                <Setter Property="Foreground" Value="#FF374151"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- 应用选择列表的一行：与日志窗口、文件管理的应用列表同款，圆角行 + 图标徽标 + 名称/包名两行 -->
+        <Style x:Key="PackageListItem" TargetType="ListBoxItem">
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="MinHeight" Value="42"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="Foreground" Value="#FF1F2937"/>
+            <Setter Property="ToolTip" Value="{Binding Package}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Border x:Name="itemBg" Background="Transparent" CornerRadius="7"
+                                Padding="8,6" Margin="1" SnapsToDevicePixels="True">
+                            <ContentPresenter HorizontalAlignment="Stretch" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="itemBg" Property="Background" Value="#FFEAF3FF"/>
+                                <Setter Property="Foreground" Value="#FF2A9FFF"/>
+                            </Trigger>
+                            <MultiTrigger>
+                                <MultiTrigger.Conditions>
+                                    <Condition Property="IsSelected" Value="False"/>
+                                    <Condition Property="IsMouseOver" Value="True"/>
+                                </MultiTrigger.Conditions>
+                                <Setter TargetName="itemBg" Property="Background" Value="#FFEFF6FF"/>
+                            </MultiTrigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <DataTemplate x:Key="PackageItemTemplate">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="34"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <Border x:Name="badge" Width="26" Height="26" CornerRadius="7"
+                        Background="#FFEAF3FF" VerticalAlignment="Center"
+                        HorizontalAlignment="Left">
+                    <Grid>
+                        <Image x:Name="appIcon" Source="{Binding Icon}" Width="20" Height="20"
+                               Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
+                        <Path x:Name="noneIcon" Data="M3,8 H13"
+                              Width="14" Height="14" Stretch="Uniform"
+                              Stroke="#FF64748B" StrokeThickness="1.6"
+                              StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                              Visibility="Collapsed"
+                              HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Grid>
+                </Border>
+                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding DisplayName}" FontSize="12.5" FontWeight="SemiBold"
+                               Foreground="#FF1F2937" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Text="{Binding Subtitle}" FontSize="10.5"
+                               Foreground="#FF94A3B8" Margin="0,1,0,0"
+                               TextTrimming="CharacterEllipsis"/>
+                </StackPanel>
+            </Grid>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding IsNone}" Value="True">
+                    <Setter TargetName="appIcon" Property="Visibility" Value="Collapsed"/>
+                    <Setter TargetName="noneIcon" Property="Visibility" Value="Visible"/>
+                    <Setter TargetName="badge" Property="Background" Value="#FFF1F5F9"/>
+                </DataTrigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
+
+        <!-- 图标单选：夜间模式三档，选中时实心蓝底白图标，未选中白底灰图标 -->
+        <Style x:Key="IconOptionStyle" TargetType="{x:Type RadioButton}">
+            <Setter Property="Height" Value="34"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Foreground" Value="#FF64748B"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="{x:Type RadioButton}">
+                        <Border x:Name="bd" Background="White" BorderBrush="#FFD8DEE8"
+                                BorderThickness="1" CornerRadius="8"
+                                SnapsToDevicePixels="True">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="#FFF7F9FC"/>
+                                <Setter TargetName="bd" Property="BorderBrush" Value="#FFB7C2D0"/>
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="#FF2A9FFF"/>
+                                <Setter TargetName="bd" Property="BorderBrush" Value="#FF2A9FFF"/>
+                                <Setter Property="Foreground" Value="White"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="bd" Property="Opacity" Value="0.55"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- 底部恢复默认：琥珀浅底、可逆操作，与其他窗口保持同一语义 -->
+        <Style x:Key="FooterResetButtonStyle" TargetType="{x:Type Button}">
+            <Setter Property="Height" Value="34"/>
+            <Setter Property="MinWidth" Value="104"/>
+            <Setter Property="Padding" Value="14,0"/>
+            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="FontWeight" Value="Medium"/>
+            <Setter Property="Foreground" Value="#FF7A4A00"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="{x:Type Button}">
+                        <Border x:Name="bd" Background="#FFFFF7E6" BorderBrush="#FFEFD08E"
+                                BorderThickness="1" CornerRadius="7"
+                                Padding="{TemplateBinding Padding}" SnapsToDevicePixels="True">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="#FFFFEED1"/>
+                                <Setter TargetName="bd" Property="BorderBrush" Value="#FFE2B859"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="#FFF8E1B4"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="bd" Property="Background" Value="#FFF3F4F6"/>
+                                <Setter TargetName="bd" Property="BorderBrush" Value="#FFE5E7EB"/>
+                                <Setter Property="Foreground" Value="#FFB0B7C3"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="FooterPrimaryButtonStyle" TargetType="{x:Type Button}">
+            <Setter Property="Height" Value="34"/>
+            <Setter Property="MinWidth" Value="96"/>
+            <Setter Property="Padding" Value="18,0"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="{x:Type Button}">
+                        <Border x:Name="bd" Background="#FF2A9FFF" CornerRadius="7"
+                                Padding="{TemplateBinding Padding}" SnapsToDevicePixels="True">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="#FF1E8FFF"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="#FF177BE0"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="bd" Property="Background" Value="#FFB9D6F7"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
+    <!-- 外层留出 16px 给投影，否则阴影会被透明窗口边缘裁掉 -->
+    <Grid Margin="16">
+        <Border Background="#FFF4F7FB" CornerRadius="12" SnapsToDevicePixels="True"
+                BorderBrush="#FFE5E9EF" BorderThickness="1">
+            <Border.Effect>
+                <DropShadowEffect BlurRadius="22" ShadowDepth="2" Color="#FF1F2937" Opacity="0.18"/>
+            </Border.Effect>
+
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+
+                <!-- 标题区：左侧图标，右侧两行依次为窗口标题与设备名 -->
+                <Border Grid.Row="0" Background="{StaticResource TitleBarBackground}" CornerRadius="11,11,0,0"
+                        BorderBrush="{StaticResource TitleBarDivider}" BorderThickness="0,0,0,1"
+                        SnapsToDevicePixels="True">
+                    <Grid Margin="14,8,8,8" Background="Transparent"
+                          MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <Grid Grid.Column="0" Style="{StaticResource DeviceBadgeHostStyle}"
+                              DataContext="{Binding DeviceBadge, RelativeSource={RelativeSource AncestorType=Window}}">
+                            <Border Style="{StaticResource DeviceBadgeBackStyle}"/>
+                            <Viewbox Width="22" Height="22">
+                                <Grid Width="16" Height="16">
+                                    <Path Style="{StaticResource DeviceBadgeGlyphFillStyle}"/>
+                                    <Path Style="{StaticResource DeviceBadgeGlyphStyle}"/>
+                                </Grid>
+                            </Viewbox>
+                            <Border Style="{StaticResource DeviceBadgeRootStyle}">
+                                <TextBlock Text="R" Foreground="White" FontSize="10.5" FontWeight="Bold"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                        </Grid>
+                        <StackPanel Grid.Column="1" Margin="10,0,32,0" VerticalAlignment="Center">
+                            <TextBlock x:Name="titleText" Style="{StaticResource TitleBarTextStyle}"
+                                       Text="开发者选项"/>
+                            <TextBlock x:Name="titleDeviceText" Style="{StaticResource TitleBarSubTextStyle}"/>
+                        </StackPanel>
+                        <Button x:Name="closeButton" Grid.Column="2" Style="{StaticResource WindowCloseButton}"
+                                VerticalAlignment="Center" ToolTip="关闭" Click="closeButton_Click">
+                            <Path Style="{StaticResource WindowIconClose}"/>
+                        </Button>
+                    </Grid>
+                </Border>
+
+                <StackPanel Grid.Row="1" Margin="14,10,14,10">
+                    <ScrollViewer x:Name="contentScroll" MaxHeight="420"
+                                  VerticalScrollBarVisibility="Auto"
+                                  HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel x:Name="contentPanel">
+                        <!-- 动画缩放：三项可分别设置，另有常用的一键关闭与恢复 1x -->
+                        <Border Style="{StaticResource SectionCardStyle}">
+                            <StackPanel>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Border Grid.Column="0" Style="{StaticResource SectionIconBadgeStyle}">
+                                        <Viewbox Width="14" Height="14" HorizontalAlignment="Center"
+                                                 VerticalAlignment="Center">
+                                            <Path Data="M9,1.6 L4.4,8.6 H7.8 L7,14.4 L11.6,7.4 H8.2 Z"
+                                                  Stroke="#FF2A9FFF" StrokeThickness="1.6" Fill="Transparent"
+                                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                                  StrokeLineJoin="Round"/>
+                                        </Viewbox>
+                                    </Border>
+                                    <TextBlock Grid.Column="1" Text="动画缩放" Margin="9,0,0,0"
+                                               Style="{StaticResource SectionTitleStyle}"/>
+                                    <TextBlock Grid.Column="2" Text="测试时常用关闭或 0.5x" Margin="10,0,0,0"
+                                               Style="{StaticResource SectionSubtitleStyle}"/>
+                                </Grid>
+
+                                <Grid Margin="0,10,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="窗口动画缩放" Style="{StaticResource RowLabelStyle}"/>
+                                    <ComboBox x:Name="windowScaleBox" Grid.Column="1" Height="30" Width="142"
+                                              HorizontalAlignment="Right" Style="{StaticResource UserComboBox}"
+                                              IsEditable="False" SelectionChanged="windowScaleBox_SelectionChanged"/>
+                                </Grid>
+                                <Grid Margin="0,8,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="过渡动画缩放" Style="{StaticResource RowLabelStyle}"/>
+                                    <ComboBox x:Name="transitionScaleBox" Grid.Column="1" Height="30" Width="142"
+                                              HorizontalAlignment="Right" Style="{StaticResource UserComboBox}"
+                                              IsEditable="False" SelectionChanged="transitionScaleBox_SelectionChanged"/>
+                                </Grid>
+                                <Grid Margin="0,8,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="动画程序时长缩放" Style="{StaticResource RowLabelStyle}"/>
+                                    <ComboBox x:Name="animatorScaleBox" Grid.Column="1" Height="30" Width="142"
+                                              HorizontalAlignment="Right" Style="{StaticResource UserComboBox}"
+                                              IsEditable="False" SelectionChanged="animatorScaleBox_SelectionChanged"/>
+                                </Grid>
+
+                                <Rectangle Style="{StaticResource CardDividerStyle}" Margin="0,10,0,9"/>
+                                <UniformGrid Columns="2">
+                                    <Button x:Name="disableAnimationsButton" Margin="0,0,4,0"
+                                            Style="{StaticResource QuickPrimaryButtonStyle}"
+                                            ToolTip="把三项动画缩放都设为关闭，方便测试与演示"
+                                            Click="disableAnimationsButton_Click">
+                                        <StackPanel Orientation="Horizontal">
+                                            <Path Width="13" Height="13" Stretch="Uniform"
+                                                  Data="M2,3 L6.4,7 L2,11 Z M7.6,3 L12,7 L7.6,11 Z"
+                                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
+                                                  StrokeThickness="1.5" Fill="Transparent"
+                                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                                  StrokeLineJoin="Round" VerticalAlignment="Center"/>
+                                            <TextBlock Text="关闭全部动画" Margin="7,0,0,0" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </Button>
+                                    <Button x:Name="defaultAnimationsButton" Margin="4,0,0,0"
+                                            Style="{StaticResource QuickSecondaryButtonStyle}"
+                                            ToolTip="把三项动画缩放都恢复为系统默认的 1x"
+                                            Click="defaultAnimationsButton_Click">
+                                        <StackPanel Orientation="Horizontal">
+                                            <Path Width="13" Height="13" Stretch="Uniform"
+                                                  Data="M5.8,2.8 L2.6,6 L5.8,9.2 M2.6,6 H9.4 A3.8,3.8 0 0 1 9.4,13.6 H7"
+                                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
+                                                  StrokeThickness="1.5" Fill="Transparent"
+                                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                                  StrokeLineJoin="Round" VerticalAlignment="Center"/>
+                                            <TextBlock Text="恢复全部为 1x" Margin="7,0,0,0" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </Button>
+                                </UniformGrid>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- 显示与调试：三项独立开关，每行整合标题与说明 -->
+                        <Border Style="{StaticResource SectionCardStyle}" Margin="0,12,0,0">
+                            <StackPanel>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Border Grid.Column="0" Style="{StaticResource SectionIconBadgeStyle}">
+                                        <Viewbox Width="14" Height="14" HorizontalAlignment="Center"
+                                                 VerticalAlignment="Center">
+                                            <Path Data="M8,2.9 A5.1,5.1 0 0 1 8,13.1 A5.1,5.1 0 0 1 8,2.9 M8,0.9 V3.9 M8,12.1 V15.1 M0.9,8 H3.9 M12.1,8 H15.1"
+                                                  Stroke="#FF2A9FFF" StrokeThickness="1.6" Fill="Transparent"
+                                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                                        </Viewbox>
+                                    </Border>
+                                    <TextBlock Grid.Column="1" Text="显示与调试" Margin="9,0,0,0"
+                                               Style="{StaticResource SectionTitleStyle}"/>
+                                    <TextBlock Grid.Column="2" Text="排查触摸、布局与页面重建" Margin="10,0,0,0"
+                                               Style="{StaticResource SectionSubtitleStyle}"/>
+                                </Grid>
+
+                                <CheckBox x:Name="showTouchesCheck" Margin="0,8,0,0"
+                                          Style="{StaticResource DeveloperOptionRowStyle}"
+                                          Click="showTouchesCheck_Click"
+                                          ToolTip="对应 system 设置 show_touches，演示与排查触摸问题时可临时开启">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="96"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0" Text="显示点按操作" FontSize="12.5"
+                                                   FontWeight="Medium" Foreground="#FF1F2937"
+                                                   VerticalAlignment="Center"/>
+                                        <TextBlock Grid.Column="1" Text="操作时显示触摸圆点与滑动轨迹" Margin="0,1,0,0"
+                                                   FontSize="11.5" Foreground="#FF64748B"
+                                                   TextWrapping="Wrap" VerticalAlignment="Center"/>
+                                    </Grid>
+                                </CheckBox>
+                                <CheckBox x:Name="pointerLocationCheck" Margin="0,4,0,0"
+                                          Style="{StaticResource DeveloperOptionRowStyle}"
+                                          Click="pointerLocationCheck_Click"
+                                          ToolTip="对应 system 设置 pointer_location，在屏幕顶部显示实时坐标与轨迹">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="96"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0" Text="指针位置" FontSize="12.5"
+                                                   FontWeight="Medium" Foreground="#FF1F2937"
+                                                   VerticalAlignment="Center"/>
+                                        <TextBlock Grid.Column="1" Text="顶部显示实时坐标与触摸轨迹" Margin="0,1,0,0"
+                                                   FontSize="11.5" Foreground="#FF64748B"
+                                                   TextWrapping="Wrap" VerticalAlignment="Center"/>
+                                    </Grid>
+                                </CheckBox>
+                                <CheckBox x:Name="showLayoutBoundsCheck" Margin="0,4,0,0"
+                                          Style="{StaticResource DeveloperOptionRowStyle}"
+                                          Click="showLayoutBoundsCheck_Click"
+                                          ToolTip="对应 global 设置 debug.layout，给所有视图描边显示边距与裁切">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="96"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0" Text="显示布局边界" FontSize="12.5"
+                                                   FontWeight="Medium" Foreground="#FF1F2937"
+                                                   VerticalAlignment="Center"/>
+                                        <TextBlock Grid.Column="1" Text="给视图描边，检查边距、内边距与裁切" Margin="0,1,0,0"
+                                                   FontSize="11.5" Foreground="#FF64748B"
+                                                   TextWrapping="Wrap" VerticalAlignment="Center"/>
+                                    </Grid>
+                                </CheckBox>
+                                <CheckBox x:Name="alwaysFinishCheck" Margin="0,4,0,0"
+                                          Style="{StaticResource DeveloperOptionRowStyle}"
+                                          Click="alwaysFinishCheck_Click"
+                                          ToolTip="对应 global 设置 always_finish_activities，离开界面即销毁 Activity">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="96"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0" Text="不保留活动" FontSize="12.5"
+                                                   FontWeight="Medium" Foreground="#FF1F2937"
+                                                   VerticalAlignment="Center"/>
+                                        <TextBlock Grid.Column="1" Text="离开界面立即销毁 Activity，用于测试页面重建" Margin="0,1,0,0"
+                                                   FontSize="11.5" Foreground="#FF64748B"
+                                                   TextWrapping="Wrap" VerticalAlignment="Center"/>
+                                    </Grid>
+                                </CheckBox>
+
+                                <Border Background="#FFFFF8E8" BorderBrush="#FFF2DDA8" BorderThickness="1"
+                                        CornerRadius="8" Padding="10,7" Margin="0,7,0,0"
+                                        SnapsToDevicePixels="True">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <Border Grid.Column="0" Width="16" Height="16" CornerRadius="8"
+                                                Background="#FFF5B942" VerticalAlignment="Top" Margin="0,1,8,0">
+                                            <TextBlock Text="!" FontSize="11" FontWeight="Bold" Foreground="White"
+                                                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                        </Border>
+                                        <TextBlock Grid.Column="1" FontSize="11.5" Foreground="#FF8A5A00"
+                                                   TextWrapping="Wrap" LineHeight="18"
+                                                   Text="不保留活动会影响日常使用体验，通常只在排查页面重建问题时临时开启。"/>
+                                    </Grid>
+                                </Border>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- 方向与主题：强制 RTL 布局方向与夜间模式 -->
+                        <Border Style="{StaticResource SectionCardStyle}" Margin="0,12,0,0">
+                            <StackPanel>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Border Grid.Column="0" Style="{StaticResource SectionIconBadgeStyle}">
+                                        <Viewbox Width="14" Height="14" HorizontalAlignment="Center"
+                                                 VerticalAlignment="Center">
+                                            <Path Data="M2.5,8 H13.5 M10,4.5 L13.5,8 L10,11.5 M6,4.5 L2.5,8 L6,11.5"
+                                                  Stroke="#FF2A9FFF" StrokeThickness="1.6" Fill="Transparent"
+                                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                                  StrokeLineJoin="Round"/>
+                                        </Viewbox>
+                                    </Border>
+                                    <TextBlock Grid.Column="1" Text="方向与主题" Margin="9,0,0,0"
+                                               Style="{StaticResource SectionTitleStyle}"/>
+                                    <TextBlock Grid.Column="2" Text="检查 RTL 适配与深色界面" Margin="10,0,0,0"
+                                               Style="{StaticResource SectionSubtitleStyle}"/>
+                                </Grid>
+
+                                <CheckBox x:Name="forceRtlCheck" Margin="0,8,0,0"
+                                          Style="{StaticResource DeveloperOptionRowStyle}"
+                                          Click="forceRtlCheck_Click"
+                                          ToolTip="对应 global 设置 debug.force_rtl 与同名属性，写入后回读确认是否生效">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="96"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0" Text="强制 RTL 布局" FontSize="12.5"
+                                                   FontWeight="Medium" Foreground="#FF1F2937"
+                                                   VerticalAlignment="Center"/>
+                                        <TextBlock Grid.Column="1" Text="界面按从右到左排布，写入后会回读确认是否生效" Margin="0,1,0,0"
+                                                   FontSize="11.5" Foreground="#FF64748B"
+                                                   TextWrapping="Wrap" VerticalAlignment="Center"/>
+                                    </Grid>
+                                </CheckBox>
+                                <Grid Margin="9,7,9,6">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="夜间模式" FontSize="12.5" FontWeight="Medium"
+                                               Foreground="#FF1F2937" VerticalAlignment="Center"/>
+                                    <UniformGrid Grid.Column="1" Columns="3" Width="168"
+                                                 HorizontalAlignment="Right">
+                                        <RadioButton x:Name="nightAutoOption" Style="{StaticResource IconOptionStyle}"
+                                                     Margin="0,0,5,0" GroupName="NightMode" Tag="auto"
+                                                     Checked="nightModeOption_Checked"
+                                                     ToolTip="自动：跟随系统与时间切换">
+                                            <Viewbox Width="15" Height="15">
+                                                <Grid Width="16" Height="16">
+                                                    <Ellipse Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type RadioButton}}}"
+                                                             StrokeThickness="1.5" Fill="Transparent"/>
+                                                    <Path Data="M8,1 A7,7 0 0 1 8,15 Z"
+                                                          Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type RadioButton}}}"/>
+                                                </Grid>
+                                            </Viewbox>
+                                        </RadioButton>
+                                        <RadioButton x:Name="nightNoOption" Style="{StaticResource IconOptionStyle}"
+                                                     Margin="5,0,5,0" GroupName="NightMode" Tag="no"
+                                                     Checked="nightModeOption_Checked"
+                                                     ToolTip="始终浅色：不启用夜间模式，界面保持明亮">
+                                            <Viewbox Width="15" Height="15">
+                                                <Grid Width="16" Height="16">
+                                                    <Path Data="M8,1.4 V3.4 M8,12.6 V14.6 M1.4,8 H3.4 M12.6,8 H14.6 M3.3,3.3 L4.7,4.7 M11.3,11.3 L12.7,12.7 M12.7,3.3 L11.3,4.7 M4.7,11.3 L3.3,12.7"
+                                                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type RadioButton}}}"
+                                                          StrokeThickness="1.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                                                    <Ellipse Width="6" Height="6" HorizontalAlignment="Center"
+                                                             VerticalAlignment="Center"
+                                                             Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type RadioButton}}}"
+                                                             StrokeThickness="1.5" Fill="Transparent"/>
+                                                </Grid>
+                                            </Viewbox>
+                                        </RadioButton>
+                                        <RadioButton x:Name="nightYesOption" Style="{StaticResource IconOptionStyle}"
+                                                     Margin="5,0,0,0" GroupName="NightMode" Tag="yes"
+                                                     Checked="nightModeOption_Checked"
+                                                     ToolTip="始终深色：启用夜间模式，界面使用深色主题">
+                                            <Viewbox Width="15" Height="15">
+                                                <Grid Width="16" Height="16">
+                                                    <Path Data="M12.8,10 A5.6,5.6 0 1 1 6,3.2 A4.4,4.4 0 0 0 12.8,10 Z"
+                                                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type RadioButton}}}"
+                                                          StrokeThickness="1.4" Fill="Transparent"
+                                                          StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                                          StrokeLineJoin="Round"/>
+                                                </Grid>
+                                            </Viewbox>
+                                        </RadioButton>
+                                    </UniformGrid>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- 调试应用：选择调试目标并决定启动时是否等待调试器 -->
+                        <Border Style="{StaticResource SectionCardStyle}" Margin="0,12,0,0">
+                            <StackPanel>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Border Grid.Column="0" Style="{StaticResource SectionIconBadgeStyle}">
+                                        <Viewbox Width="14" Height="14" HorizontalAlignment="Center"
+                                                 VerticalAlignment="Center">
+                                            <Path Data="M3,3 L7.5,8 L3,13 M8.5,13 H13.5"
+                                                  Stroke="#FF2A9FFF" StrokeThickness="1.6" Fill="Transparent"
+                                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                                  StrokeLineJoin="Round"/>
+                                        </Viewbox>
+                                    </Border>
+                                    <TextBlock Grid.Column="1" Text="调试应用" Margin="9,0,0,0"
+                                               Style="{StaticResource SectionTitleStyle}"/>
+                                    <TextBlock Grid.Column="2" Text="联调时指定调试目标" Margin="10,0,0,0"
+                                               Style="{StaticResource SectionSubtitleStyle}"/>
+                                </Grid>
+
+                                <Grid Margin="9,10,9,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="调试应用" FontSize="12.5" FontWeight="Medium"
+                                               Foreground="#FF1F2937" VerticalAlignment="Center"/>
+                                    <Border x:Name="debugAppField" Grid.Column="1" Height="42" Margin="10,0,0,0"
+                                            CornerRadius="8" BorderThickness="1" Cursor="Hand"
+                                            MouseLeftButtonDown="debugAppField_MouseLeftButtonDown"
+                                            ToolTip="对应 global 设置 debug_app，决定调试器附加到哪个应用">
+                                        <Border.Style>
+                                            <Style TargetType="{x:Type Border}">
+                                                <Setter Property="Background" Value="White"/>
+                                                <Setter Property="BorderBrush" Value="#FFD8DEE8"/>
+                                                <Style.Triggers>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter Property="Background" Value="#FFF7F9FC"/>
+                                                        <Setter Property="BorderBrush" Value="#FFB7C2D0"/>
+                                                    </Trigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Border.Style>
+                                        <Grid Margin="7,0,9,0">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <Border Grid.Column="0" Width="26" Height="26" CornerRadius="7"
+                                                    Background="#FFEAF3FF" VerticalAlignment="Center">
+                                                <Grid>
+                                                    <Image x:Name="debugAppFieldIcon" Width="20" Height="20"
+                                                           Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
+                                                    <Path x:Name="debugAppFieldNone" Data="M3,8 H13"
+                                                          Width="14" Height="14" Stretch="Uniform"
+                                                          Stroke="#FF64748B" StrokeThickness="1.6"
+                                                          StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                                          Visibility="Collapsed"
+                                                          HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                </Grid>
+                                            </Border>
+                                            <StackPanel Grid.Column="1" Margin="8,0,0,0" VerticalAlignment="Center">
+                                                <TextBlock x:Name="debugAppFieldName" FontSize="12.5" FontWeight="SemiBold"
+                                                           Foreground="#FF1F2937" TextTrimming="CharacterEllipsis"
+                                                           Text="不设置"/>
+                                                <TextBlock x:Name="debugAppFieldSubtitle" FontSize="10.5" Foreground="#FF94A3B8"
+                                                           Margin="0,1,0,0" TextTrimming="CharacterEllipsis"
+                                                           Text="不使用任何应用"/>
+                                            </StackPanel>
+                                            <Path Grid.Column="2" Data="M2,4 L6,8 L2,12"
+                                                  Width="12" Height="12" Stretch="Uniform"
+                                                  Stroke="#FF94A3B8" StrokeThickness="1.6" Fill="Transparent"
+                                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                                  StrokeLineJoin="Round" VerticalAlignment="Center"/>
+                                        </Grid>
+                                    </Border>
+                                </Grid>
+                                <CheckBox x:Name="waitForDebuggerCheck" Margin="0,4,0,0"
+                                          Style="{StaticResource DeveloperOptionRowStyle}"
+                                          Click="waitForDebuggerCheck_Click"
+                                          ToolTip="对应 global 设置 wait_for_debugger，需要先选择调试应用">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="96"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0" Text="等待调试器" FontSize="12.5"
+                                                   FontWeight="Medium" Foreground="#FF1F2937"
+                                                   VerticalAlignment="Center"/>
+                                        <TextBlock Grid.Column="1" Text="应用启动时挂起，等调试器附加后再继续" Margin="0,1,0,0"
+                                                   FontSize="11.5" Foreground="#FF64748B"
+                                                   TextWrapping="Wrap" VerticalAlignment="Center"/>
+                                    </Grid>
+                                </CheckBox>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- 模拟位置应用：给指定应用授予 android:mock_location -->
+                        <Border Style="{StaticResource SectionCardStyle}" Margin="0,12,0,0">
+                            <StackPanel>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Border Grid.Column="0" Style="{StaticResource SectionIconBadgeStyle}">
+                                        <Viewbox Width="14" Height="14" HorizontalAlignment="Center"
+                                                 VerticalAlignment="Center">
+                                            <Path Data="M8,1.8 C5.4,1.8 3.4,3.8 3.4,6.4 C3.4,10 8,14.2 8,14.2 C8,14.2 12.6,10 12.6,6.4 C12.6,3.8 10.6,1.8 8,1.8 Z M8,8.4 A2,2 0 1 1 8,4.4 A2,2 0 0 1 8,8.4 Z"
+                                                  Stroke="#FF2A9FFF" StrokeThickness="1.6" Fill="Transparent"
+                                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                                  StrokeLineJoin="Round"/>
+                                        </Viewbox>
+                                    </Border>
+                                    <TextBlock Grid.Column="1" Text="模拟位置应用" Margin="9,0,0,0"
+                                               Style="{StaticResource SectionTitleStyle}"/>
+                                    <TextBlock Grid.Column="2" Text="提供测试定位的应用" Margin="10,0,0,0"
+                                               Style="{StaticResource SectionSubtitleStyle}"/>
+                                </Grid>
+
+                                <Grid Margin="9,10,9,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="模拟位置应用" FontSize="12.5" FontWeight="Medium"
+                                               Foreground="#FF1F2937" VerticalAlignment="Center"/>
+                                    <Border x:Name="mockLocationField" Grid.Column="1" Height="42" Margin="10,0,0,0"
+                                            CornerRadius="8" BorderThickness="1" Cursor="Hand"
+                                            MouseLeftButtonDown="mockLocationField_MouseLeftButtonDown"
+                                            ToolTip="对应 appops 的 android:mock_location，切换时自动收回上一个应用">
+                                        <Border.Style>
+                                            <Style TargetType="{x:Type Border}">
+                                                <Setter Property="Background" Value="White"/>
+                                                <Setter Property="BorderBrush" Value="#FFD8DEE8"/>
+                                                <Style.Triggers>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter Property="Background" Value="#FFF7F9FC"/>
+                                                        <Setter Property="BorderBrush" Value="#FFB7C2D0"/>
+                                                    </Trigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Border.Style>
+                                        <Grid Margin="7,0,9,0">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <Border Grid.Column="0" Width="26" Height="26" CornerRadius="7"
+                                                    Background="#FFEAF3FF" VerticalAlignment="Center">
+                                                <Grid>
+                                                    <Image x:Name="mockLocationFieldIcon" Width="20" Height="20"
+                                                           Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
+                                                    <Path x:Name="mockLocationFieldNone" Data="M3,8 H13"
+                                                          Width="14" Height="14" Stretch="Uniform"
+                                                          Stroke="#FF64748B" StrokeThickness="1.6"
+                                                          StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                                          Visibility="Collapsed"
+                                                          HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                </Grid>
+                                            </Border>
+                                            <StackPanel Grid.Column="1" Margin="8,0,0,0" VerticalAlignment="Center">
+                                                <TextBlock x:Name="mockLocationFieldName" FontSize="12.5" FontWeight="SemiBold"
+                                                           Foreground="#FF1F2937" TextTrimming="CharacterEllipsis"
+                                                           Text="不设置"/>
+                                                <TextBlock x:Name="mockLocationFieldSubtitle" FontSize="10.5" Foreground="#FF94A3B8"
+                                                           Margin="0,1,0,0" TextTrimming="CharacterEllipsis"
+                                                           Text="不使用任何应用"/>
+                                            </StackPanel>
+                                            <Path Grid.Column="2" Data="M2,4 L6,8 L2,12"
+                                                  Width="12" Height="12" Stretch="Uniform"
+                                                  Stroke="#FF94A3B8" StrokeThickness="1.6" Fill="Transparent"
+                                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                                  StrokeLineJoin="Round" VerticalAlignment="Center"/>
+                                        </Grid>
+                                    </Border>
+                                </Grid>
+                                <TextBlock Margin="9,8,9,0" FontSize="11.5" Foreground="#FF64748B"
+                                           TextWrapping="Wrap" LineHeight="18"
+                                           Text="点击上面的应用卡片打开列表，可按应用名或包名筛选；选择后同时写入 appops 授权与 secure 设置项 mock_location，切换时会把上一个应用的权限收回。"/>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- 日志与安装：清空日志缓冲、打开实时日志与 USB 安装校验 -->
+                        <Border Style="{StaticResource SectionCardStyle}" Margin="0,12,0,0">
+                            <StackPanel>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Border Grid.Column="0" Style="{StaticResource SectionIconBadgeStyle}">
+                                        <Viewbox Width="14" Height="14" HorizontalAlignment="Center"
+                                                 VerticalAlignment="Center">
+                                            <Path Data="M3,2.5 H11 L13,4.5 V13.5 H3 Z M5.5,7 H10.5 M5.5,10 H10.5"
+                                                  Stroke="#FF2A9FFF" StrokeThickness="1.6" Fill="Transparent"
+                                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                                  StrokeLineJoin="Round"/>
+                                        </Viewbox>
+                                    </Border>
+                                    <TextBlock Grid.Column="1" Text="日志与安装" Margin="9,0,0,0"
+                                               Style="{StaticResource SectionTitleStyle}"/>
+                                    <TextBlock Grid.Column="2" Text="日志缓冲与 adb 安装校验" Margin="10,0,0,0"
+                                               Style="{StaticResource SectionSubtitleStyle}"/>
+                                </Grid>
+
+                                <Grid Margin="9,10,9,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="日志缓冲区大小" FontSize="12.5" FontWeight="Medium"
+                                               Foreground="#FF1F2937" VerticalAlignment="Center"/>
+                                    <ComboBox x:Name="logBufferSizeBox" Grid.Column="1" Height="30" Width="132"
+                                              HorizontalAlignment="Right" Style="{StaticResource UserComboBox}"
+                                              IsEditable="False" SelectionChanged="logBufferSizeBox_SelectionChanged"
+                                              ToolTip="对应 logcat 环形缓冲区大小，写入后回读确认是否生效"/>
+                                </Grid>
+
+                                <UniformGrid Columns="2" Margin="0,9,0,0">
+                                    <Button x:Name="clearLogButton" Margin="0,0,4,0"
+                                            Style="{StaticResource QuickPrimaryButtonStyle}"
+                                            ToolTip="执行 logcat -c，清空设备当前日志缓冲区"
+                                            Click="clearLogBufferButton_Click">
+                                        <StackPanel Orientation="Horizontal">
+                                            <Path Width="13" Height="13" Stretch="Uniform"
+                                                  Data="M2,4 H14 M5,4 V2.2 H11 V4 M4,4 L4.8,14 H11.2 L12,4"
+                                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
+                                                  StrokeThickness="1.5" Fill="Transparent"
+                                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                                  StrokeLineJoin="Round" VerticalAlignment="Center"/>
+                                            <TextBlock Text="清空日志缓冲" Margin="7,0,0,0" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </Button>
+                                    <Button x:Name="openLogButton" Margin="4,0,0,0"
+                                            Style="{StaticResource QuickSecondaryButtonStyle}"
+                                            ToolTip="打开当前设备的实时日志窗口"
+                                            Click="openRealtimeLogButton_Click">
+                                        <StackPanel Orientation="Horizontal">
+                                            <Path Width="13" Height="13" Stretch="Uniform"
+                                                  Data="M2,3.5 H14 V12.5 H2 Z M5,6.5 L7,8 L5,9.5 M8,10 H11"
+                                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
+                                                  StrokeThickness="1.5" Fill="Transparent"
+                                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                                  StrokeLineJoin="Round" VerticalAlignment="Center"/>
+                                            <TextBlock Text="实时日志" Margin="7,0,0,0" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </Button>
+                                </UniformGrid>
+
+                                <CheckBox x:Name="verifyUsbInstallsCheck" Margin="0,7,0,0"
+                                          Style="{StaticResource DeveloperOptionRowStyle}"
+                                          Click="verifyUsbInstallsCheck_Click"
+                                          ToolTip="对应 global 设置 verifier_verify_adb_installs，关闭后通过 adb 安装时不再做应用校验">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="96"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0" Text="USB 安装校验" FontSize="12.5"
+                                                   FontWeight="Medium" Foreground="#FF1F2937"
+                                                   VerticalAlignment="Center"/>
+                                        <TextBlock Grid.Column="1" Text="通过 adb 安装时由系统校验应用" Margin="0,1,0,0"
+                                                   FontSize="11.5" Foreground="#FF64748B"
+                                                   TextWrapping="Wrap" VerticalAlignment="Center"/>
+                                    </Grid>
+                                </CheckBox>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                    </ScrollViewer>
+                </StackPanel>
+
+                <Border Grid.Row="2" Background="#FFF8FAFC" CornerRadius="0,0,11,11"
+                        BorderBrush="#FFEDF0F4" BorderThickness="0,1,0,0"
+                        SnapsToDevicePixels="True">
+                    <Grid Margin="14,10,14,10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <Button x:Name="resetButton" Grid.Column="0"
+                                Style="{StaticResource FooterResetButtonStyle}"
+                                ToolTip="把窗口内所有设置恢复为设备默认值，包括动画缩放、显示开关、调试应用、强制 RTL、夜间模式、布局边界、模拟位置应用与 USB 安装校验"
+                                Click="resetButton_Click">
+                            <StackPanel Orientation="Horizontal">
+                                <Path Width="13" Height="13" Stretch="Uniform"
+                                      Data="M5.8,2.8 L2.6,6 L5.8,9.2 M2.6,6 H9.4 A3.8,3.8 0 0 1 9.4,13.6 H7"
+                                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
+                                      StrokeThickness="1.5" Fill="Transparent"
+                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                      StrokeLineJoin="Round" VerticalAlignment="Center"/>
+                                <TextBlock Text="恢复默认" Margin="7,0,0,0" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+                        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Text="按 Esc 关闭" FontSize="11.5" Foreground="#FF94A3B8"
+                                       VerticalAlignment="Center" Margin="0,0,12,0"/>
+                            <Button x:Name="closeButtonFooter" Style="{StaticResource FooterPrimaryButtonStyle}"
+                                    Content="关闭" Click="closeButton_Click"/>
+                        </StackPanel>
+                    </Grid>
+                </Border>
+
+                <Border x:Name="toastTip" Grid.RowSpan="3" Panel.ZIndex="300" Visibility="Collapsed"
+                        HorizontalAlignment="Center" VerticalAlignment="Bottom"
+                        Margin="16,0,16,58" MaxWidth="360"
+                        Background="{StaticResource TipToastBackground}" CornerRadius="8" Padding="14,7"
+                        IsHitTestVisible="False">
+                    <TextBlock x:Name="toastTipText" Foreground="{StaticResource TipToastForeground}"
+                               FontSize="12.5" FontWeight="SemiBold"
+                               TextWrapping="Wrap" TextAlignment="Center"/>
+                </Border>
+            </Grid>
+        </Border>
+
+        <!-- 应用选择面板：覆盖整个窗口的透明画布，点面板外关闭；面板用 MenuCard 与日志窗口一致 -->
+        <Canvas x:Name="pickerCanvas" Panel.ZIndex="500" Background="Transparent"
+                Visibility="Collapsed"
+                MouseLeftButtonDown="pickerCanvas_MouseLeftButtonDown">
+            <customcontrol:MenuCard x:Name="pickerCard" Visibility="Collapsed"
+                                    HorizontalContentAlignment="Stretch">
+                <Grid Width="360">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+                    <Border Grid.Row="0" BorderBrush="#FFEEF1F5" BorderThickness="0,0,0,1"
+                            Padding="12,9,8,8">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock x:Name="pickerTitleText" Grid.Column="0" Text="选择应用"
+                                       FontSize="12.5" FontWeight="SemiBold"
+                                       Foreground="#FF1F2937" VerticalAlignment="Center"/>
+                            <Button x:Name="pickerCloseButton" Grid.Column="1"
+                                    Style="{StaticResource PickerCloseButtonStyle}"
+                                    Click="pickerCloseButton_Click"
+                                    ToolTip="关闭选择面板">
+                                <Path Data="M2,2 L10,10 M10,2 L2,10" Width="10" Height="10"
+                                      Stretch="Uniform"
+                                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
+                                      StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                            </Button>
+                        </Grid>
+                    </Border>
+                    <TextBox x:Name="pickerSearchBox" Grid.Row="1" Height="30" Margin="10,9,10,6"
+                             Style="{StaticResource PickerSearchBox}"
+                             Tag="搜索应用名或包名"
+                             VerticalContentAlignment="Center"
+                             TextChanged="pickerSearchBox_TextChanged"
+                             PreviewKeyDown="pickerSearchBox_PreviewKeyDown"
+                             ToolTip="按应用名或包名筛选，回车选第一项，Esc 关闭"/>
+                    <ListBox x:Name="pickerList" Grid.Row="2" MaxHeight="280" Margin="4,0,4,6"
+                             BorderThickness="0" Background="Transparent"
+                             HorizontalContentAlignment="Stretch"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                             ScrollViewer.VerticalScrollBarVisibility="Auto"
+                             ItemContainerStyle="{StaticResource PackageListItem}"
+                             ItemTemplate="{StaticResource PackageItemTemplate}"
+                             PreviewMouseLeftButtonDown="pickerList_PreviewMouseLeftButtonDown"/>
+                </Grid>
+            </customcontrol:MenuCard>
+        </Canvas>
+    </Grid>
+</Window>

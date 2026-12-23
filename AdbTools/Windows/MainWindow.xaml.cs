@@ -416,6 +416,7 @@ namespace AdbTools.Windows
             // 屏幕参数窗口不依附主窗口，主界面退出时一并关闭
             ScreenSettingWindow.CloseOpen();
             ScreenPowerWindow.CloseOpen();
+            DeveloperOptionsWindow.CloseOpen();
             FileSearchWindow.CloseOpen();
             AppDetailWindow.CloseOpen();
             DeviceInfoWindow.CloseOpen();
@@ -1411,20 +1412,20 @@ namespace AdbTools.Windows
             {
                 return;
             }
-            OpenFileBrowser(device.DeviceMark, device.ShowDeviceName, device.HardwareKey);
+            OpenFileBrowser(device.DeviceMark, device.ShowDeviceName, device.HardwareKey, device);
         }
 
         /// <summary>
         /// 按设备序列号打开（或激活）文件浏览窗口。
         /// deviceKey 为硬件序列号：文件管理里补应用名/图标时，用它和应用列表共用同一份缓存。
         /// </summary>
-        private void OpenFileBrowser(string deviceMark, string deviceName, string deviceKey = null)
+        private void OpenFileBrowser(string deviceMark, string deviceName, string deviceKey = null, Device device = null)
         {
             if (string.IsNullOrEmpty(deviceMark)) return;
 
             if (FileBrowserWindow.TryActivate(deviceMark)) return;
 
-            var window = new FileBrowserWindow(adbPath.Trim('"'), deviceMark, deviceName, deviceKey);
+            var window = new FileBrowserWindow(adbPath.Trim('"'), deviceMark, deviceName, deviceKey, device);
             window.Show();
         }
 
@@ -2304,7 +2305,7 @@ namespace AdbTools.Windows
         internal void TrayOpenFileBrowser(Device device)
         {
             if (device == null) return;
-            OpenFileBrowser(device.DeviceMark, device.ShowDeviceName, device.HardwareKey);
+            OpenFileBrowser(device.DeviceMark, device.ShowDeviceName, device.HardwareKey, device);
         }
 
         /// <summary>托盘菜单：断开指定设备（菜单点击本身已是一次明确操作，不再二次确认）。</summary>
@@ -2685,7 +2686,7 @@ namespace AdbTools.Windows
 
                     ScreenInfo info = ParseScreenInfo(result);
                     ScreenSettingWindow dialog = new ScreenSettingWindow(
-                        device.ShowDeviceName, info, device.DeviceMark);
+                        device.ShowDeviceName, info, device.DeviceMark, device);
 
                     // 非模态窗口：设备在打开时就固定下来，之后主窗口切换选中也不会影响这次设置
                     dialog.Confirmed += value => ApplyScreenSettings(device, info, value);
@@ -2927,6 +2928,9 @@ namespace AdbTools.Windows
         /// <summary>屏幕与电源设置的同类互斥键前缀：不会与抓日志、文件传输互斥。</summary>
         private const string ScreenLockPrefix = "screen:";
 
+        /// <summary>开发者选项读取的同类互斥键前缀，避免与屏幕、电源和其它设备操作互相阻塞。</summary>
+        private const string DeveloperOptionsLockPrefix = "developer-options:";
+
         /// <summary>
         /// 设备信息：打开只读概览窗口（电池、存储、内存、处理器、网络与屏幕），
         /// 窗口自己拉取数据并支持刷新，不占用主界面状态位。
@@ -2976,7 +2980,7 @@ namespace AdbTools.Windows
 
             PortForwardWindow.ShowSingle(new PortForwardWindow(
                 adbPath, device.DeviceMark, device.ShowDeviceName,
-                string.IsNullOrEmpty(device.HardwareKey) ? device.DeviceMark : device.HardwareKey));
+                string.IsNullOrEmpty(device.HardwareKey) ? device.DeviceMark : device.HardwareKey, device));
         }
 
         /// <summary>
@@ -3008,7 +3012,7 @@ namespace AdbTools.Windows
 
                     ScreenPowerState state = ScreenPowerState.Parse(result);
                     ScreenPowerWindow window = new ScreenPowerWindow(
-                        adbPath, device.SerialArg, device.ShowDeviceName, state, device.DeviceMark);
+                        adbPath, device.SerialArg, device.ShowDeviceName, state, device.DeviceMark, device);
 
                     // 非模态窗口：设备在打开时就固定下来，之后主界面切换选中也不会影响这次设置
                     ScreenPowerWindow.ShowSingle(window);
@@ -3016,6 +3020,48 @@ namespace AdbTools.Windows
                 err =>
                 {
                     operation.Fail("读取屏幕设置失败", device.ShowDeviceName, FirstLine(err), err);
+                    return true;
+                });
+        }
+
+        /// <summary>
+        /// 开发者选项：一次读回动画缩放、显示点按、指针位置与不保留活动，
+        /// 在独立窗口内修改并立即写入设备。读取完成后打开，避免窗口里先闪默认值。
+        /// </summary>
+        private void developerOptionsItem_Click(object sender, RoutedEventArgs e)
+        {
+            Device device = GetSelectedDevice();
+            if (device == null)
+            {
+                return;
+            }
+
+            string lockKey = DeveloperOptionsLockPrefix + device.DeviceMark;
+            OperationScope operation = OperationHub.Begin("读取开发者选项",
+                "正在读取 " + device.ShowDeviceName + " 的开发者选项",
+                device.ShowDeviceName, lockKey);
+            if (operation == null)
+            {
+                ReportOperationBusy("读取开发者选项", device.ShowDeviceName, lockKey, null);
+                return;
+            }
+
+            CmdExecutor.ExecuteCommandAndReturnAsync(
+                DeveloperOptionsState.BuildCommand(adbPath, device.SerialArg),
+                result =>
+                {
+                    operation.Succeed();
+
+                    DeveloperOptionsState state = DeveloperOptionsState.Parse(result);
+                    DeveloperOptionsWindow window = new DeveloperOptionsWindow(
+                        adbPath, device.SerialArg, device.ShowDeviceName, state, device.DeviceMark, device);
+
+                    // 非模态窗口：设备在打开时就固定下来，之后主界面切换选中也不会影响这次设置
+                    DeveloperOptionsWindow.ShowSingle(window);
+                },
+                err =>
+                {
+                    operation.Fail("读取开发者选项失败", device.ShowDeviceName, FirstLine(err), err);
                     return true;
                 });
         }
@@ -3345,7 +3391,7 @@ namespace AdbTools.Windows
             if (device == null) return;
 
             // SerialArg 已带引号，这里必须传原始序列号，否则会变成 ""序列号"" 导致 adb 找不到设备
-            new DeviceLogWindow(adbPath, device.DeviceMark, device.DeviceInfo, device.HardwareKey).Show();
+            new DeviceLogWindow(adbPath, device.DeviceMark, device.DeviceInfo, device.HardwareKey, device).Show();
         }
 
         private void captureCrashItem_Click(object sender, RoutedEventArgs e)
@@ -3501,7 +3547,7 @@ namespace AdbTools.Windows
             if (device == null) return;
 
             CommandWindow.ShowSingle(new CommandWindow(adbPath, device.DeviceMark, device.ShowDeviceName,
-                deviceAddressList.ToList()));
+                deviceAddressList.ToList(), device));
         }
 
         /// <summary>adb 服务状态：全局窗口，不依赖选中的设备，入口在「关于」菜单。</summary>
@@ -3556,12 +3602,23 @@ namespace AdbTools.Windows
             {
                 return;
             }
+
+            // 登记为后台任务：查询发布信息要走网络，期间主界面状态位显示「正在检查更新」，
+            // 结束无论成功失败都要收尾，避免状态位卡在处理中。
+            OperationScope operation = OperationHub.Begin("检查更新", "正在查询更新源的最新版本信息",
+                null, "check-update");
+            if (operation == null)
+            {
+                return;
+            }
+
             updateChecking = true;
 
             RequestJson.UpdateCheck(this,
                 githubReleases =>
                 {
                     updateChecking = false;
+                    operation.Succeed("检查更新完成");
                     UpdateVersion(githubReleases);
                 },
                 message =>
@@ -3571,10 +3628,12 @@ namespace AdbTools.Windows
                     {
                         // 已是最新版本：升级图标失去意义，直接隐藏
                         HideUpdateIcon();
+                        operation.Succeed("当前已是最新版本");
                         Dialogs.Show("当前已是最新版本 V" + App.Version + "。", "检查更新",
                             MessageBoxImage.Information, this);
                         return;
                     }
+                    operation.Fail("检查更新", "查询最新版本失败", "检查更新失败", message);
                     Dialogs.Show(message, "检查更新", MessageBoxImage.Warning, this);
                 });
         }

@@ -97,10 +97,15 @@ namespace AdbTools.Windows
         private bool _lastDropValid;
         private string _lastDropHint;
 
+        /// <summary>标题栏设备图标的数据源：设备类型轮廓与 ROOT 角标取自该设备。</summary>
+        public Device DeviceBadge { get; private set; }
+
         public ApkInstallWindow(IEnumerable<string> paths, Device device, string adbPath,
             Func<IEnumerable<Device>> deviceProvider = null)
         {
             InitializeComponent();
+
+            DeviceBadge = device;
 
             // 无边框窗口：标题栏可拖动，右侧关闭走正常关闭流程
             CustomWindowHelper.EnableTitleBarDrag(this, titleBar);

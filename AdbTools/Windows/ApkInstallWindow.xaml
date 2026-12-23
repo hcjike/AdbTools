@@ -274,14 +274,26 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
 
-                        <TextBlock Grid.Column="0" Text="安装应用" FontSize="15" FontWeight="SemiBold"
-                                   Foreground="#FF1F2937" VerticalAlignment="Center"/>
+                        <Grid Grid.Column="0" Style="{StaticResource DeviceBadgeHostStyle}"
+                              DataContext="{Binding DeviceBadge, RelativeSource={RelativeSource AncestorType=Window}}">
+                            <Border Style="{StaticResource DeviceBadgeBackStyle}"/>
+                            <Viewbox Width="22" Height="22">
+                                <Grid Width="16" Height="16">
+                                    <Path Style="{StaticResource DeviceBadgeGlyphFillStyle}"/>
+                                    <Path Style="{StaticResource DeviceBadgeGlyphStyle}"/>
+                                </Grid>
+                            </Viewbox>
+                            <Border Style="{StaticResource DeviceBadgeRootStyle}">
+                                <TextBlock Text="R" Foreground="White" FontSize="10.5" FontWeight="Bold"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                        </Grid>
 
-                        <TextBlock x:Name="deviceText" Grid.Column="1" Margin="12,0,12,0"
-                                   Foreground="#FF475569" FontSize="12.5" FontWeight="SemiBold"
-                                   HorizontalAlignment="Center" VerticalAlignment="Center"
-                                   TextTrimming="CharacterEllipsis"
-                                   ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+                        <StackPanel Grid.Column="1" Margin="10,0,12,0" VerticalAlignment="Center">
+                            <TextBlock Style="{StaticResource TitleBarTextStyle}" Text="安装应用"/>
+                            <TextBlock x:Name="deviceText" Style="{StaticResource TitleBarSubTextStyle}"
+                                       ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+                        </StackPanel>
 
                         <Border x:Name="deviceSdkChip" Grid.Column="2" Visibility="Collapsed"
                                 VerticalAlignment="Center" CornerRadius="4" Padding="7,1"

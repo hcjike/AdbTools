@@ -282,6 +282,78 @@
                 </Setter.Value>
             </Setter>
         </Style>
+
+        <!-- 顶栏下拉菜单行：深色浮层内使用，悬停提亮、不抢画面输入焦点 -->
+        <Style x:Key="TopMenuRowStyle" TargetType="{x:Type Button}">
+            <Setter Property="Foreground" Value="#FFF2F2F2" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Padding" Value="8,7" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="{x:Type Button}">
+                        <Border x:Name="bg" Background="{TemplateBinding Background}" CornerRadius="5"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Stretch" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="bg" Property="Background" Value="#FF33333C" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="bg" Property="Opacity" Value="0.55" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- 顶栏菜单开关行：右侧自绘方形勾选框，选中时显示蓝底白勾 -->
+        <Style x:Key="TopMenuToggleStyle" TargetType="{x:Type ToggleButton}">
+            <Setter Property="Foreground" Value="#FFF2F2F2" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Padding" Value="8,7" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="{x:Type ToggleButton}">
+                        <Border x:Name="bg" Background="{TemplateBinding Background}" CornerRadius="5"
+                                Padding="{TemplateBinding Padding}">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <ContentPresenter Grid.Column="0" HorizontalAlignment="Stretch" VerticalAlignment="Center" />
+                                <Border x:Name="checkBox" Grid.Column="1" Width="14" Height="14" Margin="12,0,0,0"
+                                        CornerRadius="3" BorderThickness="1" BorderBrush="#FF6B6B78"
+                                        Background="Transparent" VerticalAlignment="Center">
+                                    <Path x:Name="checkMark" Data="M2,6.4 L5,9.4 L10,3.4"
+                                          Stroke="#FFFFFFFF" StrokeThickness="1.8" Visibility="Collapsed"
+                                          StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
+                                </Border>
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="bg" Property="Background" Value="#FF33333C" />
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="checkBox" Property="Background" Value="#FF2A9FFF" />
+                                <Setter TargetName="checkBox" Property="BorderBrush" Value="#FF2A9FFF" />
+                                <Setter TargetName="checkMark" Property="Visibility" Value="Visible" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </Window.Resources>
 
     <Grid>
@@ -323,12 +395,39 @@
                        HorizontalAlignment="Left" VerticalAlignment="Center"/>
             <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center"
                         Margin="8,0,0,0">
-                <!-- 截屏：走设备端 screencap，按设备原始分辨率保存 PNG（与采集档位无关） -->
+                <!-- 剪贴板：浮层内发送电脑剪贴板到设备，或切换设备剪贴板自动同步到电脑 -->
+                <Button x:Name="_clipboardButton" Width="30" Height="22"
+                        Margin="0,0,6,0" Style="{StaticResource ToolIconButtonStyle}"
+                        UseLayoutRounding="True" SnapsToDevicePixels="True" Focusable="False"
+                        Click="ClipboardMenu_Click"
+                        ToolTip="剪贴板：发送电脑剪贴板，或同步设备剪贴板到电脑">
+                    <Viewbox Width="16" Height="16" Stretch="Uniform"
+                             HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <Grid Width="24" Height="24">
+                            <!-- 剪贴板板身：比旧图标更宽更高，与其他顶栏图标的视觉分量一致 -->
+                            <Rectangle Width="15" Height="16.6" RadiusX="2.2" RadiusY="2.2"
+                                       Stroke="#FFF2F2F2" StrokeThickness="1.7" Fill="Transparent"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center"
+                                       Margin="0,2,0,0" />
+                            <!-- 顶部夹子：深色填充压住板身上边框，形成经典剪贴板轮廓 -->
+                            <Rectangle Width="8.8" Height="4.2" RadiusX="1.6" RadiusY="1.6"
+                                       Stroke="#FFF2F2F2" StrokeThickness="1.7" Fill="#FF2A2A33"
+                                       HorizontalAlignment="Center" VerticalAlignment="Top"
+                                       Margin="0,1.8,0,0" />
+                            <!-- 板内文本行，说明这是剪贴板里的文字内容 -->
+                            <Path Data="M8,10.4 L16,10.4 M8,14 L16,14 M8,17.6 L13.4,17.6"
+                                  Stroke="#FFF2F2F2" StrokeThickness="1.5" Fill="Transparent"
+                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                        </Grid>
+                    </Viewbox>
+                </Button>
+
+                <!-- 截屏菜单：走设备端 screencap，按设备原始分辨率保存 PNG（与采集档位无关） -->
                 <Button x:Name="_shotButton" Width="30" Height="22"
                         Margin="0,0,6,0" Style="{StaticResource ToolIconButtonStyle}"
-                        UseLayoutRounding="True" SnapsToDevicePixels="True"
-                        Click="Screenshot_Click"
-                        ToolTip="截屏（设备原始分辨率 PNG）">
+                        UseLayoutRounding="True" SnapsToDevicePixels="True" Focusable="False"
+                        Click="ScreenshotMenu_Click"
+                        ToolTip="截屏：保存 PNG，或同时复制到剪贴板">
                     <!-- 16x16 与 30x22（含 1px 边框）配对：(28-16)/2=6、(20-16)/2=2，都是整数，避免半像素偏移 -->
                     <Viewbox Width="16" Height="16" Stretch="Uniform"
                              HorizontalAlignment="Center" VerticalAlignment="Center">
@@ -345,28 +444,6 @@
                             <Ellipse Width="3.3" Height="3.3" Stroke="#FFF2F2F2" StrokeThickness="1.5"
                                      Fill="Transparent"
                                      HorizontalAlignment="Center" VerticalAlignment="Center" />
-                        </Grid>
-                    </Viewbox>
-                </Button>
-
-                <!-- 截屏到剪贴板：同一套 screencap 流程，截图完成后把 PNG 放进剪贴板 -->
-                <Button x:Name="_shotClipboardButton" Width="30" Height="22"
-                        Margin="0,0,6,0" Style="{StaticResource ToolIconButtonStyle}"
-                        UseLayoutRounding="True" SnapsToDevicePixels="True"
-                        Click="ScreenshotToClipboard_Click"
-                        ToolTip="截屏并复制到剪贴板（文件仍会保存一份）">
-                    <Viewbox Width="16" Height="16" Stretch="Uniform"
-                             HorizontalAlignment="Center" VerticalAlignment="Center">
-                        <Grid Width="24" Height="24">
-                            <!-- 剪贴板纸张 -->
-                            <Rectangle Width="11" Height="14" RadiusX="1.4" RadiusY="1.4"
-                                       Stroke="#FFF2F2F2" StrokeThickness="1.5" Fill="Transparent"
-                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
-                            <!-- 顶部夹子 -->
-                            <Rectangle Width="5.6" Height="3.4" RadiusX="1" RadiusY="1"
-                                       Stroke="#FFF2F2F2" StrokeThickness="1.5" Fill="#FF2A2A33"
-                                       HorizontalAlignment="Center" VerticalAlignment="Top"
-                                       Margin="0,2.2,0,0" />
                         </Grid>
                     </Viewbox>
                 </Button>
@@ -427,6 +504,62 @@
                 </Button>
             </StackPanel>
         </Grid>
+
+        <!-- 截屏菜单浮层：贴在截屏按钮下方，点击外部自动收起 -->
+        <Popup x:Name="_shotPopup" PlacementTarget="{Binding ElementName=_shotButton}"
+               Placement="Bottom" VerticalOffset="2" StaysOpen="False" AllowsTransparency="True"
+               PopupAnimation="Fade" Focusable="False" Closed="ShotPopup_Closed">
+            <Border Background="#FF23232A" BorderBrush="#FF3F3F46" BorderThickness="1"
+                    CornerRadius="6" Padding="4" Margin="0,2,6,6" MinWidth="236">
+                <StackPanel>
+                    <Button x:Name="_shotRow" Style="{StaticResource TopMenuRowStyle}"
+                            Click="ScreenshotRow_Click">
+                        <StackPanel>
+                            <TextBlock Text="截屏" Foreground="#FFF2F2F2" FontSize="12" />
+                            <TextBlock Text="按设备原始分辨率保存 PNG" Foreground="#FF9CA3AF"
+                                       FontSize="11" Margin="0,2,0,0" />
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="_shotClipboardRow" Style="{StaticResource TopMenuRowStyle}"
+                            Click="ScreenshotToClipboardRow_Click">
+                        <StackPanel>
+                            <TextBlock Text="截屏并复制到剪贴板" Foreground="#FFF2F2F2" FontSize="12" />
+                            <TextBlock Text="文件仍会保存一份，同时把图片放进剪贴板" Foreground="#FF9CA3AF"
+                                       FontSize="11" Margin="0,2,0,0" />
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+            </Border>
+        </Popup>
+
+        <!-- 剪贴板菜单浮层：贴在剪贴板按钮下方，点击外部自动收起 -->
+        <Popup x:Name="_clipboardPopup" PlacementTarget="{Binding ElementName=_clipboardButton}"
+               Placement="Bottom" VerticalOffset="2" StaysOpen="False" AllowsTransparency="True"
+               PopupAnimation="Fade" Focusable="False" Closed="ClipboardPopup_Closed">
+            <Border Background="#FF23232A" BorderBrush="#FF3F3F46" BorderThickness="1"
+                    CornerRadius="6" Padding="4" Margin="0,2,6,6" MinWidth="236">
+                <StackPanel>
+                    <Button x:Name="_clipboardSendRow" Style="{StaticResource TopMenuRowStyle}"
+                            Click="ClipboardSendRow_Click">
+                        <StackPanel>
+                            <TextBlock Text="发送电脑剪贴板到设备" Foreground="#FFF2F2F2" FontSize="12" />
+                            <TextBlock Text="通过设备剪贴板粘贴到当前光标，等同按 Ctrl+V" Foreground="#FF9CA3AF"
+                                       FontSize="11" Margin="0,2,0,0" />
+                        </StackPanel>
+                    </Button>
+                    <ToggleButton x:Name="_clipboardSyncToggle" Style="{StaticResource TopMenuToggleStyle}"
+                                  Click="ClipboardSyncToggle_Click">
+                        <StackPanel>
+                            <TextBlock Text="设备剪贴板同步到电脑" Foreground="#FFF2F2F2" FontSize="12" />
+                            <TextBlock x:Name="_clipboardSyncHintText" Foreground="#FF9CA3AF"
+                                       FontSize="11" Margin="0,2,0,0" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </ToggleButton>
+                    <TextBlock x:Name="_clipboardSupportHint" Margin="8,5,8,4" FontSize="11"
+                               Foreground="#FF9CA3AF" TextWrapping="Wrap" Visibility="Collapsed" />
+                </StackPanel>
+            </Border>
+        </Popup>
 
         <!-- 画面：等比填充在手机外框内部，外框尺寸随窗口缩放同步调整 -->
         <Grid x:Name="_screenHost" Grid.Row="1" SizeChanged="RemoteScreen_SizeChanged">

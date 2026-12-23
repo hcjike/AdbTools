@@ -125,18 +125,20 @@
                     <Grid Margin="16,14" Background="Transparent"
                           MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
                         <StackPanel Orientation="Horizontal">
-                            <Border Width="34" Height="34" CornerRadius="9" Background="#FFFEF3C7"
-                                    VerticalAlignment="Center">
-                                <TextBlock Text="!" FontSize="19" FontWeight="Bold" Foreground="#FFB45309"
-                                           HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,-2,0,0" />
+                            <Border Style="{StaticResource TitleBadgeStyle}" VerticalAlignment="Center">
+                                <Viewbox Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                    <Path Data="M8,2.5 L14,13 H2 Z M8,6.5 V9.5 M8,11.2 H8.02"
+                                          Stroke="White" StrokeThickness="1.6" Fill="Transparent"
+                                          StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
+                                </Viewbox>
                             </Border>
-                            <StackPanel Margin="12,0,0,0" VerticalAlignment="Center">
-                                <TextBlock x:Name="titleText" FontSize="15.5" FontWeight="SemiBold"
-                                           Foreground="#FF1F2937" TextWrapping="Wrap" />
-                                <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
-                                    <TextBlock x:Name="directionText" FontSize="12" Foreground="#FF4B5563" />
-                                    <TextBlock Text=" · " FontSize="12" Foreground="#FF9CA3AF" />
-                                    <TextBlock x:Name="subtitleText" FontSize="12" Foreground="#FF4B5563" />
+                            <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
+                                <TextBlock x:Name="titleText" Style="{StaticResource TitleBarTextStyle}"
+                                           TextWrapping="Wrap" />
+                                <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
+                                    <TextBlock x:Name="directionText" Style="{StaticResource TitleBarSubTextStyle}" />
+                                    <TextBlock Text=" · " Style="{StaticResource TitleBarSubTextStyle}" />
+                                    <TextBlock x:Name="subtitleText" Style="{StaticResource TitleBarSubTextStyle}" />
                                 </StackPanel>
                             </StackPanel>
                         </StackPanel>

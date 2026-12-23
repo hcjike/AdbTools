@@ -1,4 +1,5 @@
 using AdbTools.Common;
+using AdbTools.bean;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -93,13 +94,17 @@ namespace AdbTools.Windows
         private readonly ObservableCollection<PortForwardEntry> _entries = new ObservableCollection<PortForwardEntry>();
         private bool _busy;
 
+        /// <summary>标题栏设备图标的数据源：设备类型轮廓与 ROOT 角标取自该设备。</summary>
+        public Device DeviceBadge { get; set; }
+
         private static readonly Dictionary<string, PortForwardWindow> openWindows =
             new Dictionary<string, PortForwardWindow>();
 
-        public PortForwardWindow(string adbPath, string serial, string deviceName, string deviceKey)
+        public PortForwardWindow(string adbPath, string serial, string deviceName, string deviceKey, Device device = null)
         {
             InitializeComponent();
 
+            DeviceBadge = device;
             _adbPath = adbPath;
             _serial = serial;
             _deviceName = deviceName;

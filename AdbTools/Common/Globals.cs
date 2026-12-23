@@ -317,6 +317,7 @@ namespace AdbTools.Common
             private static string _FILE_SORT_KEY;
             private static string _FILE_SORT_ASC;
             private static string _LOG_WRAP_LINES;
+            private static string _REMOTE_CLIPBOARD_SYNC;
             private static string _WINDOW_TOPMOST;
             private static string _COMMAND_TIMEOUT_SECONDS;
             private static string _APP_CACHE_RETENTION_DAYS;
@@ -545,6 +546,15 @@ namespace AdbTools.Common
             {
                 get => GetBool(ref _LOG_WRAP_LINES, "LOG_WRAP_LINES", false);
                 set => SetValue("LOG_WRAP_LINES", value ? "true" : "false", v => _LOG_WRAP_LINES = v);
+            }
+
+            /// <summary>
+            /// 远程控制时是否把设备复制的文本同步到电脑剪贴板（默认开启），下次打开沿用
+            /// </summary>
+            public static bool REMOTE_CLIPBOARD_SYNC
+            {
+                get => GetBool(ref _REMOTE_CLIPBOARD_SYNC, "REMOTE_CLIPBOARD_SYNC", true);
+                set => SetValue("REMOTE_CLIPBOARD_SYNC", value ? "true" : "false", v => _REMOTE_CLIPBOARD_SYNC = v);
             }
 
             /// <summary>

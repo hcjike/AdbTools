@@ -259,9 +259,15 @@ namespace AdbTools.Windows
         /// <summary>窗口内轻提示的自动隐藏计时器。</summary>
         private DispatcherTimer _toastTimer;
 
-        public DeviceLogWindow(string adbPath, string serial, string deviceName, string deviceKey = null)
+        /// <summary>标题栏设备图标的数据源：设备类型轮廓与 ROOT 角标取自该设备。</summary>
+        public Device DeviceBadge { get; set; }
+
+        public DeviceLogWindow(string adbPath, string serial, string deviceName, string deviceKey = null,
+            Device device = null)
         {
             InitializeComponent();
+
+            DeviceBadge = device;
 
             // 无边框窗口：统一自绘圆角/阴影/边缘缩放，最大化限制在系统工作区
             CustomWindowHelper.EnableCustomChrome(this, chromeRoot, chromeContent, titleBar,
@@ -276,6 +282,9 @@ namespace AdbTools.Windows
             _deviceKey = AppDeviceKey.Normalize(
                 string.IsNullOrEmpty(deviceKey) ? serial : deviceKey);
             Title = string.IsNullOrEmpty(deviceName) ? "设备日志" : "设备日志 - " + deviceName;
+            deviceText.Text = !string.IsNullOrWhiteSpace(DeviceBadge == null ? null : DeviceBadge.ShowDeviceName)
+                ? DeviceBadge.ShowDeviceName
+                : deviceName ?? string.Empty;
 
             logList.ItemsSource = _visible;
 

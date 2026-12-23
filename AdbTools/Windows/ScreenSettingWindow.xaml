@@ -31,12 +31,31 @@
                         SnapsToDevicePixels="True">
                     <Grid Margin="14,8,8,8" Background="Transparent"
                           MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
-                        <TextBlock x:Name="titleText" FontSize="15" FontWeight="SemiBold"
-                                   Foreground="#FF1F2937" VerticalAlignment="Center"
-                                   TextTrimming="CharacterEllipsis" Margin="0,0,32,0"/>
-                        <Button x:Name="closeButton" Style="{StaticResource WindowCloseButton}"
-                                HorizontalAlignment="Right" VerticalAlignment="Center"
-                                ToolTip="关闭" Click="closeButton_Click">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <Grid Grid.Column="0" Style="{StaticResource DeviceBadgeHostStyle}"
+                              DataContext="{Binding DeviceBadge, RelativeSource={RelativeSource AncestorType=Window}}">
+                            <Border Style="{StaticResource DeviceBadgeBackStyle}"/>
+                            <Viewbox Width="22" Height="22">
+                                <Grid Width="16" Height="16">
+                                    <Path Style="{StaticResource DeviceBadgeGlyphFillStyle}"/>
+                                    <Path Style="{StaticResource DeviceBadgeGlyphStyle}"/>
+                                </Grid>
+                            </Viewbox>
+                            <Border Style="{StaticResource DeviceBadgeRootStyle}">
+                                <TextBlock Text="R" Foreground="White" FontSize="10.5" FontWeight="Bold"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                        </Grid>
+                        <StackPanel Grid.Column="1" Margin="10,0,32,0" VerticalAlignment="Center">
+                            <TextBlock x:Name="titleText" Style="{StaticResource TitleBarTextStyle}"/>
+                            <TextBlock x:Name="subtitleText" Style="{StaticResource TitleBarSubTextStyle}"/>
+                        </StackPanel>
+                        <Button x:Name="closeButton" Grid.Column="2" Style="{StaticResource WindowCloseButton}"
+                                VerticalAlignment="Center" ToolTip="关闭" Click="closeButton_Click">
                             <Path Style="{StaticResource WindowIconClose}"/>
                         </Button>
                     </Grid>
