@@ -62,6 +62,8 @@ namespace AdbTools.FileBrowser
         }
 
         private readonly DeviceFileService _service;
+        /// <summary>跨设备发送期间的目标设备服务，供取消与关闭窗口时一并中止。</summary>
+        private DeviceFileService _sendTargetService;
         private readonly string _deviceName;
         private readonly string _serial;
         private readonly string _adbPath;
@@ -432,6 +434,8 @@ namespace AdbTools.FileBrowser
 
             _cancelRequested = true;
             _service.Cancel();
+            DeviceFileService sendTarget = _sendTargetService;
+            if (sendTarget != null) sendTarget.Cancel();
         }
 
         private void Window_Closed(object sender, EventArgs e)
@@ -2470,11 +2474,380 @@ namespace AdbTools.FileBrowser
             {
                 _cancelRequested = true;
                 _service.Cancel();
+                DeviceFileService sendTarget = _sendTargetService;
+                if (sendTarget != null) sendTarget.Cancel();
                 return ConflictAction.Skip;
             }
 
             if (dialog.ApplyToAll) _conflictAll = dialog.Action;
             return dialog.Action;
+        }
+
+        /// <summary>获取所有其它已连接设备：按 adb 序列号排除当前设备自己。</summary>
+        private List<Device> GetSendTargetDevices()
+        {
+            var result = new List<Device>();
+            List<Device> connected = App.MainWindowInstance?.GetTrayDevices();
+            if (connected == null) return result;
+            foreach (Device device in connected)
+            {
+                if (device == null || string.IsNullOrEmpty(device.DeviceMark)) continue;
+                if (string.Equals(device.DeviceMark, _serial, StringComparison.Ordinal)) continue;
+                result.Add(device);
+            }
+            return result;
+        }
+
+        private void PopulateSendToDeviceMenu(List<Device> devices)
+        {
+            ctxSendToDeviceMenuItem.Items.Clear();
+            if (devices.Count == 0)
+            {
+                ctxSendToDeviceMenuItem.Items.Add(new MenuItem
+                {
+                    Header = "（无其它已连接设备）",
+                    IsEnabled = false
+                });
+                return;
+            }
+
+            Geometry phoneIcon = TryFindResource("IconDevicePhone") as Geometry;
+            foreach (Device device in devices)
+            {
+                Device target = device;
+                string serial = target.DeviceMark;
+                string name = string.IsNullOrEmpty(target.ShowDeviceName) ? serial : target.ShowDeviceName;
+                var item = new MenuItem { Header = name, ToolTip = serial };
+                if (phoneIcon != null) MenuIcon.SetData(item, phoneIcon);
+                item.Click += (s, e) => Dispatcher.BeginInvoke(new Action(() => SendToDevice(target)));
+                ctxSendToDeviceMenuItem.Items.Add(item);
+            }
+        }
+
+        /// <summary>右键「发送到设备」：先选目标设备，再用轻型文件夹选择器选目标文件夹。</summary>
+        private void SendToDevice(Device target)
+        {
+            if (_busy || _inPackageList || target == null || string.IsNullOrEmpty(target.DeviceMark)) return;
+            string targetSerial = target.DeviceMark;
+            string targetName = string.IsNullOrEmpty(target.ShowDeviceName) ? targetSerial : target.ShowDeviceName;
+            List<DeviceFileEntry> selected = SelectedEntries()
+                .Where(o => o.Package == null && !string.IsNullOrEmpty(o.FullPath))
+                .ToList();
+            if (selected.Count == 0)
+            {
+                SetStatus("请选择要发送的文件或文件夹");
+                return;
+            }
+
+            var picker = new FolderPickerWindow(_adbPath, targetSerial, targetName, target,
+                _deviceName, selected.Count) { Owner = this };
+            if (picker.ShowDialog() != true || string.IsNullOrEmpty(picker.SelectedPath)) return;
+            RunSendToDevice(targetSerial, targetName, selected, picker.SelectedPath);
+        }
+
+        /// <summary>
+        /// 跨设备发送：源设备 pull 到 PC 临时目录，再 push 到目标设备用户选定的文件夹。
+        /// ADB 没有设备间直连，必然经 PC 中转；两段都复用 DeviceFileService 的传输与冲突处理。
+        /// </summary>
+        private void RunSendToDevice(string targetSerial, string targetName,
+            List<DeviceFileEntry> entries, string targetFolder)
+        {
+            if (_busy || entries == null || entries.Count == 0 || string.IsNullOrEmpty(targetFolder)) return;
+
+            const string action = "发送到设备";
+            _busy = true;
+            _cancelRequested = false;
+            _conflictAll = null;
+            _lastProgressTick = unchecked(Environment.TickCount - 1000);
+            SetBusyUi(true, action + "中 · " + targetName);
+            SetProgressBusy(true);
+
+            DeviceFileService sourceService = _service;
+            var targetService = new DeviceFileService(_adbPath, targetSerial);
+            _sendTargetService = targetService;
+
+            var thread = new Thread(() =>
+            {
+                string tempRoot = Path.Combine(Path.GetTempPath(),
+                    "AdbTools-SendToDevice-" + Guid.NewGuid().ToString("N"));
+                var stats = new TransferStats();
+                var failed = new List<string>();
+                var uploadGroups = new List<SendDownloadGroup>();
+                bool cancelled;
+
+                try
+                {
+                    Directory.CreateDirectory(tempRoot);
+                    sourceService.BeginBatch();
+                    sourceService.ResolveConflict = null;
+                    sourceService.Progress = text => UpdateStatus(action + "中 · 读取源 · " + text);
+
+                    // 阶段1：扫描源设备上的选中项，下载到 PC 临时目录
+                    UpdateStatus(action + "中 · 读取源…");
+                    var downloadGroups = new List<SendDownloadGroup>();
+                    foreach (DeviceFileEntry entry in entries)
+                    {
+                        if (_cancelRequested) break;
+                        string localPath = Path.Combine(tempRoot, entry.Name);
+                        string scanError;
+                        List<TransferEntry> part = sourceService.Scan(false, localPath, entry.FullPath, out scanError);
+                        if (!string.IsNullOrEmpty(scanError))
+                        {
+                            failed.Add(entry.Name + "：" + scanError);
+                            continue;
+                        }
+                        downloadGroups.Add(new SendDownloadGroup
+                        {
+                            Name = entry.Name,
+                            LocalPath = localPath,
+                            Entries = part
+                        });
+                    }
+
+                    var allDownload = downloadGroups.SelectMany(o => o.Entries).ToList();
+                    stats.Total = allDownload.Count;
+                    stats.TotalFiles = allDownload.Count(o => !o.IsDirectory);
+                    stats.TotalDirs = stats.Total - stats.TotalFiles;
+                    stats.Failed = failed.Count;
+                    UpdateProgressTotal(stats.Total);
+
+                    foreach (SendDownloadGroup group in downloadGroups)
+                    {
+                        if (_cancelRequested) break;
+                        bool groupOk = true;
+                        foreach (TransferEntry te in group.Entries)
+                        {
+                            if (_cancelRequested) break;
+                            string name = Path.GetFileName(te.LocalPath);
+                            string message;
+                            TransferOutcome outcome = sourceService.TransferFile(te, out message);
+                            if (te.IsDirectory) { stats.Done++; stats.DoneDirs++; }
+                            else { stats.Done++; stats.DoneFiles++; }
+                            if (outcome == TransferOutcome.Failed)
+                            {
+                                failed.Add(name + "：" + message);
+                                stats.Failed = failed.Count;
+                                groupOk = false;
+                            }
+                            ReportProgress(action, name, stats);
+                        }
+                        if (groupOk && !_cancelRequested) uploadGroups.Add(group);
+                    }
+
+                    // 阶段2：把临时目录里的完整副本上传到目标设备选定文件夹
+                    if (!_cancelRequested && uploadGroups.Count > 0)
+                    {
+                        targetService.BeginBatch();
+                        targetService.ResolveConflict = info =>
+                        {
+                            if (info != null)
+                            {
+                                // 发送是设备到设备，经 PC 中转，弹窗不应显示成「上传 电脑端 → 设备端」
+                                info.IsDeviceToDevice = true;
+                                info.IsMove = false;
+
+                                // 把中转用的本地临时路径还原成源设备真实路径，便于核对
+                                string relative = info.SourcePath;
+                                if (!string.IsNullOrEmpty(relative))
+                                {
+                                    string prefix = tempRoot.TrimEnd('\\', '/') + Path.DirectorySeparatorChar;
+                                    if (relative.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                                        relative = relative.Substring(prefix.Length);
+                                    int firstSep = relative.IndexOfAny(new[] { '\\', '/' });
+                                    string topName = firstSep >= 0 ? relative.Substring(0, firstSep) : relative;
+                                    string rest = firstSep >= 0
+                                        ? relative.Substring(firstSep + 1).Replace('\\', '/') : string.Empty;
+                                    DeviceFileEntry sourceEntry = entries.FirstOrDefault(o =>
+                                        string.Equals(o.Name, topName, StringComparison.OrdinalIgnoreCase));
+                                    if (sourceEntry != null)
+                                    {
+                                        info.SourcePath = string.IsNullOrEmpty(rest)
+                                            ? sourceEntry.FullPath
+                                            : DeviceFileService.JoinDevicePath(sourceEntry.FullPath, rest);
+                                        if (!sourceEntry.IsDirectory)
+                                        {
+                                            info.SourceSize = sourceEntry.Size;
+                                            if (sourceEntry.Modified != DateTime.MinValue)
+                                                info.SourceModified = sourceEntry.Modified;
+                                        }
+                                    }
+                                }
+                            }
+                            try
+                            {
+                                return Dispatcher.Invoke(new Func<ConflictAction>(() => AskConflict(info)));
+                            }
+                            catch (Exception)
+                            {
+                                return ConflictAction.Skip;
+                            }
+                        };
+                        targetService.Progress = text =>
+                            UpdateStatus(action + "中 · 写入 " + targetName + " · " + text);
+
+                        var uploadStats = new TransferStats();
+                        var uploadEntries = new List<TransferEntry>();
+                        UpdateStatus(action + "中 · 统计目标…");
+                        foreach (SendDownloadGroup group in uploadGroups)
+                        {
+                            if (_cancelRequested) break;
+                            string devicePath = DeviceFileService.JoinDevicePath(targetFolder, group.Name);
+                            string scanError;
+                            List<TransferEntry> part = targetService.Scan(true, group.LocalPath, devicePath, out scanError);
+                            if (!string.IsNullOrEmpty(scanError))
+                            {
+                                failed.Add(group.Name + "：" + scanError);
+                                continue;
+                            }
+                            uploadEntries.AddRange(part);
+                        }
+
+                        uploadStats.Total = uploadEntries.Count;
+                        uploadStats.TotalFiles = uploadEntries.Count(o => !o.IsDirectory);
+                        uploadStats.TotalDirs = uploadStats.Total - uploadStats.TotalFiles;
+                        uploadStats.Failed = failed.Count;
+                        UpdateProgressTotal(uploadStats.Total);
+
+                        foreach (TransferEntry te in uploadEntries)
+                        {
+                            if (_cancelRequested) break;
+                            string name = Path.GetFileName(te.LocalPath);
+                            string message;
+                            TransferOutcome outcome = targetService.TransferFile(te, out message);
+
+                            if (te.IsDirectory)
+                            {
+                                if (_cancelRequested) break;
+                                if (outcome == TransferOutcome.Failed)
+                                {
+                                    failed.Add(name + "：" + message);
+                                    uploadStats.Failed = failed.Count;
+                                }
+                                else if (te.TargetExisted) uploadStats.ExistedDirectories++;
+                                else uploadStats.AddedDirectories++;
+                                uploadStats.Done++;
+                                uploadStats.DoneDirs++;
+                                ReportProgress(action, name, uploadStats);
+                                continue;
+                            }
+
+                            if (_cancelRequested) break;
+                            uploadStats.Done++;
+                            uploadStats.DoneFiles++;
+                            if (outcome == TransferOutcome.Skipped) uploadStats.Skipped++;
+                            else if (outcome == TransferOutcome.Overwritten) uploadStats.Overwritten++;
+                            else if (outcome == TransferOutcome.KeptBoth) uploadStats.KeptBoth++;
+                            else if (outcome == TransferOutcome.Success) uploadStats.Added++;
+                            else if (outcome == TransferOutcome.Failed)
+                            {
+                                failed.Add(name + "：" + message);
+                                uploadStats.Failed = failed.Count;
+                            }
+                            ReportProgress(action, name, uploadStats);
+                        }
+                        stats = uploadStats;
+                    }
+                }
+                finally
+                {
+                    sourceService.Progress = null;
+                    sourceService.ResolveConflict = null;
+                    targetService.Progress = null;
+                    targetService.ResolveConflict = null;
+                    _sendTargetService = null;
+                    try
+                    {
+                        if (Directory.Exists(tempRoot)) Directory.Delete(tempRoot, true);
+                    }
+                    catch (Exception)
+                    {
+                        // 临时目录清理失败不影响本次发送结果
+                    }
+                }
+
+                cancelled = _cancelRequested;
+                var finalStats = stats;
+                var finalFailed = failed;
+
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    if (_closed) return;
+                    _busy = false;
+                    _cancelRequested = false;
+                    _conflictAll = null;
+                    SetBusyUi(false, null);
+                    SetProgressBusy(false);
+
+                    string progress;
+                    if (finalStats.TotalFiles + finalStats.TotalDirs > 0)
+                    {
+                        var parts = new List<string>();
+                        if (finalStats.TotalFiles > 0)
+                            parts.Add("文件 " + finalStats.DoneFiles + "/" + finalStats.TotalFiles);
+                        if (finalStats.TotalDirs > 0)
+                            parts.Add("文件夹 " + finalStats.DoneDirs + "/" + finalStats.TotalDirs);
+                        progress = string.Join("，", parts);
+                    }
+                    else
+                    {
+                        progress = finalStats.Total > 0 ? finalStats.Done + "/" + finalStats.Total : "无可传项目";
+                    }
+
+                    string summary = (cancelled ? action + "已取消" : action + "完成")
+                        + "（" + progress + "）· " + targetName;
+                    var added = new List<string>();
+                    if (finalStats.Added > 0) added.Add("新增 " + finalStats.Added + " 个文件");
+                    if (finalStats.AddedDirectories > 0) added.Add("新建 " + finalStats.AddedDirectories + " 个文件夹");
+                    if (added.Count > 0) summary += "，" + string.Join("、", added);
+                    if (finalStats.ExistedDirectories > 0)
+                        summary += "，" + finalStats.ExistedDirectories + " 个文件夹已存在";
+                    if (finalStats.Overwritten > 0) summary += "，已覆盖 " + finalStats.Overwritten + " 个文件";
+                    if (finalStats.KeptBoth > 0) summary += "，已重命名 " + finalStats.KeptBoth + " 个文件";
+                    if (finalStats.Skipped > 0) summary += "，已跳过 " + finalStats.Skipped + " 个文件";
+                    if (finalStats.Failed > 0) summary += "，失败 " + finalStats.Failed + " 项";
+                    SetStatus(summary);
+
+                    if (finalFailed.Count > 0)
+                    {
+                        Dialogs.Show(
+                            "以下项目" + action + "失败：\r\n\r\n" + string.Join("\r\n", finalFailed.Take(10)),
+                            "提示", MessageBoxImage.Warning, this);
+                    }
+                    else
+                    {
+                        ShowActionTip(summary, true);
+                    }
+
+                    if (!_inPackageList) Navigate(_currentPath);
+
+                    FileBrowserWindow targetWindow;
+                    lock (OpenWindows)
+                    {
+                        OpenWindows.TryGetValue(targetSerial, out targetWindow);
+                    }
+                    if (targetWindow != null && !targetWindow._closed)
+                    {
+                        targetWindow.Dispatcher.BeginInvoke(new Action(() =>
+                        {
+                            if (!targetWindow._closed && !targetWindow._busy && !targetWindow._inPackageList)
+                                targetWindow.Navigate(targetWindow._currentPath);
+                        }));
+                    }
+                }));
+            })
+            {
+                IsBackground = true,
+                Name = "send-to-device"
+            };
+            thread.Start();
+        }
+
+        /// <summary>发送阶段里一个选中项对应的下载分组。</summary>
+        private sealed class SendDownloadGroup
+        {
+            public string Name;
+            public string LocalPath;
+            public List<TransferEntry> Entries;
         }
 
         /// <summary>进度条切到不确定态（扫描、run-as 整目录传输时用）。</summary>
@@ -2601,6 +2974,8 @@ namespace AdbTools.FileBrowser
 
             _cancelRequested = true;
             _service.Cancel();
+            DeviceFileService sendTarget = _sendTargetService;
+            if (sendTarget != null) sendTarget.Cancel();
             SetStatus("正在取消…");
         }
 
@@ -4676,6 +5051,20 @@ namespace AdbTools.FileBrowser
             List<DeviceFileEntry> menuSelection = fileList.SelectedItems == null
                 ? new List<DeviceFileEntry>()
                 : fileList.SelectedItems.Cast<DeviceFileEntry>().ToList();
+
+            // 发送到设备：二级菜单列出所有其它已连接设备（按序列号排除自己），
+            // 只作用于有真实路径的选中项，不做跨设备复制 / 剪切
+            List<Device> sendTargets = GetSendTargetDevices();
+            bool canSendToDevice = idle && fileMode && menuSelection.Count > 0
+                && CanClipboardSelection(menuSelection)
+                && !menuSelection.Any(o => o.Package != null);
+            ctxSendToDeviceMenuItem.Visibility = canSendToDevice
+                ? Visibility.Visible : Visibility.Collapsed;
+            ctxSendToDeviceMenuItem.IsEnabled = canSendToDevice && sendTargets.Count > 0;
+            ctxSendToDeviceMenuItem.ToolTip = sendTargets.Count > 0
+                ? "把选中的 " + menuSelection.Count + " 项发送到其它已连接设备"
+                : "当前没有其它已连接设备";
+            PopulateSendToDeviceMenu(sendTargets);
 
             // 收藏夹按当前设备保存，只记录位置，不复制或改动设备文件
             bool favoriteFolderAvailable = folderOps;
