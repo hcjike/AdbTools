@@ -124,22 +124,25 @@
                         SnapsToDevicePixels="True">
                     <Grid Margin="16,14" Background="Transparent"
                           MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
-                        <StackPanel Orientation="Horizontal">
-                            <Border Style="{StaticResource TitleBadgeStyle}" VerticalAlignment="Center">
-                                <Viewbox Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                    <Path Data="M8,2.5 L14,13 H2 Z M8,6.5 V9.5 M8,11.2 H8.02"
-                                          Stroke="White" StrokeThickness="1.6" Fill="Transparent"
-                                          StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
-                                </Viewbox>
-                            </Border>
-                            <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
-                                <TextBlock x:Name="titleText" Style="{StaticResource TitleBarTextStyle}"
-                                           TextWrapping="Wrap" />
-                                <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
-                                    <TextBlock x:Name="directionText" Style="{StaticResource TitleBarSubTextStyle}" />
-                                    <TextBlock Text=" · " Style="{StaticResource TitleBarSubTextStyle}" />
-                                    <TextBlock x:Name="subtitleText" Style="{StaticResource TitleBarSubTextStyle}" />
-                                </StackPanel>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Border Grid.Column="0" Style="{StaticResource TitleBadgeStyle}"
+                                VerticalAlignment="Center" HorizontalAlignment="Center">
+                            <Viewbox Width="18" Height="18" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <Path Data="M8,2.5 L14,13 H2 Z M8,6.5 V9.5 M8,11.2 H8.02"
+                                      Stroke="White" StrokeThickness="1.6" Fill="Transparent"
+                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
+                            </Viewbox>
+                        </Border>
+                        <StackPanel Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center">
+                            <TextBlock x:Name="titleText" Style="{StaticResource TitleBarTextStyle}"
+                                       TextWrapping="Wrap" />
+                            <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
+                                <TextBlock x:Name="directionText" Style="{StaticResource TitleBarSubTextStyle}" />
+                                <TextBlock Text=" · " Style="{StaticResource TitleBarSubTextStyle}" />
+                                <TextBlock x:Name="subtitleText" Style="{StaticResource TitleBarSubTextStyle}" />
                             </StackPanel>
                         </StackPanel>
                     </Grid>

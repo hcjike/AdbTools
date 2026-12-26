@@ -1004,6 +1004,8 @@
                                   common:MenuIcon.Data="{StaticResource IconOpenExternal}"/>
                         <MenuItem x:Name="ctxDownloadMenuItem" Header="下载到电脑" Click="download_Click"
                                   common:MenuIcon.Data="{StaticResource IconDownload}"/>
+                        <MenuItem x:Name="ctxSendToDeviceMenuItem" Header="发送到设备"
+                                  common:MenuIcon.Data="{StaticResource IconRemote}"/>
                         <Separator x:Name="ctxSepFileOps"/>
                         <MenuItem x:Name="ctxFolderGroupMenuItem"
                                   Style="{StaticResource UserMenuHintItemStyle}"
