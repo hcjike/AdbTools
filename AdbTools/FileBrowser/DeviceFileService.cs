@@ -270,7 +270,7 @@ namespace AdbTools.FileBrowser
             string output = RunShellRaw(listCommand, 15000, out error);
             if (output == null)
             {
-                error = ErrorText.Describe(error, "读取目录失败");
+                error = ErrorText.Describe(error, L.Get("S0671"));
                 return new List<DeviceFileEntry>();
             }
 
@@ -490,8 +490,8 @@ namespace AdbTools.FileBrowser
                 {
                     Kind = StorageRootKind.Internal,
                     Path = "/sdcard",
-                    DisplayName = "内部存储",
-                    Detail = "内部共享存储 /sdcard"
+                    DisplayName = L.Get("S0722"),
+                    Detail = L.Get("S2550")
                 }
             };
 
@@ -663,7 +663,7 @@ namespace AdbTools.FileBrowser
 
             bool usb = flags.IndexOf("USB", StringComparison.OrdinalIgnoreCase) >= 0;
             StorageRootKind kind = usb ? StorageRootKind.UsbDrive : StorageRootKind.SdCard;
-            string prefix = usb ? "U 盘" : "SD 卡";
+            string prefix = usb ? L.Get("S1047") : L.Get("S1048");
 
             // 优先用文件系统卷标，没有再用磁盘标签，都没有就落到 UUID
             string name = volume.FsLabel.Length > 0 ? volume.FsLabel
@@ -708,7 +708,7 @@ namespace AdbTools.FileBrowser
                     Kind = StorageRootKind.External,
                     Path = path,
                     Id = name,
-                    DisplayName = "外置存储 " + name,
+                    DisplayName = L.Get("S1049") + " " + name,
                     Detail = path
                 });
             }
@@ -907,7 +907,7 @@ namespace AdbTools.FileBrowser
             // 每次调用都会把用户刚发出的取消请求抹掉，取消要等到整批结束才生效。
             if (_cancelled)
             {
-                message = "已取消";
+                message = L.Get("S1050");
                 return false;
             }
 
@@ -1023,7 +1023,7 @@ namespace AdbTools.FileBrowser
                         }
                         catch (Exception ex)
                         {
-                            message = "本地已存在同名文件，且无法删除：" + ex.Message;
+                            message = L.Get("S1051") + ex.Message;
                             return false;
                         }
                     }
@@ -1049,7 +1049,7 @@ namespace AdbTools.FileBrowser
                 {
                     if (Directory.Exists(trimmed))
                     {
-                        message = "目标位置已存在同名文件夹，无法写入同名文件";
+                        message = L.Get("S1052");
                         return false;
                     }
                     if (File.Exists(trimmed)) File.Delete(trimmed);
@@ -1057,7 +1057,7 @@ namespace AdbTools.FileBrowser
                     return true;
                 }
 
-                message = "下载失败：没有取回任何内容";
+                message = L.Get("S1053");
                 return false;
             }
             catch (Exception ex)
@@ -1121,7 +1121,7 @@ namespace AdbTools.FileBrowser
             {
                 if (_cancelled)
                 {
-                    message = "已取消";
+                    message = L.Get("S1050");
                     return false;
                 }
 
@@ -1138,7 +1138,7 @@ namespace AdbTools.FileBrowser
                         out pullMessage))
                 {
                     message = string.IsNullOrWhiteSpace(pullMessage)
-                        ? "下载失败：" + entry.Name
+                        ? L.Get("S1054") + entry.Name
                         : FirstLine(pullMessage);
                     return false;
                 }
@@ -1195,7 +1195,7 @@ namespace AdbTools.FileBrowser
 
                     if (_cancelled)
                     {
-                        message = "已取消";
+                        message = L.Get("S1050");
                         return false;
                     }
 
@@ -1203,7 +1203,7 @@ namespace AdbTools.FileBrowser
                     {
                         message = ErrorText.Describe(
                             PickError(errorText) ?? PickError(output) ?? FirstLine(errorText) ?? FirstLine(output),
-                            "传输失败");
+                            L.Get("S1055"));
                         return false;
                     }
 
@@ -1249,13 +1249,13 @@ namespace AdbTools.FileBrowser
 
             if (_cancelled)
             {
-                message = "已取消";
+                message = L.Get("S1050");
                 return false;
             }
 
             if (depth > 24)
             {
-                message = "目录层级过深，已停止";
+                message = L.Get("S1056");
                 return false;
             }
 
@@ -1285,7 +1285,7 @@ namespace AdbTools.FileBrowser
             {
                 if (_cancelled)
                 {
-                    message = "已取消";
+                    message = L.Get("S1050");
                     return false;
                 }
 
@@ -1298,7 +1298,7 @@ namespace AdbTools.FileBrowser
                     string childError;
                     if (!DownloadFolderAsRunAs(entry.FullPath, localTarget, depth + 1, out childError))
                     {
-                        if (_cancelled) { message = "已取消"; return false; }
+                        if (_cancelled) { message = L.Get("S1050"); return false; }
                         failed++;
                         if (firstError == null) firstError = entry.Name + "：" + childError;
                     }
@@ -1308,24 +1308,24 @@ namespace AdbTools.FileBrowser
                 string fileError;
                 if (!DownloadFileAsRunAs(entry.FullPath, localTarget, out fileError))
                 {
-                    if (_cancelled) { message = "已取消"; return false; }
+                    if (_cancelled) { message = L.Get("S1050"); return false; }
                     failed++;
                     if (firstError == null) firstError = entry.Name + "：" + fileError;
                 }
                 else
                 {
                     done++;
-                    if (done % 5 == 0) NotifyProgress("已下载 " + done + " 个文件…");
+                    if (done % 5 == 0) NotifyProgress(L.Get("S1057") + " " + done + " " + L.Get("S1058"));
                 }
             }
 
             if (failed > 0)
             {
-                message = "部分文件下载失败（" + failed + " 个）：" + firstError;
+                message = L.Get("S1059") + failed + " " + L.Get("S1060") + firstError;
                 return false;
             }
 
-            NotifyProgress("已下载 " + done + " 个文件");
+            NotifyProgress(L.Get("S1057") + " " + done + " " + L.Get("S1061"));
             return true;
         }
 
@@ -1377,7 +1377,7 @@ namespace AdbTools.FileBrowser
                     if (_cancelled)
                     {
                         TryDeleteFile(localPath);
-                        message = "已取消";
+                        message = L.Get("S1050");
                         return false;
                     }
 
@@ -1386,7 +1386,7 @@ namespace AdbTools.FileBrowser
                     {
                         TryDeleteFile(localPath);
                         message = ErrorText.Describe(errorLine ?? FirstLine(errorText),
-                            "下载失败（该文件可能无法以应用身份读取）");
+                            L.Get("S1062"));
                         return false;
                     }
                     return true;
@@ -1432,7 +1432,7 @@ namespace AdbTools.FileBrowser
             {
                 string line = FirstLine(copyError);
                 message = line.IndexOf("Permission denied", StringComparison.OrdinalIgnoreCase) >= 0
-                    ? "没有访问权限（该目录不在应用自己的数据目录内）"
+                    ? L.Get("S1063")
                     : ErrorText.Describe(line);
                 return false;
             }
@@ -1486,7 +1486,7 @@ namespace AdbTools.FileBrowser
             message = null;
             if (string.IsNullOrEmpty(newName) || newName.IndexOf('/') >= 0)
             {
-                message = "名称不能包含 / 且不能为空";
+                message = L.Get("S2551");
                 return false;
             }
 
@@ -1556,7 +1556,7 @@ namespace AdbTools.FileBrowser
             string output = RunShell("pm list packages -3", 20000, out error);
             if (output == null)
             {
-                if (string.IsNullOrEmpty(error)) error = "读取应用列表失败";
+                if (string.IsNullOrEmpty(error)) error = L.Get("S1064");
                 return packages;
             }
 
@@ -1579,7 +1579,7 @@ namespace AdbTools.FileBrowser
             string output = RunShellRaw("pm list packages", 20000, out error);
             if (output == null)
             {
-                if (string.IsNullOrEmpty(error)) error = "读取应用列表失败";
+                if (string.IsNullOrEmpty(error)) error = L.Get("S1064");
                 return packages;
             }
 
@@ -1601,7 +1601,7 @@ namespace AdbTools.FileBrowser
             string output = RunShellRaw("pm list packages -s", 20000, out error);
             if (output == null)
             {
-                if (string.IsNullOrEmpty(error)) error = "读取系统应用列表失败";
+                if (string.IsNullOrEmpty(error)) error = L.Get("S1065");
                 return packages;
             }
 
@@ -1621,14 +1621,14 @@ namespace AdbTools.FileBrowser
             var paths = new List<string>();
             if (string.IsNullOrEmpty(package))
             {
-                error = "包名为空";
+                error = L.Get("S1066");
                 return paths;
             }
 
             string output = RunShellRaw("pm path " + Quote(package), 10000, out error);
             if (output == null)
             {
-                if (string.IsNullOrEmpty(error)) error = "解析安装包路径失败";
+                if (string.IsNullOrEmpty(error)) error = L.Get("S1067");
                 return paths;
             }
 
@@ -1641,7 +1641,7 @@ namespace AdbTools.FileBrowser
             }
             if (paths.Count == 0 && string.IsNullOrEmpty(error))
             {
-                error = "未找到该应用的安装包路径";
+                error = L.Get("S1068");
             }
             return paths;
         }
@@ -1773,7 +1773,7 @@ namespace AdbTools.FileBrowser
             string output = RunShellRaw("pm list packages -f", 20000, out error);
             if (output == null)
             {
-                if (string.IsNullOrEmpty(error)) error = "读取 APK 路径失败";
+                if (string.IsNullOrEmpty(error)) error = L.Get("S1069");
                 return map;
             }
 
@@ -1860,7 +1860,7 @@ namespace AdbTools.FileBrowser
         {
             if (output == null)
             {
-                message = ErrorText.Describe(error, "命令执行失败");
+                message = ErrorText.Describe(error, L.Get("S1070"));
                 return false;
             }
 
@@ -1910,7 +1910,7 @@ namespace AdbTools.FileBrowser
                         {
                             try { process.Kill(); } catch { }
                             try { Task.WaitAll(new Task[] { outputTask, errorTask }, 500); } catch { }
-                            error = "命令执行超时";
+                            error = L.Get("S1071");
                             return null;
                         }
 
@@ -1996,13 +1996,13 @@ namespace AdbTools.FileBrowser
                         if (cancelled != null && cancelled())
                         {
                             try { process.Kill(); } catch { }
-                            error = "已取消";
+                            error = L.Get("S1050");
                             return null;
                         }
                         if (watch.ElapsedMilliseconds > timeoutMs)
                         {
                             try { process.Kill(); } catch { }
-                            error = "命令执行超时";
+                            error = L.Get("S1071");
                             return null;
                         }
                     }
@@ -2138,7 +2138,7 @@ namespace AdbTools.FileBrowser
                     {
                         string errorText = string.Empty;
                         try { errorText = process.StandardError.ReadToEnd(); } catch { }
-                        error = ErrorText.Describe(FirstLine(errorText), "无法读取该文件");
+                        error = ErrorText.Describe(FirstLine(errorText), L.Get("S1072"));
                         return null;
                     }
 
@@ -2191,7 +2191,7 @@ namespace AdbTools.FileBrowser
             error = null;
             if (cancelled != null && cancelled())
             {
-                error = "已取消";
+                error = L.Get("S1050");
                 return null;
             }
 
@@ -2205,12 +2205,12 @@ namespace AdbTools.FileBrowser
 
             if (cancelled != null && cancelled())
             {
-                error = "已取消";
+                error = L.Get("S1050");
                 return null;
             }
             if (output == null)
             {
-                error = ErrorText.Describe(shellError, "无法计算校验和");
+                error = ErrorText.Describe(shellError, L.Get("S1073"));
                 return null;
             }
 
@@ -2227,19 +2227,19 @@ namespace AdbTools.FileBrowser
             if (host != null) return host;
             if (cancelled != null && cancelled())
             {
-                error = "已取消";
+                error = L.Get("S1050");
                 return null;
             }
 
             if (!string.IsNullOrEmpty(result.Md5) || !string.IsNullOrEmpty(result.Sha256))
             {
-                string problem = hostError ?? FirstChecksumProblem(output) ?? "部分算法不可用";
+                string problem = hostError ?? FirstChecksumProblem(output) ?? L.Get("S1074");
                 if (string.IsNullOrEmpty(result.Md5)) result.Md5Error = problem;
                 if (string.IsNullOrEmpty(result.Sha256)) result.Sha256Error = problem;
                 return result;
             }
 
-            error = hostError ?? ErrorText.Describe(FirstChecksumProblem(output) ?? "无法计算校验和", "无法计算校验和");
+            error = hostError ?? ErrorText.Describe(FirstChecksumProblem(output) ?? L.Get("S1073"), L.Get("S1073"));
             return null;
         }
 
@@ -2323,7 +2323,7 @@ namespace AdbTools.FileBrowser
                                 if (cancelled != null && cancelled())
                                 {
                                     try { if (!process.HasExited) process.Kill(); } catch { }
-                                    error = "已取消";
+                                    error = L.Get("S1050");
                                     return null;
                                 }
 
@@ -2333,7 +2333,7 @@ namespace AdbTools.FileBrowser
                                     if (cancelled != null && cancelled())
                                     {
                                         try { if (!process.HasExited) process.Kill(); } catch { }
-                                        error = "已取消";
+                                        error = L.Get("S1050");
                                         return null;
                                     }
                                 }
@@ -2362,12 +2362,12 @@ namespace AdbTools.FileBrowser
                     if (process.ExitCode != 0)
                     {
                         error = ErrorText.Describe(
-                            PickError(errorText) ?? FirstLine(errorText), "无法读取文件内容");
+                            PickError(errorText) ?? FirstLine(errorText), L.Get("S1075"));
                         return null;
                     }
                     if (md5Hash == null || shaHash == null)
                     {
-                        error = "无法计算校验和";
+                        error = L.Get("S1073");
                         return null;
                     }
 
@@ -2410,7 +2410,7 @@ namespace AdbTools.FileBrowser
             message = null;
             if (paths == null || paths.Count == 0)
             {
-                message = "没有可刷新的项目";
+                message = L.Get("S1076");
                 return false;
             }
 
@@ -2443,7 +2443,7 @@ namespace AdbTools.FileBrowser
             string output = RunShellForPath(script.ToString(), samplePath, null, 60000, out error);
             if (output == null)
             {
-                message = string.IsNullOrEmpty(error) ? "刷新媒体库失败" : error;
+                message = string.IsNullOrEmpty(error) ? L.Get("S1077") : error;
                 return false;
             }
 
@@ -2457,15 +2457,15 @@ namespace AdbTools.FileBrowser
             }
             if (okCount == 0 && failCount > 0)
             {
-                message = "系统未接受媒体库刷新请求，可能受系统版本或厂商限制";
+                message = L.Get("S1078");
                 return false;
             }
 
             var parts = new List<string>();
-            if (folders.Count > 0) parts.Add("已触发整卷扫描");
-            if (files.Count > 0) parts.Add("已发送 " + files.Count + " 个文件的刷新请求");
-            message = string.Join("，", parts) + "，媒体库更新需要一些时间";
-            if (failCount > 0) message += "，另有 " + failCount + " 个请求失败";
+            if (folders.Count > 0) parts.Add(L.Get("S1079"));
+            if (files.Count > 0) parts.Add(L.Get("S1080") + " " + files.Count + " " + L.Get("S1081"));
+            message = string.Join("，", parts) + L.Get("S1082");
+            if (failCount > 0) message += L.Get("S1083") + failCount + L.Get("S1084");
             return true;
         }
 
@@ -2496,18 +2496,18 @@ namespace AdbTools.FileBrowser
             message = null;
             if (string.IsNullOrEmpty(package))
             {
-                message = "包名为空";
+                message = L.Get("S1066");
                 return false;
             }
             string target = Normalize(string.IsNullOrEmpty(path) ? "/data/data/" + package : path);
             if (!IsInsideAppDataDirectory(target, package))
             {
-                message = "只能修复应用私有数据目录";
+                message = L.Get("S1085");
                 return false;
             }
             if (cancelled != null && cancelled())
             {
-                message = "已取消";
+                message = L.Get("S1050");
                 return false;
             }
 
@@ -2518,7 +2518,7 @@ namespace AdbTools.FileBrowser
                 string uidError;
                 if (!TryResolveAppUid(package, out uid, out uidError))
                 {
-                    message = string.IsNullOrEmpty(uidError) ? "无法解析应用 uid" : uidError;
+                    message = string.IsNullOrEmpty(uidError) ? L.Get("S1086") : uidError;
                     return false;
                 }
 
@@ -2529,7 +2529,7 @@ namespace AdbTools.FileBrowser
                 string output = RunShellIsolatedForPath(command, target, null, 120000, cancelled, out error);
                 if (cancelled != null && cancelled())
                 {
-                    message = "已取消";
+                    message = L.Get("S1050");
                     return false;
                 }
                 if (!JudgeShellResult(output, error, out message))
@@ -2543,7 +2543,7 @@ namespace AdbTools.FileBrowser
                     target, null, 60000, cancelled, out _);
                 if (cancelled != null && cancelled())
                 {
-                    message = "已取消";
+                    message = L.Get("S1050");
                     return false;
                 }
                 return true;
@@ -2554,7 +2554,7 @@ namespace AdbTools.FileBrowser
             string nonRootOutput = RunShellIsolatedForPath(script, target, package, 120000, cancelled, out nonRootError);
             if (cancelled != null && cancelled())
             {
-                message = "已取消";
+                message = L.Get("S1050");
                 return false;
             }
             if (!JudgeShellResult(nonRootOutput, nonRootError, out message))
@@ -2563,7 +2563,7 @@ namespace AdbTools.FileBrowser
                     || message.IndexOf("run-as", StringComparison.OrdinalIgnoreCase) >= 0
                     || message.IndexOf("权限", StringComparison.Ordinal) >= 0)
                 {
-                    message = "修复失败：需要 root 权限，或该应用为可调试应用";
+                    message = L.Get("S1087");
                 }
                 return false;
             }
@@ -2636,7 +2636,7 @@ namespace AdbTools.FileBrowser
                 }
             }
 
-            error = "无法解析应用 uid";
+            error = L.Get("S1086");
             return false;
         }
 
@@ -2759,7 +2759,7 @@ namespace AdbTools.FileBrowser
 
             if (!Directory.Exists(localRoot))
             {
-                error = "本地路径不存在或已被移动";
+                error = L.Get("S1088");
                 return entries;
             }
 
@@ -2948,7 +2948,7 @@ namespace AdbTools.FileBrowser
 
             if (_cancelled)
             {
-                message = "已取消";
+                message = L.Get("S1050");
                 return TransferOutcome.Failed;
             }
 
@@ -3018,7 +3018,7 @@ namespace AdbTools.FileBrowser
 
             if (_cancelled)
             {
-                message = "已取消";
+                message = L.Get("S1050");
                 return TransferOutcome.Failed;
             }
 
@@ -3075,7 +3075,7 @@ namespace AdbTools.FileBrowser
                         }
                         catch (Exception ex)
                         {
-                            message = "同名文件夹无法删除：" + ex.Message;
+                            message = L.Get("S1089") + ex.Message;
                             return TransferOutcome.Failed;
                         }
                     }
@@ -3324,7 +3324,7 @@ namespace AdbTools.FileBrowser
             message = null;
             if (_cancelled)
             {
-                message = "已取消";
+                message = L.Get("S1050");
                 return TransferOutcome.Failed;
             }
 
@@ -3499,7 +3499,7 @@ namespace AdbTools.FileBrowser
                 linkText = ReadLinkText(entry.SourcePath, entry.SourcePackage, out readError);
                 if (string.IsNullOrEmpty(linkText))
                 {
-                    message = readError ?? "读取符号链接失败";
+                    message = readError ?? L.Get("S1090");
                     return false;
                 }
             }
@@ -3523,7 +3523,7 @@ namespace AdbTools.FileBrowser
             string value = output.Replace("\r", string.Empty).TrimEnd('\n');
             if (value.Length == 0)
             {
-                error = "读取符号链接失败";
+                error = L.Get("S1090");
                 return null;
             }
             return value;
@@ -3559,7 +3559,7 @@ namespace AdbTools.FileBrowser
 
             if (_cancelled)
             {
-                message = "已取消";
+                message = L.Get("S1050");
                 return false;
             }
             return JudgeShellResult(output, error, out message);
@@ -3625,7 +3625,7 @@ namespace AdbTools.FileBrowser
             var stats = new DeviceTreeStats();
             if (output == null)
             {
-                stats.Error = string.IsNullOrEmpty(shellError) ? "统计命令执行失败" : shellError;
+                stats.Error = string.IsNullOrEmpty(shellError) ? L.Get("S1091") : shellError;
                 error = stats.Error;
                 return stats;
             }
@@ -3768,7 +3768,7 @@ namespace AdbTools.FileBrowser
 
             if (!hasLogical && !hasDisk)
             {
-                stats.Error = ErrorText.Describe(firstProblem ?? logicalProblem ?? "无法读取目录", "无法统计目录大小");
+                stats.Error = ErrorText.Describe(firstProblem ?? logicalProblem ?? L.Get("S1092"), L.Get("S1093"));
                 error = stats.Error;
                 return stats;
             }
@@ -3784,7 +3784,7 @@ namespace AdbTools.FileBrowser
                 }
 
                 stats.Incomplete = true;
-                stats.Warning = ErrorText.Describe(firstProblem, "部分子目录无法访问");
+                stats.Warning = ErrorText.Describe(firstProblem, L.Get("S1094"));
             }
             return stats;
         }
@@ -3798,7 +3798,7 @@ namespace AdbTools.FileBrowser
             string output = RunShellIsolatedForPath(command, path, package, 8000, cancelled, out shellError);
             if (output == null)
             {
-                error = string.IsNullOrEmpty(shellError) ? "读取分区信息失败" : shellError;
+                error = string.IsNullOrEmpty(shellError) ? L.Get("S1095") : shellError;
                 return null;
             }
 
@@ -3831,7 +3831,7 @@ namespace AdbTools.FileBrowser
                 }
             }
 
-            if (info == null) error = ErrorText.Describe(firstError ?? "未获取到分区容量信息", "读取分区信息失败");
+            if (info == null) error = ErrorText.Describe(firstError ?? L.Get("S1096"), L.Get("S1095"));
             return info;
         }
 
@@ -3854,12 +3854,12 @@ namespace AdbTools.FileBrowser
                 AsPackageScript(script, package), path, package, 15000, cancelled, out shellError);
             if (cancelled != null && cancelled())
             {
-                error = "已取消";
+                error = L.Get("S1050");
                 return null;
             }
             if (output == null)
             {
-                error = string.IsNullOrEmpty(shellError) ? "读取安全信息失败" : shellError;
+                error = string.IsNullOrEmpty(shellError) ? L.Get("S1097") : shellError;
                 return null;
             }
 
@@ -3950,7 +3950,7 @@ namespace AdbTools.FileBrowser
 
             if (string.IsNullOrEmpty(info.SelinuxContext) && string.IsNullOrEmpty(info.MountOptions))
             {
-                error = "当前系统不支持读取 SELinux 上下文或挂载信息";
+                error = L.Get("S1098");
             }
             return info;
         }
@@ -4127,49 +4127,49 @@ namespace AdbTools.FileBrowser
     {
         private static readonly string[,] Rules = new string[,]
         {
-            { "unauthorized", "设备未授权调试" },
-            { "device offline", "设备已离线" },
-            { "no devices/emulators found", "设备未连接" },
-            { "device not found", "设备未连接" },
-            { "more than one device", "连接了多台设备，请只保留一台" },
-            { "cannot connect to daemon", "adb 服务未启动" },
-            { "connection reset", "与设备的连接已断开" },
-            { "broken pipe", "与设备的连接已断开" },
-            { "protocol fault", "与设备的连接已断开" },
-            { "error: closed", "与设备的连接已断开" },
-            { "not debuggable", "该应用不是调试包，无法访问私有数据" },
-            { "unknown package", "应用不存在" },
-            { "read-only file system", "该分区以只读方式挂载，无法写入、新建、删除或重命名等操作" },
-            { "no space left on device", "设备存储空间不足" },
-            { "disk quota exceeded", "设备存储空间不足" },
-            { "permission denied", "没有访问权限" },
-            { "operation not permitted", "没有访问权限" },
-            { "no such file or directory", "文件或目录不存在" },
-            { "no such file", "文件或目录不存在" },
-            { "does not exist", "文件或目录不存在" },
-            { "not a directory", "目标不是文件夹" },
-            { "is a directory", "目标是文件夹" },
-            { "directory not empty", "文件夹不为空，无法删除" },
-            { "file exists", "同名文件或目录已存在" },
-            { "invalid cross-device link", "不能跨存储分区移动该文件" },
-            { "device or resource busy", "文件正在被占用，请稍后重试" },
-            { "resource busy", "文件正在被占用，请稍后重试" },
-            { "text file busy", "文件正在运行，暂时无法写入或覆盖" },
-            { "too many levels of symbolic links", "符号链接层级过多" },
-            { "file name too long", "文件名过长" },
-            { "stale file handle", "文件已失效，请刷新后重试" },
-            { "invalid argument", "参数无效" },
-            { "input/output error", "读写设备存储失败" },
-            { "operation not supported", "设备不支持该操作" },
-            { "function not implemented", "设备不支持该操作" },
-            { "not implemented", "设备不支持该操作" },
-            { "too many open files", "同时打开的文件过多" },
-            { "operation timed out", "操作超时" },
-            { "timed out", "操作超时" },
-            { "命令执行超时", "操作超时" },
-            { "command not found", "设备缺少所需命令" },
-            { "applet not found", "设备缺少所需命令" },
-            { ": not found", "设备缺少所需命令" }
+            { "unauthorized", L.Get("S1099") },
+            { "device offline", L.Get("S1100") },
+            { "no devices/emulators found", L.Get("S1101") },
+            { "device not found", L.Get("S1101") },
+            { "more than one device", L.Get("S1102") },
+            { "cannot connect to daemon", L.Get("S1103") },
+            { "connection reset", L.Get("S1104") },
+            { "broken pipe", L.Get("S1104") },
+            { "protocol fault", L.Get("S1104") },
+            { "error: closed", L.Get("S1104") },
+            { "not debuggable", L.Get("S1105") },
+            { "unknown package", L.Get("S1106") },
+            { "read-only file system", L.Get("S1107") },
+            { "no space left on device", L.Get("S1014") },
+            { "disk quota exceeded", L.Get("S1014") },
+            { "permission denied", L.Get("S1108") },
+            { "operation not permitted", L.Get("S1108") },
+            { "no such file or directory", L.Get("S1109") },
+            { "no such file", L.Get("S1109") },
+            { "does not exist", L.Get("S1109") },
+            { "not a directory", L.Get("S1110") },
+            { "is a directory", L.Get("S1111") },
+            { "directory not empty", L.Get("S1112") },
+            { "file exists", L.Get("S1113") },
+            { "invalid cross-device link", L.Get("S1114") },
+            { "device or resource busy", L.Get("S1115") },
+            { "resource busy", L.Get("S1115") },
+            { "text file busy", L.Get("S1116") },
+            { "too many levels of symbolic links", L.Get("S1117") },
+            { "file name too long", L.Get("S1118") },
+            { "stale file handle", L.Get("S1119") },
+            { "invalid argument", L.Get("S1120") },
+            { "input/output error", L.Get("S1121") },
+            { "operation not supported", L.Get("S1122") },
+            { "function not implemented", L.Get("S1122") },
+            { "not implemented", L.Get("S1122") },
+            { "too many open files", L.Get("S1123") },
+            { "operation timed out", L.Get("S1124") },
+            { "timed out", L.Get("S1124") },
+            { "命令执行超时", L.Get("S1124") },
+            { "command not found", L.Get("S1125") },
+            { "applet not found", L.Get("S1125") },
+            { ": not found", L.Get("S1125") }
         };
 
         public static bool TryDescribe(string raw, out string friendly)

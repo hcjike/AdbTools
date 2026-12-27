@@ -141,7 +141,7 @@ namespace AdbTools.RemoteControl
                 {
                     process = StartProcess();
                     _currentProcess = process;
-                    Log?.Invoke("取流片段 #" + SegmentCount + " 已启动");
+                    Log?.Invoke(L.Get("S0736") + SegmentCount + " " + L.Get("S0737"));
                     Stream output = process.StandardOutput.BaseStream;
                     byte[] buffer = new byte[64 * 1024];
                     long totalBytes = 0;
@@ -181,7 +181,7 @@ namespace AdbTools.RemoteControl
                             }
                             if (unchecked(Environment.TickCount - Interlocked.Read(ref lastDataTick[0])) > timeout)
                             {
-                                Log?.Invoke("取流停滞（" + timeout + "ms 无数据），正在重连…");
+                                Log?.Invoke(L.Get("S0738") + timeout + L.Get("S0739"));
                                 try { watched.Kill(); } catch { }
                                 return;
                             }
@@ -199,7 +199,7 @@ namespace AdbTools.RemoteControl
 
                         if (heartbeat.ElapsedMilliseconds >= 15000)
                         {
-                            Log?.Invoke("已接收 " + (totalBytes / 1024) + " KB");
+                            Log?.Invoke(L.Get("S0740") + " " + (totalBytes / 1024) + " KB");
                             heartbeat.Restart();
                         }
                     }
@@ -211,18 +211,18 @@ namespace AdbTools.RemoteControl
                         // （尺寸不支持/编码器不可用），明确报“取流失败”供上层降档
                         if (totalBytes < 8192)
                         {
-                            Log?.Invoke("取流失败：本片段仅收到 " + totalBytes + " 字节（用时 "
+                            Log?.Invoke(L.Get("S0741") + " " + totalBytes + " " + L.Get("S0742") + " "
                                 + (int)heartbeat.Elapsed.TotalMilliseconds + "ms）");
                         }
                         else
                         {
-                            Log?.Invoke("取流结束，准备重连");
+                            Log?.Invoke(L.Get("S0743"));
                         }
                     }
                 }
                 catch (Exception ex)
                 {
-                    if (!_stopped) Log?.Invoke("取流异常：" + ex.Message);
+                    if (!_stopped) Log?.Invoke(L.Get("S0744") + ex.Message);
                 }
                 finally
                 {

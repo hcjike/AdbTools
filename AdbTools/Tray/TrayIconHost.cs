@@ -7,6 +7,7 @@ using AdbTools.bean;
 using Hardcodet.Wpf.TaskbarNotification;
 
 using AdbTools.Common;
+using AdbTools.Localization;
 using AdbTools.Windows;
 
 namespace AdbTools.Tray
@@ -24,14 +25,16 @@ namespace AdbTools.Tray
         private const string DisconnectAllMenuName = "disconnectAllDeviceItem";
 
         private readonly TaskbarIcon _icon;
-        private readonly MenuItem _refreshIntervalMenuItem;
+        private MenuItem _refreshIntervalMenuItem;
         private readonly List<MenuItem> _refreshIntervalItems = new List<MenuItem>();
-        private readonly MenuItem _notifyMenuItem;
+        private MenuItem _notifyMenuItem;
         private readonly List<MenuItem> _notifyItems = new List<MenuItem>();
-        private readonly MenuItem _autoStartMenuItem;
+        private MenuItem _autoStartMenuItem;
         private readonly List<MenuItem> _autoStartItems = new List<MenuItem>();
-        private readonly MenuItem _cacheRetentionMenuItem;
+        private MenuItem _cacheRetentionMenuItem;
         private readonly List<MenuItem> _cacheRetentionItems = new List<MenuItem>();
+        private MenuItem _languageMenuItem;
+        private readonly List<MenuItem> _languageItems = new List<MenuItem>();
         /// <summary>托盘菜单顶部动态插入的设备项（每台设备一个二级菜单），每次打开菜单重建。</summary>
         private readonly List<MenuItem> _deviceEntries = new List<MenuItem>();
         /// <summary>设备区之后的固定菜单项，与设备区一起按顺序重建。</summary>
@@ -42,66 +45,8 @@ namespace AdbTools.Tray
 
         public TrayIconHost()
         {
-            // 定时刷新子菜单：图标、文字与勾选项与主界面「设置 → 定时刷新」保持一致
-            _refreshIntervalMenuItem = CreateMenuItem("定时刷新", "IconClock");
-            AddRefreshIntervalItem("关闭", 0, "IconCircleX");
-            AddRefreshIntervalItem("3秒", 3, "IconClock");
-            AddRefreshIntervalItem("5秒", 5, "IconClock");
-            AddRefreshIntervalItem("10秒", 10, "IconClock");
-            AddRefreshIntervalItem("15秒", 15, "IconClock");
-            AddRefreshIntervalItem("20秒", 20, "IconClock");
-            AddRefreshIntervalItem("30秒", 30, "IconClock");
-            AddRefreshIntervalItem("60秒", 60, "IconClock");
-            _refreshIntervalMenuItem.SubmenuOpened += (s, e) => UpdateRefreshIntervalChecks();
-
-            // 消息提醒子菜单：多选，图标与勾选项与主界面「设置 → 消息提醒」一致
-            _notifyMenuItem = CreateMenuItem("消息提醒", "IconBell");
-            AddNotifyItem("设备连接/断开", "device", "IconPhone");
-            AddNotifyItem("安装结果", "install", "IconDownload");
-            AddNotifyItem("远程控制断开", "remote", "IconRemote");
-            AddNotifyItem("配对结果", "pair", "IconWifi");
-            AddNotifyItem("静默启动", "silentStart", "IconMinimize");
-            _notifyMenuItem.SubmenuOpened += (s, e) => UpdateNotifyChecks();
-
-            // 开机启动子菜单：单选，每次展开都读注册表，状态与主界面「开机自启」一致
-            _autoStartMenuItem = CreateMenuItem("开机启动", "IconPower");
-            AddAutoStartItem("不自动启动", "disabled", "IconBan");
-            AddAutoStartItem("正常启动", "normal", "IconWindow");
-            AddAutoStartItem("静默启动", "silent", "IconMinimize");
-            _autoStartMenuItem.SubmenuOpened += (s, e) => UpdateAutoStartChecks();
-
-            // 缓存清理子菜单：单选，与主界面「设置 → 缓存清理」共用同一配置
-            _cacheRetentionMenuItem = CreateMenuItem("缓存清理", "IconTrash");
-            _cacheRetentionMenuItem.ToolTip = "启动时清理超期未使用的应用与图标缓存";
-            AddCacheRetentionItem("每天", 1, "IconClock");
-            AddCacheRetentionItem("3天", 3, "IconClock");
-            AddCacheRetentionItem("7天", 7, "IconClock");
-            AddCacheRetentionItem("15天", 15, "IconClock");
-            AddCacheRetentionItem("30天", 30, "IconClock");
-            AddCacheRetentionItem("60天", 60, "IconClock");
-            AddCacheRetentionItem("90天", 90, "IconClock");
-            AddCacheRetentionItem("180天", 180, "IconClock");
-            _cacheRetentionMenuItem.SubmenuOpened += (s, e) => UpdateCacheRetentionChecks();
-
-            // 设备区之后的固定项：单台设备的操作都收进各自的二级菜单，这里只放全局动作
-            _staticItems.Add(new Separator());
-            _staticItems.Add(CreateItem("刷新设备", (s, e) => App.MainWindowInstance?.TrayRefreshDevices(), "IconRefresh"));
-            _staticItems.Add(CreateItem("发现设备", (s, e) => App.MainWindowInstance?.TrayDiscoverDevices(), "IconRadar"));
-            _staticItems.Add(CreateItem("配对设备", (s, e) => App.MainWindowInstance?.TrayPairDevices(), "IconKey"));
-            _staticItems.Add(_refreshIntervalMenuItem);
-            _staticItems.Add(_notifyMenuItem);
-            _staticItems.Add(_autoStartMenuItem);
-            _staticItems.Add(_cacheRetentionMenuItem);
-            // adb 服务相关的全局动作，与上面的日常操作分开一段
-            _staticItems.Add(new Separator());
-            // 断开全部设备属于全局动作，直接放在一级菜单，设备二级菜单里不再重复这一项
-            _staticItems.Add(CreateItem("断开所有设备", (s, e) => App.MainWindowInstance?.TrayDisconnectAll(), "IconCircleX"));
-            _staticItems.Add(CreateItem("adb 服务状态", (s, e) => App.MainWindowInstance?.TrayShowAdbStatus(), "IconMonitor"));
-            _staticItems.Add(CreateItem("重启 adb 服务", (s, e) => App.MainWindowInstance?.TrayRestartAdbServer(), "IconReset"));
-            _staticItems.Add(new Separator());
-            _staticItems.Add(CreateItem("检查更新", (s, e) => App.MainWindowInstance?.TrayCheckUpdate(), "IconRefresh"));
-            _staticItems.Add(new Separator());
-            _staticItems.Add(CreateItem("退出", (s, e) => App.ExitFromTray(), "IconExit"));
+            BuildStaticItems();
+            LocalizationManager.LanguageChanged += OnLanguageChanged;
 
             _menu = new ContextMenu();
             // 托盘菜单挂在托盘图标上，不在任何窗口的可视树里，隐式样式不一定能自动继承到；
@@ -111,7 +56,7 @@ namespace AdbTools.Tray
 
             _icon = new TaskbarIcon
             {
-                ToolTipText = "Adb连接工具",
+                ToolTipText = L.Get("S0449"),
                 ContextMenu = _menu,
                 // 不等待双击判定，单击立刻响应
                 NoLeftClickDelay = true
@@ -136,13 +81,104 @@ namespace AdbTools.Tray
             _icon.Visibility = Visibility.Visible;
         }
 
+        /// <summary>构建固定菜单项与全部子菜单；语言切换时重建以刷新文字。</summary>
+        private void BuildStaticItems()
+        {
+            _refreshIntervalItems.Clear();
+            _notifyItems.Clear();
+            _autoStartItems.Clear();
+            _cacheRetentionItems.Clear();
+            _languageItems.Clear();
+            _staticItems.Clear();
+
+            // 定时刷新子菜单：图标、文字与勾选项与主界面「设置 → 定时刷新」保持一致
+            _refreshIntervalMenuItem = CreateMenuItem(L.Get("S0417"), "IconClock");
+            AddRefreshIntervalItem(L.Get("S0023"), 0, "IconCircleX");
+            AddRefreshIntervalItem(L.Get("S0501"), 3, "IconClock");
+            AddRefreshIntervalItem(L.Get("S0502"), 5, "IconClock");
+            AddRefreshIntervalItem(L.Get("S0503"), 10, "IconClock");
+            AddRefreshIntervalItem(L.Get("S0504"), 15, "IconClock");
+            AddRefreshIntervalItem(L.Get("S0505"), 20, "IconClock");
+            AddRefreshIntervalItem(L.Get("S0506"), 30, "IconClock");
+            AddRefreshIntervalItem(L.Get("S0507"), 60, "IconClock");
+            _refreshIntervalMenuItem.SubmenuOpened += (s, e) => UpdateRefreshIntervalChecks();
+
+            // 消息提醒子菜单：多选，图标与勾选项与主界面「设置 → 消息提醒」一致
+            _notifyMenuItem = CreateMenuItem(L.Get("S0493"), "IconBell");
+            AddNotifyItem(L.Get("S0509"), "device", "IconPhone");
+            AddNotifyItem(L.Get("S0511"), "install", "IconDownload");
+            AddNotifyItem(L.Get("S0513"), "remote", "IconRemote");
+            AddNotifyItem(L.Get("S0515"), "pair", "IconWifi");
+            AddNotifyItem(L.Get("S0517"), "silentStart", "IconMinimize");
+            _notifyMenuItem.SubmenuOpened += (s, e) => UpdateNotifyChecks();
+
+            // 开机启动子菜单：单选，每次展开都读注册表，状态与主界面「开机自启」一致
+            _autoStartMenuItem = CreateMenuItem(L.Get("S0823"), "IconPower");
+            AddAutoStartItem(L.Get("S0523"), "disabled", "IconBan");
+            AddAutoStartItem(L.Get("S0525"), "normal", "IconWindow");
+            AddAutoStartItem(L.Get("S0517"), "silent", "IconMinimize");
+            _autoStartMenuItem.SubmenuOpened += (s, e) => UpdateAutoStartChecks();
+
+            // 缓存清理子菜单：单选，与主界面「设置 → 缓存清理」共用同一配置
+            _cacheRetentionMenuItem = CreateMenuItem(L.Get("S0499"), "IconTrash");
+            _cacheRetentionMenuItem.ToolTip = L.Get("S0498");
+            AddCacheRetentionItem(L.Get("S0528"), 1, "IconClock");
+            AddCacheRetentionItem(L.Get("S0530"), 3, "IconClock");
+            AddCacheRetentionItem(L.Get("S0532"), 7, "IconClock");
+            AddCacheRetentionItem(L.Get("S0534"), 15, "IconClock");
+            AddCacheRetentionItem(L.Get("S0536"), 30, "IconClock");
+            AddCacheRetentionItem(L.Get("S0538"), 60, "IconClock");
+            AddCacheRetentionItem(L.Get("S0540"), 90, "IconClock");
+            AddCacheRetentionItem(L.Get("S0542"), 180, "IconClock");
+            _cacheRetentionMenuItem.SubmenuOpened += (s, e) => UpdateCacheRetentionChecks();
+
+            // 语言子菜单：单选，与主界面「设置 → 语言」共用 LocalizationManager
+            _languageMenuItem = CreateMenuItem(L.Get("S0001"), "IconGlobe");
+            _languageMenuItem.ToolTip = L.Get("S0006");
+            AddLanguageItem(L.Get("S0002"), LocalizationManager.Auto, "IconGlobe");
+            AddLanguageItem(L.Get("S0003"), LocalizationManager.ZhCn, "IconGlobe");
+            AddLanguageItem(L.Get("S0004"), LocalizationManager.ZhTw, "IconGlobe");
+            AddLanguageItem(L.Get("S0005"), LocalizationManager.EnUs, "IconGlobe");
+            _languageMenuItem.SubmenuOpened += (s, e) => UpdateLanguageChecks();
+
+            // 设备区之后的固定项：单台设备的操作都收进各自的二级菜单，这里只放全局动作
+            _staticItems.Add(new Separator());
+            _staticItems.Add(CreateItem(L.Get("S0824"), (s, e) => App.MainWindowInstance?.TrayRefreshDevices(), "IconRefresh"));
+            _staticItems.Add(CreateItem(L.Get("S0439"), (s, e) => App.MainWindowInstance?.TrayDiscoverDevices(), "IconRadar"));
+            _staticItems.Add(CreateItem(L.Get("S0573"), (s, e) => App.MainWindowInstance?.TrayPairDevices(), "IconKey"));
+            _staticItems.Add(_refreshIntervalMenuItem);
+            _staticItems.Add(_notifyMenuItem);
+            _staticItems.Add(_autoStartMenuItem);
+            _staticItems.Add(_cacheRetentionMenuItem);
+            _staticItems.Add(_languageMenuItem);
+            // adb 服务相关的全局动作，与上面的日常操作分开一段
+            _staticItems.Add(new Separator());
+            // 断开全部设备属于全局动作，直接放在一级菜单，设备二级菜单里不再重复这一项
+            _staticItems.Add(CreateItem(L.Get("S0488"), (s, e) => App.MainWindowInstance?.TrayDisconnectAll(), "IconCircleX"));
+            _staticItems.Add(CreateItem(L.Get("S0194"), (s, e) => App.MainWindowInstance?.TrayShowAdbStatus(), "IconMonitor"));
+            _staticItems.Add(CreateItem(L.Get("S0199"), (s, e) => App.MainWindowInstance?.TrayRestartAdbServer(), "IconReset"));
+            _staticItems.Add(new Separator());
+            _staticItems.Add(CreateItem(L.Get("S0553"), (s, e) => App.MainWindowInstance?.TrayCheckUpdate(), "IconRefresh"));
+            _staticItems.Add(new Separator());
+            _staticItems.Add(CreateItem(L.Get("S0825"), (s, e) => App.ExitFromTray(), "IconExit"));
+        }
+
+        /// <summary>界面语言变化后重建固定菜单项与文案，托盘菜单无需重启即可同步。</summary>
+        private void OnLanguageChanged()
+        {
+            if (_disposed || _menu == null) return;
+            BuildStaticItems();
+            RebuildMenu();
+            _icon.ToolTipText = L.Get("S0449");
+        }
+
         /// <summary>托盘提示文本：版本 + 当前设备数。</summary>
         public void UpdateStatus(int deviceCount)
         {
             if (_disposed || _icon == null) return;
 
-            string text = "Adb连接工具 v" + App.Version;
-            text += deviceCount > 0 ? "\r\n已连接 " + deviceCount + " 台设备" : "\r\n暂无已连接设备";
+            string text = L.Get("S0826") + App.Version;
+            text += deviceCount > 0 ? L.Get("S0827") + " " + deviceCount + " " + L.DeviceUnit(deviceCount) : L.Get("S0829");
             _icon.ToolTipText = text;
         }
 
@@ -171,7 +207,7 @@ namespace AdbTools.Tray
             List<Device> devices = App.MainWindowInstance?.GetTrayDevices();
             if (devices == null || devices.Count == 0)
             {
-                _deviceEntries.Add(CreateDisabledItem("（暂无已连接设备）", "IconPhone"));
+                _deviceEntries.Add(CreateDisabledItem(L.Get("S0830"), "IconPhone"));
             }
             else
             {
@@ -273,8 +309,8 @@ namespace AdbTools.Tray
                 bool usb = device != null && !device.IsWifiConnect;
                 clone.IsEnabled = usb;
                 clone.ToolTip = usb
-                    ? "让 USB 连接的设备开启 5555 无线端口，并自动连接"
-                    : "仅 USB 连接的设备可用：当前设备已经是无线连接";
+                    ? L.Get("S0486")
+                    : L.Get("S0831");
                 ToolTipService.SetShowOnDisabled(clone, true);
             }
 
@@ -284,15 +320,15 @@ namespace AdbTools.Tray
         /// <summary>找不到右键菜单资源时的兜底：保留最常用的几项，避免托盘完全不可用。</summary>
         private static void AddFallbackDeviceMenu(MenuItem entry, Device device)
         {
-            entry.Items.Add(CreateItem("远程控制", (s, e) => RemoteControlDevice(device), "IconRemote"));
-            entry.Items.Add(CreateItem("应用列表", (s, e) => OpenAppListDevice(device), "IconApps"));
-            entry.Items.Add(CreateItem("安装应用", (s, e) => OpenApkInstallDevice(device), "IconDownload"));
-            entry.Items.Add(CreateItem("文件管理", (s, e) => OpenFileBrowserDevice(device), "IconFolder"));
-            entry.Items.Add(CreateItem("Shell 窗口", (s, e) => OpenShellDevice(device), "IconTerminal"));
-            entry.Items.Add(CreateItem("实时日志", (s, e) => OpenRealtimeLogDevice(device), "IconPulse"));
-            entry.Items.Add(CreateItem("一键截屏", (s, e) => App.MainWindowInstance?.TrayInvokeDeviceAction(device, "screenShotItem"), "IconCamera"));
+            entry.Items.Add(CreateItem(L.Get("S0174"), (s, e) => RemoteControlDevice(device), "IconRemote"));
+            entry.Items.Add(CreateItem(L.Get("S0251"), (s, e) => OpenAppListDevice(device), "IconApps"));
+            entry.Items.Add(CreateItem(L.Get("S0201"), (s, e) => OpenApkInstallDevice(device), "IconDownload"));
+            entry.Items.Add(CreateItem(L.Get("S0020"), (s, e) => OpenFileBrowserDevice(device), "IconFolder"));
+            entry.Items.Add(CreateItem(L.Get("S0832"), (s, e) => OpenShellDevice(device), "IconTerminal"));
+            entry.Items.Add(CreateItem(L.Get("S0404"), (s, e) => OpenRealtimeLogDevice(device), "IconPulse"));
+            entry.Items.Add(CreateItem(L.Get("S0465"), (s, e) => App.MainWindowInstance?.TrayInvokeDeviceAction(device, "screenShotItem"), "IconCamera"));
             entry.Items.Add(new Separator());
-            entry.Items.Add(CreateItem("断开设备", (s, e) => DisconnectDevice(device), "IconPower"));
+            entry.Items.Add(CreateItem(L.Get("S0487"), (s, e) => DisconnectDevice(device), "IconPower"));
         }
 
         /// <summary>不可点击的提示项（例如“暂无已连接设备”）。</summary>
@@ -325,10 +361,10 @@ namespace AdbTools.Tray
         {
             List<string> lines = new List<string>();
             lines.Add(string.IsNullOrWhiteSpace(device.DeviceInfo) ? device.ShowDeviceName : device.DeviceInfo);
-            lines.Add("连接方式：" + device.ConnectWay);
+            lines.Add(L.Get("S0833") + device.ConnectWay);
             if (!string.IsNullOrWhiteSpace(device.DeviceMark))
             {
-                lines.Add("连接标识：" + device.DeviceMark);
+                lines.Add(L.Get("S0834") + device.DeviceMark);
             }
             return string.Join(Environment.NewLine, lines.ToArray());
         }
@@ -465,7 +501,7 @@ namespace AdbTools.Tray
                 Header = header,
                 IsCheckable = true,
                 Tag = days,
-                ToolTip = days == 1 ? "保留最近 1 天" : "保留最近 " + days + " 天"
+                ToolTip = days == 1 ? L.Get("S0527") : L.Get("S0835") + " " + days + " " + L.Get("S0836")
             };
             MenuIcon.SetIcon(item, iconKey);
             item.Click += (s, e) =>
@@ -484,6 +520,46 @@ namespace AdbTools.Tray
             foreach (MenuItem item in _cacheRetentionItems)
             {
                 item.IsChecked = item.Tag is int && (int)item.Tag == current;
+            }
+        }
+
+        /// <summary>向语言子菜单追加一个单选选项。</summary>
+        private void AddLanguageItem(string header, string code, string iconKey)
+        {
+            MenuItem item = new MenuItem { Header = header, IsCheckable = true, Tag = code };
+            MenuIcon.SetIcon(item, iconKey);
+            item.Click += (s, e) => SwitchLanguage(code);
+            _languageItems.Add(item);
+            _languageMenuItem.Items.Add(item);
+        }
+
+        /// <summary>同步语言勾选状态：与主界面语言菜单、配置文件共用 LocalizationManager。</summary>
+        private void UpdateLanguageChecks()
+        {
+            foreach (MenuItem item in _languageItems)
+            {
+                item.IsChecked = string.Equals(item.Tag as string, LocalizationManager.LanguageCode,
+                    StringComparison.OrdinalIgnoreCase);
+            }
+        }
+
+        /// <summary>托盘切换界面语言：即时刷新资源并询问是否重启生效。</summary>
+        private void SwitchLanguage(string code)
+        {
+            if (code != LocalizationManager.Auto
+                && code != LocalizationManager.ZhCn
+                && code != LocalizationManager.ZhTw
+                && code != LocalizationManager.EnUs) return;
+            if (string.Equals(code, LocalizationManager.LanguageCode, StringComparison.OrdinalIgnoreCase)) return;
+
+            _menu.IsOpen = false;
+            LocalizationManager.SetLanguage(code);
+            UpdateLanguageChecks();
+
+            if (Dialogs.Confirm(L.Get("S2583"), L.Get("S0001"), App.MainWindowInstance, L.Get("S2584"),
+                cancelText: L.Get("S2586")))
+            {
+                App.RestartApplication();
             }
         }
 
@@ -507,6 +583,7 @@ namespace AdbTools.Tray
         {
             if (_disposed) return;
             _disposed = true;
+            LocalizationManager.LanguageChanged -= OnLanguageChanged;
 
             try
             {

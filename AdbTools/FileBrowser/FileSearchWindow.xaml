@@ -4,7 +4,7 @@
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         mc:Ignorable="d"
-        Title="查找文件" FontSize="13" Width="700" Height="560"
+        Title="{DynamicResource S0148}" FontSize="13" Width="700" Height="560"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         ResizeMode="NoResize" WindowStartupLocation="CenterScreen"
         ShowInTaskbar="True" UseLayoutRounding="True"
@@ -140,7 +140,7 @@
                                        ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
                         </StackPanel>
                         <Button Grid.Column="2" Style="{StaticResource WindowCloseButton}"
-                                VerticalAlignment="Center" ToolTip="关闭" Click="closeButton_Click">
+                                VerticalAlignment="Center" ToolTip="{DynamicResource S0023}" Click="closeButton_Click">
                             <Path Style="{StaticResource WindowIconClose}"/>
                         </Button>
                     </Grid>
@@ -155,37 +155,37 @@
                                 <ColumnDefinition Width="Auto"/>
                                 <ColumnDefinition Width="*"/>
                             </Grid.ColumnDefinitions>
-                            <TextBlock Grid.Column="0" Text="起始目录" Style="{StaticResource FieldLabel}"/>
+                            <TextBlock Grid.Column="0" Text="{DynamicResource S0149}" Style="{StaticResource FieldLabel}"/>
                             <TextBox x:Name="dirBox" Grid.Column="1" Style="{StaticResource FieldTextBox}" Height="32"
-                                     ToolTip="从该目录开始向下查找，只读遍历，不会改动设备上的文件"/>
+                                     ToolTip="{DynamicResource S0150}"/>
                         </Grid>
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto"/>
                                 <ColumnDefinition Width="*"/>
                                 <ColumnDefinition Width="Auto"/>
-                                <ColumnDefinition Width="84"/>
+                                <ColumnDefinition Width="135"/>
                                 <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
-                            <TextBlock Grid.Column="0" Text="关键字" Style="{StaticResource FieldLabel}"/>
+                            <TextBlock Grid.Column="0" Text="{DynamicResource S0151}" Style="{StaticResource FieldLabel}"/>
                             <TextBox x:Name="keywordBox" Grid.Column="1" Style="{StaticResource FieldTextBox}" Height="32"
-                                     ToolTip="按文件名匹配，不区分大小写，支持 * 通配符"/>
-                            <TextBlock Grid.Column="2" Text="深度" Style="{StaticResource FieldLabel}" Margin="12,0,8,0"/>
+                                     ToolTip="{DynamicResource S0152}"/>
+                            <TextBlock Grid.Column="2" Text="{DynamicResource S0153}" Style="{StaticResource FieldLabel}" Margin="12,0,8,0"/>
                             <ComboBox x:Name="depthBox" Grid.Column="3" Height="32" FontSize="13"
                                       Style="{StaticResource UserComboBox}" IsEditable="False"
-                                      ToolTip="向下查找的目录层数，层数越多越慢">
-                                <ComboBoxItem Content="3 层"/>
-                                <ComboBoxItem Content="6 层"/>
-                                <ComboBoxItem Content="10 层"/>
-                                <ComboBoxItem Content="20 层"/>
+                                      ToolTip="{DynamicResource S0154}">
+                                <ComboBoxItem Content="{DynamicResource S0155}"/>
+                                <ComboBoxItem Content="{DynamicResource S0156}"/>
+                                <ComboBoxItem Content="{DynamicResource S0157}"/>
+                                <ComboBoxItem Content="{DynamicResource S0158}"/>
                             </ComboBox>
                             <StackPanel Grid.Column="4" Orientation="Horizontal" Margin="12,0,0,0">
-                                <Button x:Name="searchButton" Content="查找" Style="{StaticResource PrimaryButton}"
+                                <Button x:Name="searchButton" Content="{DynamicResource S0159}" Style="{StaticResource PrimaryButton}"
                                         Click="SearchButton_Click"
-                                        ToolTip="按关键字递归查找（Enter）"/>
-                                <Button x:Name="largeFileButton" Content="大文件" Style="{StaticResource SoftBlueButton}" Margin="0"
+                                        ToolTip="{DynamicResource S0160}"/>
+                                <Button x:Name="largeFileButton" Content="{DynamicResource S0161}" Style="{StaticResource SoftBlueButton}" Margin="0"
                                         Click="LargeFileButton_Click"
-                                        ToolTip="统计起始目录下占用最大的 100 项，目录越大越慢"/>
+                                        ToolTip="{DynamicResource S0162}"/>
                             </StackPanel>
                         </Grid>
                     </StackPanel>
@@ -244,10 +244,10 @@
 
                         <StackPanel x:Name="emptyPanel" HorizontalAlignment="Center"
                                     VerticalAlignment="Center" Margin="30,0">
-                            <TextBlock x:Name="emptyText" Text="输入关键字后点「查找」，或点「大文件」看看谁占空间"
+                            <TextBlock x:Name="emptyText" Text="{DynamicResource S0163}"
                                        FontSize="13" Foreground="#FF55627A" TextWrapping="Wrap"
                                        TextAlignment="Center"/>
-                            <TextBlock Text="只读遍历设备文件，不会改动任何内容"
+                            <TextBlock Text="{DynamicResource S0164}"
                                        FontSize="11.5" Foreground="#FF8A97AC" TextAlignment="Center"
                                        Margin="0,6,0,0"/>
                         </StackPanel>
@@ -264,16 +264,16 @@
                         </LinearGradientBrush>
                     </Border.Background>
                     <Grid Margin="14,10,14,10">
-                        <TextBlock x:Name="statusText" FontSize="12" Foreground="#FF44506B"
-                                   VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                        <TextBlock TextWrapping="Wrap" x:Name="statusText" FontSize="12" Foreground="#FF44506B"
+                                   VerticalAlignment="Center"
                                    Margin="0,0,10,0" HorizontalAlignment="Left"/>
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                            <Button Content="打开所在目录" Style="{StaticResource SoftBlueButton}"
+                            <Button Content="{DynamicResource S0165}" Style="{StaticResource SoftBlueButton}"
                                     Click="LocateButton_Click"
-                                    ToolTip="在文件管理器中跳到该文件所在的目录（双击结果同样可用）"/>
-                            <Button Content="复制路径" Style="{StaticResource SoftGreenButton}"
+                                    ToolTip="{DynamicResource S0166}"/>
+                            <Button Content="{DynamicResource S0146}" Style="{StaticResource SoftGreenButton}"
                                     Click="CopyPathButton_Click"/>
-                            <Button Content="关闭" Style="{StaticResource DialogSecondaryButtonStyle}"
+                            <Button Content="{DynamicResource S0023}" Style="{StaticResource DialogSecondaryButtonStyle}"
                                     IsCancel="True" Click="closeButton_Click"/>
                         </StackPanel>
                     </Grid>

@@ -24,12 +24,12 @@ namespace AdbTools.Windows
             CustomWindowHelper.EnableClose(this, windowCloseButton);
 
             // 界面标题与任务栏标题保持同一名称
-            Title = string.IsNullOrWhiteSpace(title) ? "安装异常详情" : title;
+            Title = string.IsNullOrWhiteSpace(title) ? L.Get("S0910") : title;
 
             _items = items == null ? new ApkInstallItem[0] : items.ToArray();
             errorList.ItemsSource = _items;
-            headerText.Text = "共 " + _items.Length + " 项存在失败，原因已按应用和设备整理";
-            countText.Text = "共 " + _items.Length + " 项存在失败";
+            headerText.Text = L.Get("S0729") + " " + _items.Length + " " + L.Get("S0911");
+            countText.Text = L.Get("S0729") + _items.Length + L.Get("S0912");
         }
 
         private void CopyReason_Click(object sender, RoutedEventArgs e)
@@ -40,11 +40,11 @@ namespace AdbTools.Windows
             try
             {
                 Clipboard.SetText(item.ErrorText ?? string.Empty);
-                countText.Text = "已复制「" + item.DisplayName + "」的失败原因";
+                countText.Text = L.Get("S0913") + item.DisplayName + L.Get("S0914");
             }
             catch (Exception)
             {
-                countText.Text = "复制失败，请手动选择原因文本";
+                countText.Text = L.Get("S0915");
             }
         }
 
@@ -60,17 +60,17 @@ namespace AdbTools.Windows
                 if (!string.IsNullOrWhiteSpace(item.PackageName))
                     text.Append("（").Append(item.PackageName).Append("）");
                 text.AppendLine();
-                text.Append(item.ErrorText ?? "未知错误");
+                text.Append(item.ErrorText ?? L.Get("S0916"));
             }
 
             try
             {
                 Clipboard.SetText(text.ToString());
-                countText.Text = "已复制全部 " + _items.Length + " 项失败原因";
+                countText.Text = L.Get("S0917") + " " + _items.Length + " " + L.Get("S0918");
             }
             catch (Exception)
             {
-                countText.Text = "复制失败，请逐项复制原因";
+                countText.Text = L.Get("S0919");
             }
         }
 

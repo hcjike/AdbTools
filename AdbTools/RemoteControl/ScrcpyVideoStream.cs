@@ -224,7 +224,7 @@ namespace AdbTools.RemoteControl
                     int port = PrepareSegment();
                     if (port > 0)
                     {
-                        Log?.Invoke("取流片段 #" + SegmentCount + " 已启动");
+                        Log?.Invoke(L.Get("S0736") + SegmentCount + " " + L.Get("S0737"));
 
                         byte[] buffer = new byte[64 * 1024];
                         NetworkStream stream = null;
@@ -292,14 +292,14 @@ namespace AdbTools.RemoteControl
                             }
                             else
                             {
-                                Log?.Invoke("scrcpy 首次读取返回 " + first.ToString(CultureInfo.InvariantCulture));
+                                Log?.Invoke(L.Get("S0813") + " " + first.ToString(CultureInfo.InvariantCulture));
                                 portNotReady = true;
                                 client.Close();
                             }
                         }
                         catch (Exception ex)
                         {
-                            Log?.Invoke("scrcpy 首次读取失败：" + ex.Message);
+                            Log?.Invoke(L.Get("S0814") + ex.Message);
                             if (client != null) { try { client.Close(); } catch { } }
                         }
 
@@ -327,7 +327,7 @@ namespace AdbTools.RemoteControl
                                     }
                                     if (unchecked(Environment.TickCount - Interlocked.Read(ref lastDataTick[0])) > timeout)
                                     {
-                                        Log?.Invoke("取流停滞（" + timeout + "ms 无数据），正在重连…");
+                                        Log?.Invoke(L.Get("S0738") + timeout + L.Get("S0739"));
                                         CloseCurrent();
                                         return;
                                     }
@@ -345,7 +345,7 @@ namespace AdbTools.RemoteControl
 
                                 if (heartbeat.ElapsedMilliseconds >= 15000)
                                 {
-                                    Log?.Invoke("已接收 " + (totalBytes / 1024) + " KB");
+                                    Log?.Invoke(L.Get("S0740") + " " + (totalBytes / 1024) + " KB");
                                     heartbeat.Restart();
                                 }
                             }
@@ -357,7 +357,7 @@ namespace AdbTools.RemoteControl
                         if (_restartRequested)
                         {
                             // 主动切换档位/旋转打断的片段，不算设备故障
-                            Log?.Invoke("scrcpy 取流已按新参数重启");
+                            Log?.Invoke(L.Get("S0815"));
                             _consecutiveFailures = 0;
                         }
                         else if (portNotReady)
@@ -367,20 +367,20 @@ namespace AdbTools.RemoteControl
                             // 用更长的容忍次数覆盖设备启动慢，同时也保证真不支持时最终仍会回退。
                             _consecutiveFailures = 0;
                             _notReadySegments++;
-                            Log?.Invoke("scrcpy 视频端口尚未就绪（第 " + _notReadySegments + " 次）");
+                            Log?.Invoke(L.Get("S0816") + " " + _notReadySegments + " " + L.Get("S0817"));
                             if (_notReadySegments >= 6)
                             {
-                                Log?.Invoke("设备不支持 scrcpy server，已回退到 screenrecord 取流");
+                                Log?.Invoke(L.Get("S0818"));
                                 SwitchToFallback();
                             }
                         }
                         else
                         {
                             _consecutiveFailures++;
-                            Log?.Invoke("scrcpy 连接失败（第 " + _consecutiveFailures + " 次）");
+                            Log?.Invoke(L.Get("S0819") + " " + _consecutiveFailures + " " + L.Get("S0817"));
                             if (_consecutiveFailures >= 2)
                             {
-                                Log?.Invoke("设备不支持 scrcpy server，已回退到 screenrecord 取流");
+                                Log?.Invoke(L.Get("S0818"));
                                 SwitchToFallback();
                             }
                         }
@@ -389,7 +389,7 @@ namespace AdbTools.RemoteControl
                 catch (Exception ex)
                 {
                     // CloseCurrent / Stop 主动关闭 socket 时 Read 会抛异常，属于正常收尾，不报错误
-                    if (!_stopped && _client != null) Log?.Invoke("scrcpy 取流异常：" + ex.Message);
+                    if (!_stopped && _client != null) Log?.Invoke(L.Get("S0820") + ex.Message);
                 }
                 finally
                 {
@@ -409,12 +409,12 @@ namespace AdbTools.RemoteControl
                 {
                     if (totalBytes < 8192)
                     {
-                        Log?.Invoke("取流失败：本片段仅收到 " + totalBytes + " 字节（用时 "
+                        Log?.Invoke(L.Get("S0741") + " " + totalBytes + " " + L.Get("S0742") + " "
                             + (int)heartbeat.Elapsed.TotalMilliseconds + "ms）");
                     }
                     else
                     {
-                        Log?.Invoke("取流结束，准备重连");
+                        Log?.Invoke(L.Get("S0743"));
                         _consecutiveFailures = 0;
                     }
                 }
@@ -429,7 +429,7 @@ namespace AdbTools.RemoteControl
         {
             if (!File.Exists(_serverPath))
             {
-                Log?.Invoke("缺少 " + ServerFileName + "，无法启用 scrcpy 取流");
+                Log?.Invoke(L.Get("S0821") + " " + ServerFileName + L.Get("S0822"));
                 return -1;
             }
 
@@ -443,14 +443,14 @@ namespace AdbTools.RemoteControl
             if (forwardResult.IndexOf("error", StringComparison.OrdinalIgnoreCase) >= 0
                 || forwardResult.IndexOf("more than one", StringComparison.OrdinalIgnoreCase) >= 0)
             {
-                Log?.Invoke("建立 adb 转发失败：" + forwardResult.Trim());
+                Log?.Invoke(L.Get("S1652") + forwardResult.Trim());
                 return -1;
             }
             _forwardPort = port;
 
             if (!EnsureServerPushed())
             {
-                Log?.Invoke("推送 scrcpy-server 失败");
+                Log?.Invoke(L.Get("S1653"));
                 return -1;
             }
 
@@ -502,7 +502,7 @@ namespace AdbTools.RemoteControl
             }
             catch (Exception ex)
             {
-                Log?.Invoke("启动 scrcpy server 失败：" + ex.Message);
+                Log?.Invoke(L.Get("S1654") + ex.Message);
                 try { server.Dispose(); } catch { }
                 return -1;
             }
@@ -560,7 +560,7 @@ namespace AdbTools.RemoteControl
                     && trimmed.IndexOf('\n') < 0
                     && trimmed == localSize.ToString(CultureInfo.InvariantCulture))
                 {
-                    Log?.Invoke("设备已存在 scrcpy-server，跳过推送");
+                    Log?.Invoke(L.Get("S1655"));
                     return true;
                 }
             }
@@ -581,7 +581,7 @@ namespace AdbTools.RemoteControl
             if (Interlocked.Exchange(ref _incompatiblePending, 0) == 1
                 && Interlocked.Exchange(ref _incompatibleReported, 1) == 0)
             {
-                Log?.Invoke("档位不兼容：设备编码器不支持当前采集尺寸（server 已自动降级）");
+                Log?.Invoke(L.Get("S1656"));
             }
         }
 
@@ -614,7 +614,7 @@ namespace AdbTools.RemoteControl
                 {
                     try { client.Close(); } catch { }
                     _controlDisabled = true;
-                    Log?.Invoke("scrcpy 控制通道连接超时，改用纯视频通道重试");
+                    Log?.Invoke(L.Get("S1657"));
                     return false;
                 }
                 client.EndConnect(ar);
@@ -626,7 +626,7 @@ namespace AdbTools.RemoteControl
                     _controlStream = ns;
                 }
                 _controlReady = true;
-                Log?.Invoke("scrcpy 控制通道已就绪（实时输入）");
+                Log?.Invoke(L.Get("S1658"));
 
                 // 同一控制通道设备还会推送剪贴板变化等消息，单独读取避免写入缓冲堆积
                 var reader = new Thread(() => ReadDeviceMessages(ns))
@@ -641,7 +641,7 @@ namespace AdbTools.RemoteControl
             {
                 _controlReady = false;
                 _controlDisabled = true;
-                Log?.Invoke("scrcpy 控制通道不可用，改用纯视频通道重试：" + ex.Message);
+                Log?.Invoke(L.Get("S1659") + ex.Message);
                 return false;
             }
         }
@@ -671,7 +671,7 @@ namespace AdbTools.RemoteControl
                         uint length = ReadU32BE(lengthBuffer, 0);
                         if (length > MaxClipboardMessageBytes)
                         {
-                            Log?.Invoke("设备剪贴板消息超过上限，已停止读取控制消息");
+                            Log?.Invoke(L.Get("S1660"));
                             break;
                         }
 
@@ -690,7 +690,7 @@ namespace AdbTools.RemoteControl
                             }
                             catch (Exception ex)
                             {
-                                Log?.Invoke("处理设备剪贴板消息失败：" + ex.Message);
+                                Log?.Invoke(L.Get("S1661") + ex.Message);
                             }
                         }
                     }
@@ -707,7 +707,7 @@ namespace AdbTools.RemoteControl
                     }
                     else
                     {
-                        Log?.Invoke("收到未识别的 scrcpy 设备消息类型 " + type + "，已停止读取控制消息");
+                        Log?.Invoke(L.Get("S1662") + " " + type + L.Get("S1663"));
                         break;
                     }
                 }
@@ -872,7 +872,7 @@ namespace AdbTools.RemoteControl
             }
             catch (Exception ex)
             {
-                Log?.Invoke("scrcpy 控制通道写入失败，输入退回 adb shell：" + ex.Message);
+                Log?.Invoke(L.Get("S1664") + ex.Message);
                 CloseControl();
                 return false;
             }

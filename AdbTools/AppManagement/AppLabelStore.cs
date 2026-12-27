@@ -48,9 +48,10 @@ namespace AdbTools
                     {
                         command.CommandText =
                             "SELECT label FROM app_label WHERE device_key = @d AND package = @p " +
-                            "AND label IS NOT NULL LIMIT 1;";
+                            "AND label IS NOT NULL ORDER BY CASE WHEN label_lang = @lang THEN 0 ELSE 1 END LIMIT 1;";
                         command.Parameters.AddWithValue("@d", Key(deviceKey));
                         command.Parameters.AddWithValue("@p", packageName);
+                        command.Parameters.AddWithValue("@lang", CurrentLang());
                         return command.ExecuteScalar() as string;
                     }
                 }
@@ -88,8 +89,9 @@ namespace AdbTools
                         int count = Math.Min(MaxParametersPerQuery, names.Count - offset);
                         using (SQLiteCommand command = connection.CreateCommand())
                         {
+                            string lang = CurrentLang();
                             StringBuilder sql = new StringBuilder(
-                                "SELECT package, label FROM app_label " +
+                                "SELECT package, label, label_lang FROM app_label " +
                                 "WHERE device_key = @d AND label IS NOT NULL AND package IN (");
                             command.Parameters.AddWithValue("@d", Key(deviceKey));
                             AppendPackages(sql, command, names, offset, count);
@@ -100,7 +102,16 @@ namespace AdbTools
                             {
                                 while (reader.Read())
                                 {
-                                    labels[reader.GetString(0)] = reader.GetString(1);
+                                    string package = reader.GetString(0);
+                                    string label = reader.GetString(1);
+                                    string labelLang = reader.IsDBNull(2) ? null : reader.GetString(2);
+                                    string existing;
+                                    // 优先当前语言；其它语言的缓存仅作临时显示，随后会按新语言重解析
+                                    if (!labels.TryGetValue(package, out existing)
+                                        || string.Equals(labelLang, lang, StringComparison.OrdinalIgnoreCase))
+                                    {
+                                        labels[package] = label;
+                                    }
                                 }
                             }
                         }
@@ -131,13 +142,15 @@ namespace AdbTools
                     using (SQLiteCommand command = connection.CreateCommand())
                     {
                         command.CommandText =
-                            "INSERT INTO app_label(device_key, package, label, label_resolved, updated_at) " +
-                            "VALUES(@d, @p, @l, 1, @t) " +
+                            "INSERT INTO app_label(device_key, package, label, label_lang, label_resolved, updated_at) " +
+                            "VALUES(@d, @p, @l, @lang, 1, @t) " +
                             "ON CONFLICT(device_key, package) DO UPDATE SET " +
-                            "label = excluded.label, label_resolved = 1, updated_at = excluded.updated_at;";
+                            "label = excluded.label, label_lang = excluded.label_lang, " +
+                            "label_resolved = 1, updated_at = excluded.updated_at;";
                         command.Parameters.AddWithValue("@d", Key(deviceKey));
                         command.Parameters.AddWithValue("@p", packageName);
                         command.Parameters.AddWithValue("@l", label.Trim());
+                        command.Parameters.AddWithValue("@lang", CurrentLang());
                         command.Parameters.AddWithValue("@t", DateTimeOffset.UtcNow.ToUnixTimeSeconds());
                         command.ExecuteNonQuery();
                     }
@@ -385,8 +398,10 @@ namespace AdbTools
                         {
                             StringBuilder sql = new StringBuilder(
                                 "SELECT package FROM app_label " +
-                                "WHERE device_key = @d AND label_resolved = 1 AND package IN (");
+                                "WHERE device_key = @d AND label_resolved = 1 " +
+                                "AND (label IS NULL OR label_lang = @lang) AND package IN (");
                             command.Parameters.AddWithValue("@d", Key(deviceKey));
+                            command.Parameters.AddWithValue("@lang", CurrentLang());
                             AppendPackages(sql, command, names, offset, count);
                             sql.Append(");");
                             command.CommandText = sql.ToString();
@@ -701,6 +716,12 @@ namespace AdbTools
                 sql.Append(name);
                 command.Parameters.AddWithValue(name, names[offset + i]);
             }
+        }
+
+        private static string CurrentLang()
+        {
+            return Localization.LocalizationManager.EffectiveCulture
+                ?? Localization.LocalizationManager.ZhCn;
         }
 
         private static string Key(string deviceKey)

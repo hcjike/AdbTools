@@ -202,13 +202,13 @@ namespace AdbTools.RemoteControl
                     }
                     catch (Exception ex)
                     {
-                        Log("录制写入失败：" + ex.Message);
+                        Log(L.Get("S0774") + ex.Message);
                     }
                 }
             }
             catch (Exception ex)
             {
-                Log("录制线程异常：" + ex.Message);
+                Log(L.Get("S0775") + ex.Message);
             }
             finally
             {
@@ -236,7 +236,7 @@ namespace AdbTools.RemoteControl
                     if (_segment != null)
                     {
                         CloseSegment();
-                        Log("录制分辨率变化，切换到 " + width + "x" + height);
+                        Log(L.Get("S0776") + " " + width + "x" + height);
                     }
                     _width = width;
                     _height = height;
@@ -290,7 +290,7 @@ namespace AdbTools.RemoteControl
                     _segment = new Mp4SegmentWriter(path, _width, _height, _sps, _pps);
                     _segmentCount++;
                     _files.Add(path);
-                    Log("录制片段 #" + _segmentCount + "：" + Path.GetFileName(path)
+                    Log(L.Get("S0777") + _segmentCount + "：" + Path.GetFileName(path)
                         + "（" + _width + "x" + _height + "）");
 
                     // 通知窗口：真正开始写画面了（"准备中" → "录制中"）
@@ -307,7 +307,7 @@ namespace AdbTools.RemoteControl
                 catch (Exception ex)
                 {
                     Interlocked.Exchange(ref _openFailed, 1);
-                    Log("创建录像文件失败：" + ex.Message);
+                    Log(L.Get("S0778") + ex.Message);
                     return false;
                 }
             }
@@ -339,13 +339,13 @@ namespace AdbTools.RemoteControl
 
                 long bytes = writer.DataBytes;
                 Interlocked.Add(ref _bytes, bytes);
-                Log("录制片段完成：" + (bytes / 1024) + " KB，"
-                    + writer.SampleCount + " 帧，"
-                    + writer.DurationSeconds.ToString("F1", CultureInfo.InvariantCulture) + " 秒");
+                Log(" " + L.Get("S0779") + (bytes / 1024) + " KB，"
+                    + writer.SampleCount + L.Get("S0780")
+                    + writer.DurationSeconds.ToString("F1", CultureInfo.InvariantCulture) + L.Get("S0654"));
             }
             catch (Exception ex)
             {
-                Log("封装 MP4 失败：" + ex.Message);
+                Log(L.Get("S0781") + ex.Message);
             }
         }
 

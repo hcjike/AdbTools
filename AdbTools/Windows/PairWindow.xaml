@@ -5,12 +5,13 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:local="clr-namespace:AdbTools" xmlns:customcontrol="clr-namespace:AdbTools.CustomControl"
         mc:Ignorable="d"
-        Title="配对设备" Width="360" SizeToContent="Height" FontSize="14"
+        Title="{DynamicResource S0573}" Width="430" SizeToContent="Height" FontSize="14"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         ResizeMode="NoResize" WindowStartupLocation="CenterScreen"
         Loaded="Window_Loaded" Closing="Window_Closing" PreviewKeyDown="Window_PreviewKeyDown">
     <Window.Resources>
-        <Style x:Key="TabToggle" TargetType="ToggleButton">
+        <!-- 用 RadioButton 实现页签：点击已选中的页签不会取消选中，始终保留选中样式 -->
+        <Style x:Key="TabToggle" TargetType="RadioButton">
             <Setter Property="Width" Value="120"/>
             <Setter Property="Height" Value="32"/>
             <Setter Property="Cursor" Value="Hand"/>
@@ -21,7 +22,7 @@
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Template">
                 <Setter.Value>
-                    <ControlTemplate TargetType="ToggleButton">
+                    <ControlTemplate TargetType="RadioButton">
                         <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="4">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
@@ -89,11 +90,11 @@
                             </Viewbox>
                         </Border>
                         <StackPanel Grid.Column="1" Margin="10,0,32,0" VerticalAlignment="Center">
-                            <TextBlock Text="配对设备" Style="{StaticResource TitleBarTextStyle}"/>
-                            <TextBlock Style="{StaticResource TitleBarSubTextStyle}" Text="无线调试配对码或二维码"/>
+                            <TextBlock Text="{DynamicResource S0573}" Style="{StaticResource TitleBarTextStyle}"/>
+                            <TextBlock Style="{StaticResource TitleBarSubTextStyle}" Text="{DynamicResource S0574}"/>
                         </StackPanel>
                         <Button x:Name="closeButton" Grid.Column="2" Style="{StaticResource WindowCloseButton}"
-                                VerticalAlignment="Center" ToolTip="关闭" Click="closeButton_Click">
+                                VerticalAlignment="Center" ToolTip="{DynamicResource S0023}" Click="closeButton_Click">
                             <Path Style="{StaticResource WindowIconClose}"/>
                         </Button>
                     </Grid>
@@ -104,37 +105,37 @@
                     <StackPanel>
                         <!-- 切换条：二维码配对 / 配对码（默认二维码） -->
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,0,0,14">
-                            <ToggleButton x:Name="tabQr" Content="二维码配对" IsChecked="True" Style="{StaticResource TabToggle}" Checked="Tab_Checked"/>
-                            <ToggleButton x:Name="tabCode" Content="配对码" Style="{StaticResource TabToggle}" Margin="8,0,0,0" Checked="Tab_Checked"/>
+                            <RadioButton x:Name="tabQr" GroupName="PairTab" Content="{DynamicResource S0575}" IsChecked="True" Style="{StaticResource TabToggle}" Checked="Tab_Checked"/>
+                            <RadioButton x:Name="tabCode" GroupName="PairTab" Content="{DynamicResource S0576}" Style="{StaticResource TabToggle}" Margin="8,0,0,0" Checked="Tab_Checked"/>
                         </StackPanel>
 
                         <!-- 配对码面板 -->
                         <StackPanel x:Name="codePanel" Visibility="Collapsed">
                             <!-- 说明：告诉用户地址与配对码从哪里获取，同时让两个面板高度更接近 -->
                             <Border Background="#FFEFF6FF" CornerRadius="8" Padding="10,8" Margin="0,0,0,10">
-                                <TextBlock Text="在手机「无线调试 → 使用配对码配对设备」中查看配对地址与配对码"
+                                <TextBlock Text="{DynamicResource S0577}"
                                            TextWrapping="Wrap" TextAlignment="Center" Foreground="#FF1F2937"
                                            FontWeight="Bold" FontSize="13"/>
                             </Border>
 
                             <StackPanel Margin="0,0,0,10">
-                                <TextBlock Text="配对地址" FontSize="12" Foreground="#FF374151" Margin="2,0,0,4"/>
+                                <TextBlock Text="{DynamicResource S0578}" FontSize="12" Foreground="#FF374151" Margin="2,0,0,4"/>
                                 <Grid>
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*"/>
                                         <ColumnDefinition Width="Auto"/>
                                     </Grid.ColumnDefinitions>
-                                    <TextBox x:Name="deviceAddress" Grid.Column="0" Style="{StaticResource UserTextBox}" ToolTip="示例：192.168.0.1:5555，使用英文【:】连接IP和端口" Height="36" TabIndex="0" HorizontalContentAlignment="Center"/>
+                                    <TextBox x:Name="deviceAddress" Grid.Column="0" Style="{StaticResource UserTextBox}" ToolTip="{DynamicResource S0559}" Height="36" TabIndex="0" HorizontalContentAlignment="Center"/>
                                     <!-- 配对地址也能由 mDNS 自动发现：手机停在「使用配对码配对设备」页面时就会广播配对服务 -->
                                     <!-- 与首页「发现」同色：紫色 = 扫描/发现这类辅助动作 -->
-                                    <Button x:Name="discoverPairAddress" Grid.Column="1" Width="78" Height="36"
+                                    <Button x:Name="discoverPairAddress" Grid.Column="1" Width="115" Height="36"
                                             Margin="8,0,0,0" Foreground="White" FontWeight="SemiBold"
                                             Background="#FF7C3AED" Cursor="Hand" TabIndex="2"
-                                            ToolTip="扫描局域网内停留在「使用配对码配对设备」页面的手机，选中后自动填入配对地址（快捷键 F6）"
+                                            ToolTip="{DynamicResource S0579}"
                                             Click="discoverPairAddress_Click">
                                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
                                             <Path Style="{StaticResource ActionButtonIcon}" Data="{StaticResource IconRadar}"/>
-                                            <TextBlock Text="发现" VerticalAlignment="Center"/>
+                                            <TextBlock Text="{DynamicResource S0563}" VerticalAlignment="Center"/>
                                         </StackPanel>
                                     </Button>
                                 </Grid>
@@ -142,15 +143,15 @@
                                            TextWrapping="Wrap" Visibility="Collapsed"/>
                             </StackPanel>
                             <StackPanel Margin="0,0,0,14">
-                                <TextBlock Text="配对码" FontSize="12" Foreground="#FF374151" Margin="2,0,0,4"/>
-                                <TextBox x:Name="pairCode" Style="{StaticResource UserTextBox}" ToolTip="输入配对码" Height="36" MaxLength="10" TabIndex="1" HorizontalContentAlignment="Center"/>
+                                <TextBlock Text="{DynamicResource S0576}" FontSize="12" Foreground="#FF374151" Margin="2,0,0,4"/>
+                                <TextBox x:Name="pairCode" Style="{StaticResource UserTextBox}" ToolTip="{DynamicResource S0580}" Height="36" MaxLength="10" TabIndex="1" HorizontalContentAlignment="Center"/>
                             </StackPanel>
                             <!-- 配对按钮：等待状态直接做在按钮里（转圈 + 文案），不再弹全局遮罩 -->
-                            <Button x:Name="pairDevice" ToolTip="输入配对的IP端口和配对码进行配对（快捷键 Enter）"
-                                    Foreground="White" Background="#FF2A9FFF" Height="34" Width="104"
+                            <Button x:Name="pairDevice" ToolTip="{DynamicResource S0581}"
+                                    Foreground="White" Background="#FF2A9FFF" Height="34" Width="145"
                                     Cursor="Hand" TabIndex="3" Click="pairCode_Click" HorizontalAlignment="Center">
                                 <Grid>
-                                    <TextBlock x:Name="pairDeviceText" Text="配对" HorizontalAlignment="Center"
+                                    <TextBlock x:Name="pairDeviceText" Text="{DynamicResource S0565}" HorizontalAlignment="Center"
                                                VerticalAlignment="Center"/>
                                     <StackPanel x:Name="pairDeviceBusy" Orientation="Horizontal" Visibility="Collapsed"
                                                 HorizontalAlignment="Center" VerticalAlignment="Center">
@@ -166,7 +167,7 @@
                                                 </Path>
                                             </Canvas>
                                         </Viewbox>
-                                        <TextBlock Text="配对中…" VerticalAlignment="Center"/>
+                                        <TextBlock Text="{DynamicResource S0582}" VerticalAlignment="Center"/>
                                     </StackPanel>
                                 </Grid>
                             </Button>
@@ -175,19 +176,19 @@
                         <!-- 扫码面板（默认显示） -->
                         <StackPanel x:Name="qrPanel">
                             <Border Background="#FFEFF6FF" CornerRadius="8" Padding="10,8" Margin="0,0,0,10">
-                                <TextBlock Text="手机「无线调试 → 使用二维码配对设备」扫码" TextWrapping="Wrap" TextAlignment="Center" Foreground="#FF1F2937" FontWeight="Bold" FontSize="13"/>
+                                <TextBlock Text="{DynamicResource S0583}" TextWrapping="Wrap" TextAlignment="Center" Foreground="#FF1F2937" FontWeight="Bold" FontSize="13"/>
                             </Border>
                             <Border Background="#FFF9FAFB" CornerRadius="12" BorderBrush="#FFE5E7EB" BorderThickness="1" Padding="4" HorizontalAlignment="Center" Margin="0,0,0,8">
                                 <Image x:Name="qrImage" Width="184" Height="184" RenderOptions.BitmapScalingMode="HighQuality"/>
                             </Border>
                             <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,0,0,8">
-                                <TextBlock Text="配对码" Foreground="#FF1F2937" FontSize="12" VerticalAlignment="Center"/>
+                                <TextBlock Text="{DynamicResource S0576}" Foreground="#FF1F2937" FontSize="12" VerticalAlignment="Center"/>
                                 <Border Background="#FFEFF6FF" CornerRadius="6" Padding="8,2" Margin="6,0,0,0">
                                     <TextBlock x:Name="pairCodeText" Foreground="#FF2A9FFF" FontWeight="Bold" FontSize="15" FontFamily="Consolas, 'Courier New'"/>
                                 </Border>
                             </StackPanel>
-                            <TextBlock x:Name="statusText" Text="等待手机扫码…" Foreground="#FF2A9FFF" FontSize="12" TextWrapping="Wrap" TextAlignment="Center" Margin="0,0,0,10"/>
-                            <Button x:Name="regenerate" Content="重新生成二维码" ToolTip="重新生成配对码与二维码，手机需重新扫码" Foreground="White" Background="#FF2A9FFF" Height="34" Width="120" Cursor="Hand" Click="regenerate_Click" HorizontalAlignment="Center"/>
+                            <TextBlock x:Name="statusText" Text="{DynamicResource S0584}" Foreground="#FF2A9FFF" FontSize="12" TextWrapping="Wrap" TextAlignment="Center" Margin="0,0,0,10"/>
+                            <Button x:Name="regenerate" Content="{DynamicResource S0585}" ToolTip="{DynamicResource S0586}" Foreground="White" Background="#FF2A9FFF" Height="34" Width="160" Cursor="Hand" Click="regenerate_Click" HorizontalAlignment="Center"/>
                         </StackPanel>
                     </StackPanel>
                 </Grid>

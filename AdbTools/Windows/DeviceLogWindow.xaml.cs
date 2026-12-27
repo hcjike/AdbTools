@@ -215,7 +215,7 @@ namespace AdbTools.Windows
         private int _streamGeneration;
 
         /// <summary>「全部进程」这一项的文案：选中它等同于不按进程过滤。</summary>
-        private const string AllProcessesText = "全部进程";
+        private static string AllProcessesText => L.Get("S2208");
 
         /// <summary>按应用进程过滤时使用的 pid，0 表示不按 pid 过滤。</summary>
         private volatile int _pidFilter;
@@ -281,7 +281,7 @@ namespace AdbTools.Windows
             _serial = serial;
             _deviceKey = AppDeviceKey.Normalize(
                 string.IsNullOrEmpty(deviceKey) ? serial : deviceKey);
-            Title = string.IsNullOrEmpty(deviceName) ? "设备日志" : "设备日志 - " + deviceName;
+            Title = string.IsNullOrEmpty(deviceName) ? L.Get("S0425") : L.Get("S2209") + " " + deviceName;
             deviceText.Text = !string.IsNullOrWhiteSpace(DeviceBadge == null ? null : DeviceBadge.ShowDeviceName)
                 ? DeviceBadge.ShowDeviceName
                 : deviceName ?? string.Empty;
@@ -387,11 +387,11 @@ namespace AdbTools.Windows
 
         private void InitBuffers()
         {
-            AddBuffer("main", "main 主日志");
-            AddBuffer("system", "system 系统");
-            AddBuffer("crash", "crash 崩溃");
-            AddBuffer("events", "events 事件");
-            AddBuffer("all", "全部缓冲");
+            AddBuffer("main", L.Get("S2210"));
+            AddBuffer("system", L.Get("S2211"));
+            AddBuffer("crash", L.Get("S2212"));
+            AddBuffer("events", L.Get("S2213"));
+            AddBuffer("all", L.Get("S2214"));
             bufferBox.SelectedIndex = 0;
             UpdateBufferTooltip();
         }
@@ -411,11 +411,11 @@ namespace AdbTools.Windows
 
         private void InitLevels()
         {
-            AddLevel(0, "全部级别");
-            AddLevel(1, "Debug 及以上");
-            AddLevel(2, "Info 及以上");
-            AddLevel(3, "Warn 及以上");
-            AddLevel(4, "Error 及以上");
+            AddLevel(0, L.Get("S2215"));
+            AddLevel(1, L.Get("S2216"));
+            AddLevel(2, L.Get("S2217"));
+            AddLevel(3, L.Get("S2218"));
+            AddLevel(4, L.Get("S2219"));
             levelBox.SelectedIndex = 0;
             UpdateLevelTooltip();
         }
@@ -441,7 +441,7 @@ namespace AdbTools.Windows
             _allProcessItems.Clear();
             _processItemsByPackage.Clear();
             _allProcessItems.Add(new ProcessAppItem(
-                AllProcessesText, AllProcessesText, "不限制应用进程", true));
+                AllProcessesText, AllProcessesText, L.Get("S2220"), true));
 
             _processView = new ListCollectionView(_allProcessItems);
             _processView.Filter = FilterProcessItem;
@@ -451,7 +451,7 @@ namespace AdbTools.Windows
             processInput.Text = AllProcessesText;
             _suppressProcessEvent = false;
 
-            processInput.ToolTip = "按应用进程过滤（logcat --pid）：输入应用名或包名筛选，选中后按 Enter 生效，留空为全部进程";
+            processInput.ToolTip = L.Get("S2221");
         }
 
         /// <summary>视图过滤器：按当前输入的关键字（包含匹配、不区分大小写）筛应用名与包名。</summary>
@@ -848,10 +848,10 @@ namespace AdbTools.Windows
                     _allProcessItems.Clear();
                     _processItemsByPackage.Clear();
                     _allProcessItems.Add(new ProcessAppItem(
-                        AllProcessesText, AllProcessesText, "不限制应用进程", true));
+                        AllProcessesText, AllProcessesText, L.Get("S2220"), true));
                     foreach (string package in packages)
                     {
-                        var item = new ProcessAppItem(package, package, "正在读取应用信息…", false)
+                        var item = new ProcessAppItem(package, package, L.Get("S1949"), false)
                         {
                             Icon = fallbackIcon
                         };
@@ -957,7 +957,7 @@ namespace AdbTools.Windows
                             && labels.TryGetValue(package, out label)
                             && !string.IsNullOrEmpty(label);
                         if (hasLabel) item.ApplyLabel(label);
-                        else item.Subtitle = "应用包名";
+                        else item.Subtitle = L.Get("S1950");
 
                         ImageSource icon = null;
                         bool hasIcon = icons != null
@@ -977,7 +977,7 @@ namespace AdbTools.Windows
                         if (apkPaths != null) apkPaths.TryGetValue(package, out apkPath);
                         if (string.IsNullOrEmpty(apkPath)) continue;
 
-                        if (!hasLabel) item.Subtitle = "正在读取应用信息…";
+                        if (!hasLabel) item.Subtitle = L.Get("S1949");
                         pending.Add(new AppInfo { PackageName = package, ApkPath = apkPath });
                     }
 
@@ -1006,7 +1006,7 @@ namespace AdbTools.Windows
                 if (!_processItemsByPackage.TryGetValue(app.PackageName, out item)) return;
 
                 if (!string.IsNullOrEmpty(label)) item.ApplyLabel(label);
-                else item.Subtitle = "应用包名";
+                else item.Subtitle = L.Get("S1950");
 
                 if (_processFilter.Length > 0) RefreshProcessViewItems();
             };
@@ -1028,7 +1028,7 @@ namespace AdbTools.Windows
                 {
                     if (!item.IsAll && item.Subtitle == "正在读取应用信息…")
                     {
-                        item.Subtitle = "应用包名";
+                        item.Subtitle = L.Get("S1950");
                     }
                 }
             };
@@ -1109,7 +1109,7 @@ namespace AdbTools.Windows
                         ClearLocal();
                         StartStream();
 
-                        UpdateStatus("设备为 Android " + sdk + "，不支持 logcat 按应用过滤，仍显示全部进程日志");
+                        UpdateStatus(L.Get("S2222") + " " + sdk + L.Get("S2223"));
                         return;
                     }
 
@@ -1127,8 +1127,8 @@ namespace AdbTools.Windows
                         ClearLocal();
                         StartStream();
                         UpdateStatus(pid > 0
-                            ? "应用「" + value + "」已按 UID " + uid + " 过滤"
-                            : "应用「" + value + "」当前没有运行，已按 UID " + uid + " 过滤，它启动后的日志会显示在这里");
+                            ? L.Get("S2224") + value + L.Get("S2225") + " " + uid + " " + L.Get("S0429")
+                            : L.Get("S2224") + value + L.Get("S2226") + uid + L.Get("S2227"));
                         return;
                     }
 
@@ -1142,7 +1142,7 @@ namespace AdbTools.Windows
 
                         ClearLocal();
                         StartStream();
-                        UpdateStatus("应用「" + value + "」已按 PID " + pid + " 过滤");
+                        UpdateStatus(L.Get("S2224") + value + L.Get("S2228") + " " + pid + " " + L.Get("S0429"));
                         return;
                     }
 
@@ -1157,18 +1157,18 @@ namespace AdbTools.Windows
 
                     if (_uidDisabled && _pidDisabled)
                     {
-                        UpdateStatus("该设备的 logcat 不支持按应用过滤，仍显示全部进程日志");
-                        ShowToast("该设备的 logcat 既不支持按 UID 也不支持按 PID 过滤，"
-                            + "暂时只能显示全部进程日志");
+                        UpdateStatus(L.Get("S2229"));
+                        ShowToast(L.Get("S2230")
+                            + L.Get("S2231"));
                     }
                     else
                     {
-                        UpdateStatus("应用「" + value + "」当前没有可用的过滤依据，仍显示全部进程日志");
+                        UpdateStatus(L.Get("S2224") + value + L.Get("S2232"));
                     }
                 },
                 err =>
                 {
-                    UpdateStatus("查询「" + value + "」的进程失败：" + FirstLineOf(err));
+                    UpdateStatus(L.Get("S2233") + value + L.Get("S2234") + FirstLineOf(err));
                     return true;
                 });
         }
@@ -1244,7 +1244,7 @@ namespace AdbTools.Windows
 
         private static string FirstLineOf(string text)
         {
-            if (string.IsNullOrWhiteSpace(text)) return "未知错误";
+            if (string.IsNullOrWhiteSpace(text)) return L.Get("S0916");
             string[] lines = text.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
             return lines.Length == 0 ? text.Trim() : lines[0].Trim();
         }
@@ -1268,15 +1268,15 @@ namespace AdbTools.Windows
             switch (tag)
             {
                 case "system":
-                    return "system（系统）：系统服务与框架层输出，排查权限、服务异常时使用";
+                    return L.Get("S2235");
                 case "crash":
-                    return "crash（崩溃）：只含崩溃堆栈，体积小，定位闪退最快";
+                    return L.Get("S2236");
                 case "events":
-                    return "events（事件）：Activity 启动、ANR、进程死亡等系统事件";
+                    return L.Get("S2237");
                 case "all":
-                    return "全部缓冲：包含 main / system / crash / events，最全但体积最大";
+                    return L.Get("S2576");
                 default:
-                    return "main（主日志）：应用与系统服务的常规输出，排查异常最常用";
+                    return L.Get("S2238");
             }
         }
 
@@ -1286,15 +1286,15 @@ namespace AdbTools.Windows
             switch (level)
             {
                 case 1:
-                    return "Debug 及以上：过滤 Verbose 日志，减少噪音";
+                    return L.Get("S2239");
                 case 2:
-                    return "Info 及以上：只看常规信息、警告与错误";
+                    return L.Get("S2240");
                 case 3:
-                    return "Warn 及以上：快速定位异常与失败";
+                    return L.Get("S2241");
                 case 4:
-                    return "Error 及以上：只看明确的错误与致命异常";
+                    return L.Get("S2242");
                 default:
-                    return "全部级别：Verbose / Debug / Info / Warn / Error / Fatal";
+                    return L.Get("S2577");
             }
         }
 
@@ -1373,26 +1373,26 @@ namespace AdbTools.Windows
             catch (ArgumentException)
             {
                 _filterRegex = null;
-                if (notify) Flash("正则表达式无效，已忽略过滤条件");
+                if (notify) Flash(L.Get("S2243"));
             }
         }
 
         private void Pause_Click(object sender, RoutedEventArgs e)
         {
             _paused = !_paused;
-            pauseButton.Content = _paused ? "继续" : "暂停";
+            pauseButton.Content = _paused ? L.Get("S2244") : L.Get("S0436");
             UpdateStatus();
         }
 
         private void Clear_Click(object sender, RoutedEventArgs e)
         {
             if (!Dialogs.Confirm(
-                "将清空当前显示，并同时清除设备端「" + _buffer + "」缓冲区的日志。是否继续？",
-                "清空日志", this, "清空", danger: true, icon: MessageBoxImage.Warning)) return;
+                L.Get("S2245") + _buffer + L.Get("S2246"),
+                L.Get("S2247"), this, L.Get("S0236"), danger: true, icon: MessageBoxImage.Warning)) return;
 
             ClearLocal();
             LogCollector.ClearBuffer(_adbPath, _serial, _buffer);
-            UpdateStatus("已请求清空设备端日志缓冲");
+            UpdateStatus(L.Get("S2248"));
         }
 
         private void LogList_KeyDown(object sender, KeyEventArgs e)
@@ -1451,11 +1451,11 @@ namespace AdbTools.Windows
             try
             {
                 Clipboard.SetText(builder.ToString());
-                Flash("已复制 " + count + " 行到剪贴板");
+                Flash(L.Get("S1214") + " " + count + " " + L.Get("S2249"));
             }
             catch (Exception ex)
             {
-                Dialogs.Show("复制失败：" + ex.Message, "错误", MessageBoxImage.Error, this);
+                Dialogs.Show(L.Get("S1462") + ex.Message, L.Get("S0992"), MessageBoxImage.Error, this);
             }
         }
 
@@ -1475,14 +1475,14 @@ namespace AdbTools.Windows
         {
             if (_visible.Count == 0)
             {
-                Flash("当前没有可导出的日志行");
+                Flash(L.Get("S2250"));
                 return;
             }
 
             SaveFileDialog dialog = new SaveFileDialog
             {
-                Title = "导出当前日志",
-                Filter = "日志文件 (*.log)|*.log|文本文件 (*.txt)|*.txt|所有文件 (*.*)|*.*",
+                Title = L.Get("S2251"),
+                Filter = L.Get("S2578"),
                 DefaultExt = ".log",
                 FileName = "logcat-" + _buffer + "-" + DateTime.Now.ToString("yyyyMMdd-HHmmss")
             };
@@ -1498,11 +1498,11 @@ namespace AdbTools.Windows
                 }
 
                 File.WriteAllText(dialog.FileName, builder.ToString(), new UTF8Encoding(true));
-                Flash("已导出 " + _visible.Count + " 行到 " + Path.GetFileName(dialog.FileName));
+                Flash(L.Get("S2157") + " " + _visible.Count + " " + L.Get("S2252") + " " + Path.GetFileName(dialog.FileName));
             }
             catch (Exception ex)
             {
-                Dialogs.Show("导出失败：" + ex.Message, "错误", MessageBoxImage.Error, this);
+                Dialogs.Show(L.Get("S2159") + ex.Message, L.Get("S0992"), MessageBoxImage.Error, this);
             }
         }
 
@@ -1570,7 +1570,7 @@ namespace AdbTools.Windows
             }
             catch (Exception ex)
             {
-                UpdateStatusOnUi("启动日志流失败：" + ex.Message);
+                UpdateStatusOnUi(L.Get("S2253") + ex.Message);
                 try { process.Dispose(); } catch { }
                 return;
             }
@@ -1584,7 +1584,7 @@ namespace AdbTools.Windows
                 }
                 _process = process;
             }
-            UpdateStatusOnUi("日志流已启动");
+            UpdateStatusOnUi(L.Get("S2254"));
 
             _reader = new Thread(() => ReaderLoop(process, generation, useTail, pid, uid, stderr, stderrLock))
             {
@@ -1624,7 +1624,7 @@ namespace AdbTools.Windows
                 {
                     _uidDisabled = true;
                     _uidFilter = 0;
-                    RetryWithNextChoice("该设备的 logcat 不支持按 UID 过滤，已改用进程过滤");
+                    RetryWithNextChoice(L.Get("S2255"));
                     return;
                 }
 
@@ -1632,7 +1632,7 @@ namespace AdbTools.Windows
                 {
                     _pidDisabled = true;
                     _pidFilter = 0;
-                    RetryWithNextChoice("该设备的 logcat 不支持按进程过滤，已改为显示全部进程");
+                    RetryWithNextChoice(L.Get("S2256"));
                     return;
                 }
             }
@@ -1640,12 +1640,12 @@ namespace AdbTools.Windows
             if (useTail && !_tailDisabled && IsUnknownLogcatOption(errorText))
             {
                 _tailDisabled = true;
-                UpdateStatusOnUi("设备 logcat 不支持 -T，已切换到兼容模式");
+                UpdateStatusOnUi(L.Get("S2257"));
                 StartStream();
                 return;
             }
 
-            UpdateStatusOnUi("日志流已结束，设备可能已断开，可点「重连」");
+            UpdateStatusOnUi(L.Get("S2258"));
         }
 
         /// <summary>
@@ -1976,7 +1976,7 @@ namespace AdbTools.Windows
                     : RunningBrush);
 
             string text = hint ??
-                ("缓冲 " + _buffer + "    共接收 " + rawCount + " 行，显示 " + _visible.Count + " 行");
+                (L.Get("S0426") + " " + _buffer + " " + L.Get("S2259") + " " + rawCount + " " + L.Get("S2260") + " " + _visible.Count + " " + L.Get("S2261"));
             if (hint == null && _uidFilter > 0)
             {
                 text += "    UID " + _uidFilter;
@@ -1985,7 +1985,7 @@ namespace AdbTools.Windows
             {
                 text += "    PID " + _pidFilter;
             }
-            if (hint == null && _paused) text += "（已暂停）";
+            if (hint == null && _paused) text += L.Get("S2262");
 
             if (hint == null)
             {

@@ -4,11 +4,12 @@
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         mc:Ignorable="d"
-        Title="应用详情" FontSize="13" Width="965" Height="720" MinWidth="965" MinHeight="720"
+        Title="{DynamicResource S0238}" FontSize="13" Width="980" Height="720" MinWidth="980" MinHeight="720"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         ResizeMode="CanResize" WindowStartupLocation="CenterScreen"
         ShowInTaskbar="True" UseLayoutRounding="True"
         Loaded="Window_Loaded" PreviewKeyDown="Window_PreviewKeyDown"
+        PreviewMouseWheel="Window_PreviewMouseWheel"
         Closed="Window_Closed">
 
     <Window.Resources>
@@ -234,11 +235,11 @@
 
                         <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
                             <Button x:Name="windowMinButton" Style="{StaticResource WindowMinButton}"
-                                    ToolTip="最小化">
+                                    ToolTip="{DynamicResource S0021}">
                                 <Path Style="{StaticResource WindowIconMinimize}"/>
                             </Button>
                             <Button x:Name="windowMaxButton" Style="{StaticResource WindowMaxButton}"
-                                    Margin="2,0,0,0" ToolTip="最大化">
+                                    Margin="2,0,0,0" ToolTip="{DynamicResource S0022}">
                                 <Grid Width="12" Height="12">
                                     <Path x:Name="maximizeIcon" Style="{StaticResource WindowIconMaximize}"/>
                                     <Path x:Name="restoreIcon" Style="{StaticResource WindowIconRestore}"
@@ -246,27 +247,25 @@
                                 </Grid>
                             </Button>
                             <Button x:Name="windowCloseButton" Style="{StaticResource WindowCloseButton}"
-                                    Margin="2,0,0,0" ToolTip="关闭" Click="closeButton_Click">
+                                    Margin="2,0,0,0" ToolTip="{DynamicResource S0023}" Click="closeButton_Click">
                                 <Path Style="{StaticResource WindowIconClose}"/>
                             </Button>
                         </StackPanel>
                     </Grid>
                 </Border>
 
-                <!-- 内容区：基础信息固定，权限列表自己滚动 -->
-                <Grid Grid.Row="1" Margin="14,12,14,10">
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="*"/>
-                    </Grid.RowDefinitions>
+                <!-- 内容区：整体滚动，三块卡片按内容自然排布，签名信息不会挤占权限列表空间 -->
+                <ScrollViewer x:Name="contentScroller" Grid.Row="1" Margin="14,12,14,10"
+                              VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel>
 
-                    <!-- 基础信息：常驻，不参与滚动 -->
-                    <Border Grid.Row="0" Style="{StaticResource CardBorder}" Margin="0,0,0,10">
+                    <!-- 基础信息 -->
+                    <Border Style="{StaticResource CardBorder}" Margin="0,0,0,10">
                         <StackPanel>
                             <Grid Margin="0,0,0,10">
                                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
                                     <Border Style="{StaticResource TitleAccent}" Background="#FF2563EB"/>
-                                    <TextBlock Text="基本信息" Style="{StaticResource CardTitle}"/>
+                                    <TextBlock Text="{DynamicResource S0137}" Style="{StaticResource CardTitle}"/>
                                 </StackPanel>
                                 <TextBlock x:Name="infoHintText" FontSize="11.5" Foreground="#FF55627A"
                                            HorizontalAlignment="Right" VerticalAlignment="Center"/>
@@ -311,7 +310,7 @@
                                                 Padding="2,0,2,6" Margin="0,0,0,6">
                                             <Grid>
                                                 <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="86"/>
+                                                    <ColumnDefinition Width="140"/>
                                                     <ColumnDefinition Width="*"/>
                                                 </Grid.ColumnDefinitions>
                                                 <TextBlock Grid.Column="0" Text="{Binding Label}" FontSize="12"
@@ -334,12 +333,78 @@
                         </StackPanel>
                     </Border>
 
-                    <!-- 权限：卡片撑满剩余高度，列表内部滚动 -->
-                    <Border Grid.Row="1" Style="{StaticResource CardBorder}" Margin="0">
+                    <!-- 签名信息：微信支付后台配置用的证书 MD5 突出显示，其余指纹与证书字段逐行列出 -->
+                    <Border x:Name="signatureCard" Style="{StaticResource CardBorder}"
+                            Margin="0,0,0,10" Visibility="Collapsed">
+                        <StackPanel>
+                            <Grid Margin="0,0,0,10">
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
+                                    <Border Style="{StaticResource TitleAccent}" Background="#FF059669"/>
+                                    <TextBlock Text="{DynamicResource S2593}" Style="{StaticResource CardTitle}"/>
+                                </StackPanel>
+                                <TextBlock x:Name="signatureHintText" FontSize="11.5" Foreground="#FF55627A"
+                                           HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                            </Grid>
+
+                            <!-- 微信应用签名（证书 MD5 无冒号小写）：一键复制；读取失败时隐藏 -->
+                            <Border x:Name="weChatSignatureBox" Background="#FFF0FDF4" BorderBrush="#FFBBF7D0"
+                                    BorderThickness="1" CornerRadius="8" Padding="10,8" Margin="0,0,0,8">
+                                <StackPanel>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0" Text="{DynamicResource S2596}" FontSize="12"
+                                                   FontWeight="SemiBold" Foreground="#FF047857"
+                                                   VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                        <TextBlock x:Name="weChatMd5Text" Grid.Column="1" FontSize="12.5"
+                                                   FontFamily="Consolas" Foreground="#FF065F46"
+                                                   TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                                                   ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+                                        <Button Grid.Column="2" Style="{StaticResource CopyIconStyle}" Margin="8,0,0,0"
+                                                ToolTip="{DynamicResource S2598}" Click="CopyWeChatSignature_Click">
+                                            <Path Width="12" Height="12" Stretch="Uniform" Fill="#FF059669"
+                                                  Data="M16,1 H4 C2.9,1 2,1.9 2,3 V17 H4 V3 H16 V1 Z M19,5 H8 C6.9,5 6,5.9 6,7 V21 C6,22.1 6.9,23 8,23 H19 C20.1,23 21,22.1 21,21 V7 C21,5.9 20.1,5 19,5 Z M19,21 H8 V7 H19 V21 Z"/>
+                                        </Button>
+                                    </Grid>
+                                    <TextBlock Text="{DynamicResource S2597}" FontSize="11"
+                                               Foreground="#FF6B7280" TextWrapping="Wrap" Margin="0,6,0,0"/>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- 其余证书指纹与字段，等宽字体便于核对 -->
+                            <ItemsControl x:Name="signatureList">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border BorderBrush="#FFE1E7F0" BorderThickness="0,0,0,1"
+                                                Padding="2,0,2,6" Margin="0,0,0,6">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="140"/>
+                                                    <ColumnDefinition Width="*"/>
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Grid.Column="0" Text="{Binding Label}" FontSize="12"
+                                                           Foreground="#FF3C4759" VerticalAlignment="Top"/>
+                                                <TextBlock x:Name="sigValueText" Grid.Column="1"
+                                                           Text="{Binding Value}" FontSize="11.5"
+                                                           FontFamily="Consolas" Foreground="#FF334155"
+                                                           TextWrapping="Wrap"/>
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- 权限：高度随内容伸展，由外层 contentScroller 统一滚动 -->
+                    <Border Style="{StaticResource CardBorder}" Margin="0">
                         <Grid>
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto"/>
-                                <RowDefinition Height="*"/>
+                                <RowDefinition Height="Auto"/>
                             </Grid.RowDefinitions>
 
                             <Grid Grid.Row="0" Margin="0,0,0,10">
@@ -351,29 +416,29 @@
                                 <!-- 分组统计直接充当卡片标题 -->
                                 <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
                                     <Border Style="{StaticResource TitleAccent}" Background="#FF7C3AED"/>
-                                    <TextBlock x:Name="permissionSummary" FontSize="12.5" FontWeight="SemiBold"
+                                    <TextBlock TextWrapping="Wrap" x:Name="permissionSummary" FontSize="12.5" FontWeight="SemiBold"
                                                Foreground="#FF2C3B54" VerticalAlignment="Center"
-                                               TextTrimming="CharacterEllipsis"
-                                               ToolTip="运行时 已授予/总数 · 常驻 · 特殊 · 未获得"/>
+                                               ToolTip="{DynamicResource S0239}"/>
                                 </StackPanel>
 
                                 <!-- 按权限分组筛选，放在最右侧 -->
-                                <ComboBox x:Name="permissionFilterBox" Grid.Column="1" Width="126" Height="26"
+                                <ComboBox x:Name="permissionFilterBox" Grid.Column="1" Width="170" Height="26"
+                                          Style="{StaticResource UserComboBox}"
                                           VerticalAlignment="Center" FontSize="12"
-                                          ToolTip="按权限分组筛选列表"
+                                          ToolTip="{DynamicResource S0240}"
                                           SelectionChanged="PermissionFilter_Changed">
-                                    <ComboBoxItem Content="全部权限" Tag="-1" IsSelected="True"/>
-                                    <ComboBoxItem Content="运行时" Tag="0"/>
-                                    <ComboBoxItem Content="常驻" Tag="1"/>
-                                    <ComboBoxItem Content="特殊" Tag="2"/>
-                                    <ComboBoxItem Content="未获得" Tag="3"/>
+                                    <ComboBoxItem Content="{DynamicResource S0241}" Tag="-1" IsSelected="True"/>
+                                    <ComboBoxItem Content="{DynamicResource S0242}" Tag="0"/>
+                                    <ComboBoxItem Content="{DynamicResource S0243}" Tag="1"/>
+                                    <ComboBoxItem Content="{DynamicResource S0244}" Tag="2"/>
+                                    <ComboBoxItem Content="{DynamicResource S0245}" Tag="3"/>
                                 </ComboBox>
                             </Grid>
 
                             <Grid Grid.Row="1">
                                 <ListView x:Name="permissionList" BorderThickness="0" Background="Transparent"
                                           HorizontalContentAlignment="Stretch"
-                                          ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                          ScrollViewer.VerticalScrollBarVisibility="Disabled"
                                           ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                                           ItemContainerStyle="{StaticResource PermissionItemStyle}"
                                           Visibility="Collapsed">
@@ -404,7 +469,7 @@
 
                                                     <Button Grid.Column="2" Style="{StaticResource CopyIconStyle}"
                                                             Margin="0,0,8,0"
-                                                            ToolTip="复制权限全名，方便搜索用途"
+                                                            ToolTip="{DynamicResource S0246}"
                                                             Click="CopyPermission_Click">
                                                         <Path Width="12" Height="12" Stretch="Uniform"
                                                               Fill="#FF7C8CA3"
@@ -457,10 +522,10 @@
 
                                 <StackPanel x:Name="permissionEmptyPanel" VerticalAlignment="Center"
                                             HorizontalAlignment="Center" Visibility="Collapsed">
-                                    <TextBlock x:Name="emptyTitleText" Text="没有可显示的权限"
+                                    <TextBlock x:Name="emptyTitleText" Text="{DynamicResource S0247}"
                                                FontSize="12.5" Foreground="#FF55627A"
                                                HorizontalAlignment="Center"/>
-                                    <TextBlock x:Name="emptyHintText" Text="该应用未声明权限，或设备系统没有返回权限信息"
+                                    <TextBlock x:Name="emptyHintText" Text="{DynamicResource S0248}"
                                                FontSize="11.5" Foreground="#FF74819A"
                                                HorizontalAlignment="Center" Margin="0,4,0,0"/>
                                 </StackPanel>
@@ -468,7 +533,8 @@
 
                         </Grid>
                     </Border>
-                </Grid>
+                    </StackPanel>
+                </ScrollViewer>
 
                 <!-- 按钮区 -->
                 <Border Grid.Row="2" CornerRadius="0,0,9,9"
@@ -481,15 +547,15 @@
                     </Border.Background>
 
                     <Grid Margin="14,10,14,10">
-                        <TextBlock x:Name="statusText" FontSize="12" Foreground="#FF3F4A63"
-                                   VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                        <TextBlock TextWrapping="Wrap" x:Name="statusText" FontSize="12" Foreground="#FF3F4A63"
+                                   VerticalAlignment="Center"
                                    Margin="0,0,10,0" HorizontalAlignment="Left"/>
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                            <Button Style="{StaticResource RefreshActionStyle}" Content="刷新" Margin="0,0,10,0"
-                                    Click="Refresh_Click" ToolTip="重新读取应用信息（F5）"/>
-                            <Button Style="{StaticResource CopyActionStyle}" Content="复制" Margin="0,0,10,0"
-                                    Click="Copy_Click" ToolTip="把整页信息复制为纯文本"/>
-                            <Button Style="{StaticResource DialogSecondaryButtonStyle}" Content="关闭"
+                            <Button Style="{StaticResource RefreshActionStyle}" Content="{DynamicResource S0129}" Margin="0,0,10,0"
+                                    Click="Refresh_Click" ToolTip="{DynamicResource S0249}"/>
+                            <Button Style="{StaticResource CopyActionStyle}" Content="{DynamicResource S0112}" Margin="0,0,10,0"
+                                    Click="Copy_Click" ToolTip="{DynamicResource S0250}"/>
+                            <Button Style="{StaticResource DialogSecondaryButtonStyle}" Content="{DynamicResource S0023}"
                                     IsCancel="True" Click="closeButton_Click"/>
                         </StackPanel>
                     </Grid>

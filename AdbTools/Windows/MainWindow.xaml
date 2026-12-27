@@ -6,7 +6,7 @@
         xmlns:local="clr-namespace:AdbTools.Windows" xmlns:customcontrol="clr-namespace:AdbTools.CustomControl"
         xmlns:common="clr-namespace:AdbTools.Common" xmlns:bean="clr-namespace:AdbTools.bean"
         mc:Ignorable="d"
-        Title="Adb连接工具" Height="580" Width="460" MinHeight="580" MinWidth="460" FontSize="14" WindowStartupLocation="CenterScreen"
+        Title="{DynamicResource S0449}" Height="580" Width="460" MinHeight="580" MinWidth="460" FontSize="14" WindowStartupLocation="CenterScreen"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         Loaded="Window_Loaded" Unloaded="Window_Unloaded" Closing="Window_Closing" ResizeMode="CanMinimize" >
     <Window.Resources>
@@ -89,86 +89,86 @@
         <!-- 设备右键菜单：图标由 common:MenuIcon.Data 统一提供，风格与其它菜单一致；
              打开时按连接方式调整可用项（USB 转无线只对 USB 设备有意义） -->
         <ContextMenu x:Key="ListBoxItemContextMenu" Opened="DeviceContextMenu_Opened">
-            <MenuItem x:Name="installApkItem" Header="安装应用" Click="installApkItem_Click" Cursor="Hand"
+            <MenuItem x:Name="installApkItem" Header="{DynamicResource S0201}" Click="installApkItem_Click" Cursor="Hand"
                       common:MenuIcon.Data="{StaticResource IconDownload}"/>
-            <MenuItem x:Name="remoteControlItem" Header="远程控制" Click="remoteControlItem_Click" Cursor="Hand"
+            <MenuItem x:Name="remoteControlItem" Header="{DynamicResource S0174}" Click="remoteControlItem_Click" Cursor="Hand"
                       common:MenuIcon.Data="{StaticResource IconRemote}"/>
-            <MenuItem x:Name="appList" Header="应用列表" ToolTip="查看全部应用，可卸载、停用/启用、清除数据" Cursor="Hand" Click="appList_Click"
+            <MenuItem x:Name="appList" Header="{DynamicResource S0251}" ToolTip="{DynamicResource S0450}" Cursor="Hand" Click="appList_Click"
                       common:MenuIcon.Data="{StaticResource IconApps}"/>
-            <MenuItem x:Name="fileManagerItem" Header="文件管理" ToolTip="浏览设备文件，支持上传 / 下载文件与文件夹" Click="fileManagerItem_Click" Cursor="Hand"
+            <MenuItem x:Name="fileManagerItem" Header="{DynamicResource S0020}" ToolTip="{DynamicResource S0451}" Click="fileManagerItem_Click" Cursor="Hand"
                       common:MenuIcon.Data="{StaticResource IconFolder}"/>
-            <MenuItem x:Name="deviceInfoItem" Header="设备信息" ToolTip="查看电池、存储、内存、网络与系统版本" Cursor="Hand" Click="deviceInfoItem_Click"
+            <MenuItem x:Name="deviceInfoItem" Header="{DynamicResource S0414}" ToolTip="{DynamicResource S0452}" Cursor="Hand" Click="deviceInfoItem_Click"
                       common:MenuIcon.Data="{StaticResource IconInfo}"/>
-            <MenuItem x:Name="portForwardItem" Header="端口转发" ToolTip="查看、添加与删除 adb forward / reverse 规则" Cursor="Hand" Click="portForwardItem_Click"
+            <MenuItem x:Name="portForwardItem" Header="{DynamicResource S0453}" ToolTip="{DynamicResource S0454}" Cursor="Hand" Click="portForwardItem_Click"
                       common:MenuIcon.Data="{StaticResource IconGlobe}"/>
-            <MenuItem x:Name="commandPanelItem" Header="命令台" ToolTip="输入 adb / shell 命令并实时查看输出，带常用指令、历史与超时" Cursor="Hand" Click="commandPanelItem_Click"
+            <MenuItem x:Name="commandPanelItem" Header="{DynamicResource S0314}" ToolTip="{DynamicResource S0455}" Cursor="Hand" Click="commandPanelItem_Click"
                       common:MenuIcon.Data="{StaticResource IconCode}"/>
-            <MenuItem x:Name="openShell" Header="Shell窗口" Cursor="Hand" Click="openShell_Click"
+            <MenuItem x:Name="openShell" Header="{DynamicResource S0456}" Cursor="Hand" Click="openShell_Click"
                       common:MenuIcon.Data="{StaticResource IconTerminal}"/>
-            <MenuItem x:Name="developerOptionsItem" Header="开发者选项" ToolTip="动画缩放、显示与布局调试、强制 RTL、夜间模式、调试应用、模拟位置应用、日志与安装辅助" Cursor="Hand" Click="developerOptionsItem_Click"
+            <MenuItem x:Name="developerOptionsItem" Header="{DynamicResource S0351}" ToolTip="{DynamicResource S0457}" Cursor="Hand" Click="developerOptionsItem_Click"
                       common:MenuIcon.Data="{StaticResource IconGear}"/>
             <Separator/>
-            <MenuItem Header="查看日志" Cursor="Hand" common:MenuIcon.Data="{StaticResource IconDoc}">
-                <MenuItem x:Name="logcatItem" Header="实时日志" Cursor="Hand" Click="logcatItem_Click"
+            <MenuItem Header="{DynamicResource S0458}" Cursor="Hand" common:MenuIcon.Data="{StaticResource IconDoc}">
+                <MenuItem x:Name="logcatItem" Header="{DynamicResource S0404}" Cursor="Hand" Click="logcatItem_Click"
                           common:MenuIcon.Data="{StaticResource IconPulse}"/>
                 <Separator/>
-                <MenuItem x:Name="captureCrashItem" Header="抓取崩溃日志" Cursor="Hand" Click="captureCrashItem_Click"
+                <MenuItem x:Name="captureCrashItem" Header="{DynamicResource S0459}" Cursor="Hand" Click="captureCrashItem_Click"
                           common:MenuIcon.Data="{StaticResource IconWarning}"/>
-                <MenuItem x:Name="captureBundleItem" Header="抓取诊断包" Cursor="Hand" Click="captureBundleItem_Click"
+                <MenuItem x:Name="captureBundleItem" Header="{DynamicResource S0460}" Cursor="Hand" Click="captureBundleItem_Click"
                           common:MenuIcon.Data="{StaticResource IconPackage}"/>
-                <MenuItem x:Name="captureBugreportItem" Header="抓取完整报告" ToolTip="adb bugreport，包含系统全部日志与转储，体积较大、耗时较长" Cursor="Hand" Click="captureBugreportItem_Click"
+                <MenuItem x:Name="captureBugreportItem" Header="{DynamicResource S0461}" ToolTip="{DynamicResource S0462}" Cursor="Hand" Click="captureBugreportItem_Click"
                           common:MenuIcon.Data="{StaticResource IconFileUpload}"/>
                 <!-- 打开目录是查看动作，与上面的抓取动作分开一段 -->
                 <Separator/>
-                <MenuItem x:Name="openLogDirItem" Header="打开日志目录" Cursor="Hand" Click="openLogDirItem_Click"
+                <MenuItem x:Name="openLogDirItem" Header="{DynamicResource S0463}" Cursor="Hand" Click="openLogDirItem_Click"
                           common:MenuIcon.Data="{StaticResource IconFolderOpen}"/>
             </MenuItem>
-            <MenuItem Header="显示设置" Cursor="Hand" common:MenuIcon.Data="{StaticResource IconMonitor}">
-                <MenuItem x:Name="screenShotItem" Header="一键截屏" ToolTip="按设备原始分辨率截取 PNG，保存到远程控制截屏目录" Cursor="Hand" Click="screenShotItem_Click"
+            <MenuItem Header="{DynamicResource S0464}" Cursor="Hand" common:MenuIcon.Data="{StaticResource IconMonitor}">
+                <MenuItem x:Name="screenShotItem" Header="{DynamicResource S0465}" ToolTip="{DynamicResource S0466}" Cursor="Hand" Click="screenShotItem_Click"
                           common:MenuIcon.Data="{StaticResource IconCamera}"/>
-                <MenuItem x:Name="screenShotClipboardItem" Header="截屏并复制到剪贴板" ToolTip="截屏成功后把图片直接放进剪贴板，文件仍会保存一份" Cursor="Hand" Click="screenShotClipboardItem_Click"
+                <MenuItem x:Name="screenShotClipboardItem" Header="{DynamicResource S0182}" ToolTip="{DynamicResource S0467}" Cursor="Hand" Click="screenShotClipboardItem_Click"
                           common:MenuIcon.Data="{StaticResource IconCopy}"/>
                 <Separator/>
-                <MenuItem x:Name="setScreenItem" Header="修改分辨率与 DPI" ToolTip="同一窗口内查看当前值并修改宽 × 高与 DPI，只下发改动过的项" Cursor="Hand" Click="setScreenItem_Click"
+                <MenuItem x:Name="setScreenItem" Header="{DynamicResource S0468}" ToolTip="{DynamicResource S0469}" Cursor="Hand" Click="setScreenItem_Click"
                           common:MenuIcon.Data="{StaticResource IconSliders}"/>
-                <MenuItem x:Name="screenPowerItem" Header="屏幕与电源" ToolTip="亮度、休眠时间与自动旋转" Cursor="Hand" Click="screenPowerItem_Click"
+                <MenuItem x:Name="screenPowerItem" Header="{DynamicResource S0470}" ToolTip="{DynamicResource S0471}" Cursor="Hand" Click="screenPowerItem_Click"
                           common:MenuIcon.Data="{StaticResource IconPhone}"/>
                 <Separator/>
-                <MenuItem x:Name="resetPXItem" Header="恢复默认分辨率" Cursor="Hand" Click="resetPXItem_Click"
+                <MenuItem x:Name="resetPXItem" Header="{DynamicResource S0472}" Cursor="Hand" Click="resetPXItem_Click"
                           common:MenuIcon.Data="{StaticResource IconReset}"/>
-                <MenuItem x:Name="resetDPIItem" Header="恢复默认DPI" Cursor="Hand" Click="resetDPIItem_Click"
+                <MenuItem x:Name="resetDPIItem" Header="{DynamicResource S0473}" Cursor="Hand" Click="resetDPIItem_Click"
                           common:MenuIcon.Data="{StaticResource IconPercent}"/>
-                <MenuItem x:Name="resetDisplayItem" Header="恢复默认显示" ToolTip="同时恢复默认分辨率与 DPI" Cursor="Hand" Click="resetDisplayItem_Click"
+                <MenuItem x:Name="resetDisplayItem" Header="{DynamicResource S0474}" ToolTip="{DynamicResource S0475}" Cursor="Hand" Click="resetDisplayItem_Click"
                           common:MenuIcon.Data="{StaticResource IconRestoreAll}"/>
             </MenuItem>
 
-            <MenuItem Header="电源与重启" Cursor="Hand" common:MenuIcon.Data="{StaticResource IconPower}">
-                <MenuItem x:Name="rebootItem" Header="重启设备" ToolTip="重启后连接会短暂断开，稍后自动重新出现" Cursor="Hand" Click="rebootItem_Click"
+            <MenuItem Header="{DynamicResource S0476}" Cursor="Hand" common:MenuIcon.Data="{StaticResource IconPower}">
+                <MenuItem x:Name="rebootItem" Header="{DynamicResource S0477}" ToolTip="{DynamicResource S0478}" Cursor="Hand" Click="rebootItem_Click"
                           common:MenuIcon.Data="{StaticResource IconRefresh}"/>
-                <MenuItem x:Name="rebootRecoveryItem" Header="重启到 Recovery" ToolTip="进入恢复模式，需要手动操作才能回到系统" Cursor="Hand" Click="rebootRecoveryItem_Click"
+                <MenuItem x:Name="rebootRecoveryItem" Header="{DynamicResource S0479}" ToolTip="{DynamicResource S0480}" Cursor="Hand" Click="rebootRecoveryItem_Click"
                           common:MenuIcon.Data="{StaticResource IconWarning}"/>
-                <MenuItem x:Name="rebootBootloaderItem" Header="重启到 Bootloader" ToolTip="进入刷机模式，本工具无法再连接该设备" Cursor="Hand" Click="rebootBootloaderItem_Click"
+                <MenuItem x:Name="rebootBootloaderItem" Header="{DynamicResource S0481}" ToolTip="{DynamicResource S0482}" Cursor="Hand" Click="rebootBootloaderItem_Click"
                           common:MenuIcon.Data="{StaticResource IconWarning}"/>
                 <Separator/>
-                <MenuItem x:Name="shutdownItem" Header="关机" ToolTip="关闭设备电源" Cursor="Hand" Click="shutdownItem_Click"
+                <MenuItem x:Name="shutdownItem" Header="{DynamicResource S0483}" ToolTip="{DynamicResource S0484}" Cursor="Hand" Click="shutdownItem_Click"
                           common:MenuIcon.Data="{StaticResource IconCircleX}"/>
             </MenuItem>
             <Separator/>
-            <MenuItem x:Name="wifiSwitchItem" Tag="wifiSwitch" Header="USB 转无线调试" ToolTip="让 USB 连接的设备开启 5555 无线端口，并自动连接"
+            <MenuItem x:Name="wifiSwitchItem" Tag="wifiSwitch" Header="{DynamicResource S0485}" ToolTip="{DynamicResource S0486}"
                       ToolTipService.ShowOnDisabled="True" Cursor="Hand" Click="wifiSwitchItem_Click"
                       common:MenuIcon.Data="{StaticResource IconWifi}"/>
             <Separator/>
-            <MenuItem x:Name="disconnectDeviceItem" Header="断开设备" Click="disconnectDeviceItem_Click" Cursor="Hand"
+            <MenuItem x:Name="disconnectDeviceItem" Header="{DynamicResource S0487}" Click="disconnectDeviceItem_Click" Cursor="Hand"
                       common:MenuIcon.Data="{StaticResource IconPower}"/>
-            <MenuItem x:Name="disconnectAllDeviceItem" Header="断开所有设备" Click="disconnectAllDeviceItem_Click" Cursor="Hand"
+            <MenuItem x:Name="disconnectAllDeviceItem" Header="{DynamicResource S0488}" Click="disconnectAllDeviceItem_Click" Cursor="Hand"
                       common:MenuIcon.Data="{StaticResource IconCircleX}"/>
         </ContextMenu>
         <!-- 连接记录下拉项的右键菜单 -->
         <ContextMenu x:Key="ComboBoxItemContextMenu">
-            <MenuItem x:Name="deleteHistory" Header="删除记录" Cursor="Hand" Click="deleteHistory_Click"
+            <MenuItem x:Name="deleteHistory" Header="{DynamicResource S0489}" Cursor="Hand" Click="deleteHistory_Click"
                       common:MenuIcon.Data="{StaticResource IconTrash}"/>
             <Separator/>
-            <MenuItem x:Name="deleteAllHistory" Header="清空所有记录" Click="deleteAllHistory_Click" Cursor="Hand"
+            <MenuItem x:Name="deleteAllHistory" Header="{DynamicResource S0490}" Click="deleteAllHistory_Click" Cursor="Hand"
                       common:MenuIcon.Data="{StaticResource IconTrashAll}"/>
         </ContextMenu>
 
@@ -367,11 +367,11 @@
             <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
                 <Image Source="/icon.ico" Width="20" Height="20" Margin="14,0,6,0"
                        VerticalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality"
-                       ToolTip="Adb连接工具"/>
+                       ToolTip="{DynamicResource S0449}"/>
                 <Button x:Name="setup" Cursor="Hand" Style="{StaticResource MenuButtonStyle}" Margin="0" Click="setup_Click">
                     <StackPanel Orientation="Horizontal">
                         <Path Style="{StaticResource MenuIconInlinePath}" Data="{StaticResource IconGear}" Width="15" Height="15"/>
-                        <TextBlock Text="设置" Margin="5,0,0,0" VerticalAlignment="Center"/>
+                        <TextBlock Text="{DynamicResource S0491}" Margin="5,0,0,0" VerticalAlignment="Center"/>
                     </StackPanel>
                 </Button>
                 <!-- 阴影是四周扩散的光晕：Grid 四边留白给投影，Left/Top 的留白用偏移抵消，卡片仍与按钮对齐 -->
@@ -388,70 +388,82 @@
                                 <!-- 定时刷新：鼠标划过即在右侧展开刷新间隔选项，离开即收起 -->
                                 <Button x:Name="refreshIntervalBtn" Style="{StaticResource PopupButtonStyle}" MouseEnter="refreshInterval_MouseEnter" MouseLeave="optionItem_MouseLeave"
                                         common:MenuIcon.Data="{StaticResource IconClock}">
-                                    <Grid MinWidth="96">
+                                    <Grid MinWidth="140">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*"/>
                                             <ColumnDefinition Width="Auto"/>
                                         </Grid.ColumnDefinitions>
-                                        <TextBlock Text="定时刷新" VerticalAlignment="Center"/>
+                                        <TextBlock Text="{DynamicResource S0417}" VerticalAlignment="Center"/>
                                         <Path Grid.Column="1" Style="{StaticResource PopupItemArrow}"/>
                                     </Grid>
                                 </Button>
                                 <!-- 消息提醒：鼠标划过即在右侧以二级菜单展开，可多选要接收的系统通知 -->
-                                <Button x:Name="notifyBtn" Style="{StaticResource PopupButtonStyle}" Margin="0,1,0,0" ToolTip="选择要接收的系统通知" MouseEnter="notifyBtn_MouseEnter" MouseLeave="optionItem_MouseLeave"
+                                <Button x:Name="notifyBtn" Style="{StaticResource PopupButtonStyle}" Margin="0,1,0,0" ToolTip="{DynamicResource S0492}" MouseEnter="notifyBtn_MouseEnter" MouseLeave="optionItem_MouseLeave"
                                         common:MenuIcon.Data="{StaticResource IconBell}">
-                                    <Grid MinWidth="96">
+                                    <Grid MinWidth="140">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*"/>
                                             <ColumnDefinition Width="Auto"/>
                                         </Grid.ColumnDefinitions>
-                                        <TextBlock Text="消息提醒" VerticalAlignment="Center"/>
+                                        <TextBlock Text="{DynamicResource S0493}" VerticalAlignment="Center"/>
                                         <Path Grid.Column="1" Style="{StaticResource PopupItemArrow}"/>
                                     </Grid>
                                 </Button>
                                 <!-- 关闭方式：鼠标划过展开二级菜单，单选 -->
-                                <Button x:Name="exitModeBtn" Style="{StaticResource PopupButtonStyle}" Margin="0,1,0,0" ToolTip="点击窗口关闭按钮（×）时的行为" MouseEnter="exitModeBtn_MouseEnter" MouseLeave="optionItem_MouseLeave"
+                                <Button x:Name="exitModeBtn" Style="{StaticResource PopupButtonStyle}" Margin="0,1,0,0" ToolTip="{DynamicResource S0494}" MouseEnter="exitModeBtn_MouseEnter" MouseLeave="optionItem_MouseLeave"
                                         common:MenuIcon.Data="{StaticResource IconWindowClose}">
-                                    <Grid MinWidth="96">
+                                    <Grid MinWidth="140">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*"/>
                                             <ColumnDefinition Width="Auto"/>
                                         </Grid.ColumnDefinitions>
-                                        <TextBlock Text="关闭方式" VerticalAlignment="Center"/>
+                                        <TextBlock Text="{DynamicResource S0495}" VerticalAlignment="Center"/>
                                         <Path Grid.Column="1" Style="{StaticResource PopupItemArrow}"/>
                                     </Grid>
                                 </Button>
                                 <!-- 开机自启：鼠标划过展开二级菜单，单选（不自动启动 / 正常启动 / 静默启动，状态每次展开时读注册表） -->
-                                <Button x:Name="autoStartBtn" Style="{StaticResource PopupButtonStyle}" Margin="0,1,0,0" ToolTip="登录 Windows 后是否自动运行本程序：不自动启动 / 正常启动 / 静默启动" MouseEnter="autoStartBtn_MouseEnter" MouseLeave="optionItem_MouseLeave"
+                                <Button x:Name="autoStartBtn" Style="{StaticResource PopupButtonStyle}" Margin="0,1,0,0" ToolTip="{DynamicResource S0496}" MouseEnter="autoStartBtn_MouseEnter" MouseLeave="optionItem_MouseLeave"
                                         common:MenuIcon.Data="{StaticResource IconPower}">
-                                    <Grid MinWidth="96">
+                                    <Grid MinWidth="140">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*"/>
                                             <ColumnDefinition Width="Auto"/>
                                         </Grid.ColumnDefinitions>
-                                        <TextBlock Text="开机自启" VerticalAlignment="Center"/>
+                                        <TextBlock Text="{DynamicResource S0497}" VerticalAlignment="Center"/>
                                         <Path Grid.Column="1" Style="{StaticResource PopupItemArrow}"/>
                                     </Grid>
                                 </Button>
                                 <!-- 缓存清理：鼠标划过展开二级菜单，单选应用数据库缓存的保留期限 -->
-                                <Button x:Name="cacheRetentionBtn" Style="{StaticResource PopupButtonStyle}" Margin="0,1,0,0" ToolTip="启动时清理超期未使用的应用与图标缓存" MouseEnter="cacheRetentionBtn_MouseEnter" MouseLeave="optionItem_MouseLeave"
+                                <Button x:Name="cacheRetentionBtn" Style="{StaticResource PopupButtonStyle}" Margin="0,1,0,0" ToolTip="{DynamicResource S0498}" MouseEnter="cacheRetentionBtn_MouseEnter" MouseLeave="optionItem_MouseLeave"
                                         common:MenuIcon.Data="{StaticResource IconTrash}">
-                                    <Grid MinWidth="96">
+                                    <Grid MinWidth="140">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*"/>
                                             <ColumnDefinition Width="Auto"/>
                                         </Grid.ColumnDefinitions>
-                                        <TextBlock Text="缓存清理" VerticalAlignment="Center"/>
+                                        <TextBlock Text="{DynamicResource S0499}" VerticalAlignment="Center"/>
+                                        <Path Grid.Column="1" Style="{StaticResource PopupItemArrow}"/>
+                                    </Grid>
+                                </Button>
+                                <!-- 界面语言：鼠标划过展开二级菜单，单选；切换后立即更新已打开窗口 -->
+                                <Button x:Name="languageBtn" Style="{StaticResource PopupButtonStyle}" Margin="0,1,0,0" ToolTip="{DynamicResource S0006}" MouseEnter="languageBtn_MouseEnter" MouseLeave="optionItem_MouseLeave"
+                                        common:MenuIcon.Data="{StaticResource IconGlobe}">
+                                    <Grid MinWidth="140">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="{DynamicResource S0001}" VerticalAlignment="Center"/>
                                         <Path Grid.Column="1" Style="{StaticResource PopupItemArrow}"/>
                                     </Grid>
                                 </Button>
                                 <!-- 全局动作：与上方配置项用分隔线隔开，不依赖选中的设备 -->
                                 <Rectangle Height="1" Fill="#FFE5E7EB" Margin="8,5" SnapsToDevicePixels="True"/>
                                 <Button x:Name="restartAdbButton" Style="{StaticResource PopupButtonStyle}"
-                                        ToolTip="结束并重新拉起 adb 服务，用于连接卡死或设备不显示；会中断所有设备连接"
+                                        ToolTip="{DynamicResource S0500}"
                                         common:MenuIcon.Data="{StaticResource IconReset}" Click="restartAdbItem_Click">
-                                    <Grid MinWidth="96">
-                                        <TextBlock Text="重启 adb 服务" VerticalAlignment="Center"/>
+                                    <Grid MinWidth="140">
+                                        <TextBlock Text="{DynamicResource S0199}" VerticalAlignment="Center"/>
                                     </Grid>
                                 </Button>
                             </StackPanel>
@@ -460,54 +472,54 @@
                         <customcontrol:MenuCard x:Name="refreshIntervalColumn" Grid.Column="1" Visibility="Collapsed" Margin="4,39,0,0"
                                                 VerticalAlignment="Top">
                             <Border MouseEnter="optionColumn_MouseEnter" MouseLeave="optionItem_MouseLeave">
-                                <StackPanel x:Name="refreshIntervalPanel" MinWidth="96">
+                                <StackPanel x:Name="refreshIntervalPanel" MinWidth="140">
                                     <!-- 每项第一格是对号，当前生效的间隔打勾（与通知、关闭窗口时两级菜单保持一致） -->
                                     <Button x:Name="refreshOffItem" Tag="0" Style="{StaticResource PopupOptionButtonStyle}" Click="refreshInterval_Click"
                                             common:MenuIcon.Data="{StaticResource IconCircleX}">
-                                        <Grid MinWidth="96">
-                                            <TextBlock Text="关闭" VerticalAlignment="Center"/>
+                                        <Grid MinWidth="140">
+                                            <TextBlock Text="{DynamicResource S0023}" VerticalAlignment="Center"/>
                                         </Grid>
                                     </Button>
                                     <Button x:Name="refresh3sItem" Tag="3" Style="{StaticResource PopupOptionButtonStyle}" Margin="0,1,0,0" Click="refreshInterval_Click"
                                             common:MenuIcon.Data="{StaticResource IconClock}">
-                                        <Grid MinWidth="96">
-                                            <TextBlock Text="3秒" VerticalAlignment="Center"/>
+                                        <Grid MinWidth="140">
+                                            <TextBlock Text="{DynamicResource S0501}" VerticalAlignment="Center"/>
                                         </Grid>
                                     </Button>
                                     <Button x:Name="refresh5sItem" Tag="5" Style="{StaticResource PopupOptionButtonStyle}" Margin="0,1,0,0" Click="refreshInterval_Click"
                                             common:MenuIcon.Data="{StaticResource IconClock}">
-                                        <Grid MinWidth="96">
-                                            <TextBlock Text="5秒" VerticalAlignment="Center"/>
+                                        <Grid MinWidth="140">
+                                            <TextBlock Text="{DynamicResource S0502}" VerticalAlignment="Center"/>
                                         </Grid>
                                     </Button>
                                     <Button x:Name="refresh10sItem" Tag="10" Style="{StaticResource PopupOptionButtonStyle}" Margin="0,1,0,0" Click="refreshInterval_Click"
                                             common:MenuIcon.Data="{StaticResource IconClock}">
-                                        <Grid MinWidth="96">
-                                            <TextBlock Text="10秒" VerticalAlignment="Center"/>
+                                        <Grid MinWidth="140">
+                                            <TextBlock Text="{DynamicResource S0503}" VerticalAlignment="Center"/>
                                         </Grid>
                                     </Button>
                                     <Button x:Name="refresh15sItem" Tag="15" Style="{StaticResource PopupOptionButtonStyle}" Margin="0,1,0,0" Click="refreshInterval_Click"
                                             common:MenuIcon.Data="{StaticResource IconClock}">
-                                        <Grid MinWidth="96">
-                                            <TextBlock Text="15秒" VerticalAlignment="Center"/>
+                                        <Grid MinWidth="140">
+                                            <TextBlock Text="{DynamicResource S0504}" VerticalAlignment="Center"/>
                                         </Grid>
                                     </Button>
                                     <Button x:Name="refresh20sItem" Tag="20" Style="{StaticResource PopupOptionButtonStyle}" Margin="0,1,0,0" Click="refreshInterval_Click"
                                             common:MenuIcon.Data="{StaticResource IconClock}">
-                                        <Grid MinWidth="96">
-                                            <TextBlock Text="20秒" VerticalAlignment="Center"/>
+                                        <Grid MinWidth="140">
+                                            <TextBlock Text="{DynamicResource S0505}" VerticalAlignment="Center"/>
                                         </Grid>
                                     </Button>
                                     <Button x:Name="refresh30sItem" Tag="30" Style="{StaticResource PopupOptionButtonStyle}" Margin="0,1,0,0" Click="refreshInterval_Click"
                                             common:MenuIcon.Data="{StaticResource IconClock}">
-                                        <Grid MinWidth="96">
-                                            <TextBlock Text="30秒" VerticalAlignment="Center"/>
+                                        <Grid MinWidth="140">
+                                            <TextBlock Text="{DynamicResource S0506}" VerticalAlignment="Center"/>
                                         </Grid>
                                     </Button>
                                     <Button x:Name="refresh60sItem" Tag="60" Style="{StaticResource PopupOptionButtonStyle}" Margin="0,1,0,0" Click="refreshInterval_Click"
                                             common:MenuIcon.Data="{StaticResource IconClock}">
-                                        <Grid MinWidth="96">
-                                            <TextBlock Text="60秒" VerticalAlignment="Center"/>
+                                        <Grid MinWidth="140">
+                                            <TextBlock Text="{DynamicResource S0507}" VerticalAlignment="Center"/>
                                         </Grid>
                                     </Button>
                                 </StackPanel>
@@ -517,35 +529,35 @@
                         <customcontrol:MenuCard x:Name="notifyColumn" Grid.Column="1" Visibility="Collapsed" Margin="4,39,0,0"
                                                 VerticalAlignment="Top">
                             <Border MouseEnter="optionColumn_MouseEnter" MouseLeave="optionItem_MouseLeave">
-                                <StackPanel MinWidth="126">
-                                    <Button x:Name="notifyDeviceItem" Tag="device" Style="{StaticResource PopupOptionButtonStyle}" ToolTip="设备上线、离线时提示。&#10;依赖设备列表刷新：手动刷新（F5）或开启「定时刷新」时才会发现变化。" Click="notifyOption_Click"
+                                <StackPanel MinWidth="175">
+                                    <Button x:Name="notifyDeviceItem" Tag="device" Style="{StaticResource PopupOptionButtonStyle}" ToolTip="{DynamicResource S0508}" Click="notifyOption_Click"
                                             common:MenuIcon.Data="{StaticResource IconPhone}">
-                                        <Grid MinWidth="126">
-                                            <TextBlock Text="设备连接/断开" VerticalAlignment="Center"/>
+                                        <Grid MinWidth="175">
+                                            <TextBlock Text="{DynamicResource S0509}" VerticalAlignment="Center"/>
                                         </Grid>
                                     </Button>
-                                    <Button x:Name="notifyInstallItem" Tag="install" Style="{StaticResource PopupOptionButtonStyle}" Margin="0,1,0,0" ToolTip="APK 安装成功或失败时提示。" Click="notifyOption_Click"
+                                    <Button x:Name="notifyInstallItem" Tag="install" Style="{StaticResource PopupOptionButtonStyle}" Margin="0,1,0,0" ToolTip="{DynamicResource S0510}" Click="notifyOption_Click"
                                             common:MenuIcon.Data="{StaticResource IconDownload}">
-                                        <Grid MinWidth="126">
-                                            <TextBlock Text="安装结果" VerticalAlignment="Center"/>
+                                        <Grid MinWidth="175">
+                                            <TextBlock Text="{DynamicResource S0511}" VerticalAlignment="Center"/>
                                         </Grid>
                                     </Button>
-                                    <Button x:Name="notifyRemoteItem" Tag="remote" Style="{StaticResource PopupOptionButtonStyle}" Margin="0,1,0,0" ToolTip="设备断线导致远程控制中断时提示。" Click="notifyOption_Click"
+                                    <Button x:Name="notifyRemoteItem" Tag="remote" Style="{StaticResource PopupOptionButtonStyle}" Margin="0,1,0,0" ToolTip="{DynamicResource S0512}" Click="notifyOption_Click"
                                             common:MenuIcon.Data="{StaticResource IconRemote}">
-                                        <Grid MinWidth="126">
-                                            <TextBlock Text="远程控制断开" VerticalAlignment="Center"/>
+                                        <Grid MinWidth="175">
+                                            <TextBlock Text="{DynamicResource S0513}" VerticalAlignment="Center"/>
                                         </Grid>
                                     </Button>
-                                    <Button x:Name="notifyPairItem" Tag="pair" Style="{StaticResource PopupOptionButtonStyle}" Margin="0,1,0,0" ToolTip="无线配对成功后提示。&#10;关闭或系统通知不可用时都不再提醒，配对结果以设备列表为准。" Click="notifyOption_Click"
+                                    <Button x:Name="notifyPairItem" Tag="pair" Style="{StaticResource PopupOptionButtonStyle}" Margin="0,1,0,0" ToolTip="{DynamicResource S0514}" Click="notifyOption_Click"
                                             common:MenuIcon.Data="{StaticResource IconWifi}">
-                                        <Grid MinWidth="126">
-                                            <TextBlock Text="配对结果" VerticalAlignment="Center"/>
+                                        <Grid MinWidth="175">
+                                            <TextBlock Text="{DynamicResource S0515}" VerticalAlignment="Center"/>
                                         </Grid>
                                     </Button>
-                                    <Button x:Name="notifySilentStartItem" Tag="silentStart" Style="{StaticResource PopupOptionButtonStyle}" Margin="0,1,0,0" ToolTip="以「静默启动」方式开机自动运行时，用系统通知告知程序已在后台运行。&#10;手动打开程序时不会提示。" Click="notifyOption_Click"
+                                    <Button x:Name="notifySilentStartItem" Tag="silentStart" Style="{StaticResource PopupOptionButtonStyle}" Margin="0,1,0,0" ToolTip="{DynamicResource S0516}" Click="notifyOption_Click"
                                             common:MenuIcon.Data="{StaticResource IconMinimize}">
-                                        <Grid MinWidth="126">
-                                            <TextBlock Text="静默启动" VerticalAlignment="Center"/>
+                                        <Grid MinWidth="175">
+                                            <TextBlock Text="{DynamicResource S0517}" VerticalAlignment="Center"/>
                                         </Grid>
                                     </Button>
                                 </StackPanel>
@@ -555,17 +567,17 @@
                         <customcontrol:MenuCard x:Name="exitColumn" Grid.Column="1" Visibility="Collapsed" Margin="4,39,0,0"
                                                 VerticalAlignment="Top">
                             <Border MouseEnter="optionColumn_MouseEnter" MouseLeave="optionItem_MouseLeave">
-                                <StackPanel MinWidth="126">
-                                    <Button x:Name="exitToTrayItem" Tag="tray" Style="{StaticResource PopupOptionButtonStyle}" ToolTip="点窗口的 × 时收起到系统托盘，程序继续在后台运行。" Click="exitMode_Click"
+                                <StackPanel MinWidth="175">
+                                    <Button x:Name="exitToTrayItem" Tag="tray" Style="{StaticResource PopupOptionButtonStyle}" ToolTip="{DynamicResource S0518}" Click="exitMode_Click"
                                             common:MenuIcon.Data="{StaticResource IconMinimize}">
-                                        <Grid MinWidth="126">
-                                            <TextBlock Text="最小化到托盘" VerticalAlignment="Center"/>
+                                        <Grid MinWidth="175">
+                                            <TextBlock Text="{DynamicResource S0519}" VerticalAlignment="Center"/>
                                         </Grid>
                                     </Button>
-                                    <Button x:Name="exitDirectItem" Tag="exit" Style="{StaticResource PopupOptionButtonStyle}" Margin="0,1,0,0" ToolTip="点窗口的 × 时先确认，然后关闭所有窗口并退出程序。" ToolTipService.ShowOnDisabled="True" Click="exitMode_Click"
+                                    <Button x:Name="exitDirectItem" Tag="exit" Style="{StaticResource PopupOptionButtonStyle}" Margin="0,1,0,0" ToolTip="{DynamicResource S0520}" ToolTipService.ShowOnDisabled="True" Click="exitMode_Click"
                                             common:MenuIcon.Data="{StaticResource IconExit}">
-                                        <Grid MinWidth="126">
-                                            <TextBlock Text="直接退出程序" VerticalAlignment="Center"/>
+                                        <Grid MinWidth="175">
+                                            <TextBlock Text="{DynamicResource S0521}" VerticalAlignment="Center"/>
                                         </Grid>
                                     </Button>
                                 </StackPanel>
@@ -575,23 +587,23 @@
                         <customcontrol:MenuCard x:Name="autoStartColumn" Grid.Column="1" Visibility="Collapsed" Margin="4,39,0,0"
                                                 VerticalAlignment="Top">
                             <Border MouseEnter="optionColumn_MouseEnter" MouseLeave="optionItem_MouseLeave">
-                                <StackPanel MinWidth="126">
-                                    <Button x:Name="autoStartOffItem" Tag="disabled" Style="{StaticResource PopupOptionButtonStyle}" ToolTip="登录 Windows 后不自动运行，需要时手动打开本程序" Click="autoStartMode_Click"
+                                <StackPanel MinWidth="175">
+                                    <Button x:Name="autoStartOffItem" Tag="disabled" Style="{StaticResource PopupOptionButtonStyle}" ToolTip="{DynamicResource S0522}" Click="autoStartMode_Click"
                                             common:MenuIcon.Data="{StaticResource IconBan}">
-                                        <Grid MinWidth="126">
-                                            <TextBlock Text="不自动启动" VerticalAlignment="Center"/>
+                                        <Grid MinWidth="175">
+                                            <TextBlock Text="{DynamicResource S0523}" VerticalAlignment="Center"/>
                                         </Grid>
                                     </Button>
-                                    <Button x:Name="autoStartNormalItem" Tag="normal" Style="{StaticResource PopupOptionButtonStyle}" Margin="0,1,0,0" ToolTip="登录 Windows 后自动运行并显示主窗口，打开即可使用" Click="autoStartMode_Click"
+                                    <Button x:Name="autoStartNormalItem" Tag="normal" Style="{StaticResource PopupOptionButtonStyle}" Margin="0,1,0,0" ToolTip="{DynamicResource S0524}" Click="autoStartMode_Click"
                                             common:MenuIcon.Data="{StaticResource IconWindow}">
-                                        <Grid MinWidth="126">
-                                            <TextBlock Text="正常启动" VerticalAlignment="Center"/>
+                                        <Grid MinWidth="175">
+                                            <TextBlock Text="{DynamicResource S0525}" VerticalAlignment="Center"/>
                                         </Grid>
                                     </Button>
-                                    <Button x:Name="autoStartSilentItem" Tag="silent" Style="{StaticResource PopupOptionButtonStyle}" Margin="0,1,0,0" ToolTip="登录 Windows 后自动运行但不显示主窗口，仅驻留系统托盘后台&#10;适合配合「定时刷新」自动刷新设备列表" Click="autoStartMode_Click"
+                                    <Button x:Name="autoStartSilentItem" Tag="silent" Style="{StaticResource PopupOptionButtonStyle}" Margin="0,1,0,0" ToolTip="{DynamicResource S0526}" Click="autoStartMode_Click"
                                             common:MenuIcon.Data="{StaticResource IconMinimize}">
-                                        <Grid MinWidth="126">
-                                            <TextBlock Text="静默启动" VerticalAlignment="Center"/>
+                                        <Grid MinWidth="175">
+                                            <TextBlock Text="{DynamicResource S0517}" VerticalAlignment="Center"/>
                                         </Grid>
                                     </Button>
                                 </StackPanel>
@@ -601,53 +613,85 @@
                         <customcontrol:MenuCard x:Name="cacheRetentionColumn" Grid.Column="1" Visibility="Collapsed" Margin="4,39,0,0"
                                                 VerticalAlignment="Top">
                             <Border MouseEnter="optionColumn_MouseEnter" MouseLeave="optionItem_MouseLeave">
-                                <StackPanel x:Name="cacheRetentionPanel" MinWidth="96">
-                                    <Button Tag="1" Style="{StaticResource PopupOptionButtonStyle}" ToolTip="保留最近 1 天" Click="cacheRetention_Click"
+                                <StackPanel x:Name="cacheRetentionPanel" MinWidth="140">
+                                    <Button Tag="1" Style="{StaticResource PopupOptionButtonStyle}" ToolTip="{DynamicResource S0527}" Click="cacheRetention_Click"
                                             common:MenuIcon.Data="{StaticResource IconClock}">
-                                        <Grid MinWidth="96">
-                                            <TextBlock Text="每天" VerticalAlignment="Center"/>
+                                        <Grid MinWidth="140">
+                                            <TextBlock Text="{DynamicResource S0528}" VerticalAlignment="Center"/>
                                         </Grid>
                                     </Button>
-                                    <Button Tag="3" Style="{StaticResource PopupOptionButtonStyle}" Margin="0,1,0,0" ToolTip="保留最近 3 天" Click="cacheRetention_Click"
+                                    <Button Tag="3" Style="{StaticResource PopupOptionButtonStyle}" Margin="0,1,0,0" ToolTip="{DynamicResource S0529}" Click="cacheRetention_Click"
                                             common:MenuIcon.Data="{StaticResource IconClock}">
-                                        <Grid MinWidth="96">
-                                            <TextBlock Text="3天" VerticalAlignment="Center"/>
+                                        <Grid MinWidth="140">
+                                            <TextBlock Text="{DynamicResource S0530}" VerticalAlignment="Center"/>
                                         </Grid>
                                     </Button>
-                                    <Button Tag="7" Style="{StaticResource PopupOptionButtonStyle}" Margin="0,1,0,0" ToolTip="保留最近 7 天" Click="cacheRetention_Click"
+                                    <Button Tag="7" Style="{StaticResource PopupOptionButtonStyle}" Margin="0,1,0,0" ToolTip="{DynamicResource S0531}" Click="cacheRetention_Click"
                                             common:MenuIcon.Data="{StaticResource IconClock}">
-                                        <Grid MinWidth="96">
-                                            <TextBlock Text="7天" VerticalAlignment="Center"/>
+                                        <Grid MinWidth="140">
+                                            <TextBlock Text="{DynamicResource S0532}" VerticalAlignment="Center"/>
                                         </Grid>
                                     </Button>
-                                    <Button Tag="15" Style="{StaticResource PopupOptionButtonStyle}" Margin="0,1,0,0" ToolTip="保留最近 15 天" Click="cacheRetention_Click"
+                                    <Button Tag="15" Style="{StaticResource PopupOptionButtonStyle}" Margin="0,1,0,0" ToolTip="{DynamicResource S0533}" Click="cacheRetention_Click"
                                             common:MenuIcon.Data="{StaticResource IconClock}">
-                                        <Grid MinWidth="96">
-                                            <TextBlock Text="15天" VerticalAlignment="Center"/>
+                                        <Grid MinWidth="140">
+                                            <TextBlock Text="{DynamicResource S0534}" VerticalAlignment="Center"/>
                                         </Grid>
                                     </Button>
-                                    <Button Tag="30" Style="{StaticResource PopupOptionButtonStyle}" Margin="0,1,0,0" ToolTip="保留最近 30 天" Click="cacheRetention_Click"
+                                    <Button Tag="30" Style="{StaticResource PopupOptionButtonStyle}" Margin="0,1,0,0" ToolTip="{DynamicResource S0535}" Click="cacheRetention_Click"
                                             common:MenuIcon.Data="{StaticResource IconClock}">
-                                        <Grid MinWidth="96">
-                                            <TextBlock Text="30天" VerticalAlignment="Center"/>
+                                        <Grid MinWidth="140">
+                                            <TextBlock Text="{DynamicResource S0536}" VerticalAlignment="Center"/>
                                         </Grid>
                                     </Button>
-                                    <Button Tag="60" Style="{StaticResource PopupOptionButtonStyle}" Margin="0,1,0,0" ToolTip="保留最近 60 天" Click="cacheRetention_Click"
+                                    <Button Tag="60" Style="{StaticResource PopupOptionButtonStyle}" Margin="0,1,0,0" ToolTip="{DynamicResource S0537}" Click="cacheRetention_Click"
                                             common:MenuIcon.Data="{StaticResource IconClock}">
-                                        <Grid MinWidth="96">
-                                            <TextBlock Text="60天" VerticalAlignment="Center"/>
+                                        <Grid MinWidth="140">
+                                            <TextBlock Text="{DynamicResource S0538}" VerticalAlignment="Center"/>
                                         </Grid>
                                     </Button>
-                                    <Button Tag="90" Style="{StaticResource PopupOptionButtonStyle}" Margin="0,1,0,0" ToolTip="保留最近 90 天" Click="cacheRetention_Click"
+                                    <Button Tag="90" Style="{StaticResource PopupOptionButtonStyle}" Margin="0,1,0,0" ToolTip="{DynamicResource S0539}" Click="cacheRetention_Click"
                                             common:MenuIcon.Data="{StaticResource IconClock}">
-                                        <Grid MinWidth="96">
-                                            <TextBlock Text="90天" VerticalAlignment="Center"/>
+                                        <Grid MinWidth="140">
+                                            <TextBlock Text="{DynamicResource S0540}" VerticalAlignment="Center"/>
                                         </Grid>
                                     </Button>
-                                    <Button Tag="180" Style="{StaticResource PopupOptionButtonStyle}" Margin="0,1,0,0" ToolTip="保留最近 180 天" Click="cacheRetention_Click"
+                                    <Button Tag="180" Style="{StaticResource PopupOptionButtonStyle}" Margin="0,1,0,0" ToolTip="{DynamicResource S0541}" Click="cacheRetention_Click"
                                             common:MenuIcon.Data="{StaticResource IconClock}">
-                                        <Grid MinWidth="96">
-                                            <TextBlock Text="180天" VerticalAlignment="Center"/>
+                                        <Grid MinWidth="140">
+                                            <TextBlock Text="{DynamicResource S0542}" VerticalAlignment="Center"/>
+                                        </Grid>
+                                    </Button>
+                                </StackPanel>
+                            </Border>
+                        </customcontrol:MenuCard>
+                        <!-- 语言二级菜单：单选，跟随系统 / 简体中文 / 繁體中文 / English -->
+                        <customcontrol:MenuCard x:Name="languageColumn" Grid.Column="1" Visibility="Collapsed" Margin="4,39,0,0"
+                                                VerticalAlignment="Top">
+                            <Border MouseEnter="optionColumn_MouseEnter" MouseLeave="optionItem_MouseLeave">
+                                <StackPanel x:Name="languagePanel" MinWidth="140">
+                                    <Button Tag="auto" Style="{StaticResource PopupOptionButtonStyle}" Click="language_Click"
+                                            common:MenuIcon.Data="{StaticResource IconGlobe}">
+                                        <Grid MinWidth="140">
+                                            <TextBlock Text="{DynamicResource S0002}" VerticalAlignment="Center"/>
+                                        </Grid>
+                                    </Button>
+                                    <Button Tag="zh-CN" Style="{StaticResource PopupOptionButtonStyle}" Margin="0,1,0,0" Click="language_Click"
+                                            common:MenuIcon.Data="{StaticResource IconGlobe}">
+                                        <Grid MinWidth="140">
+                                            <TextBlock Text="{DynamicResource S0003}" VerticalAlignment="Center"/>
+                                        </Grid>
+                                    </Button>
+                                    <Button Tag="zh-TW" Style="{StaticResource PopupOptionButtonStyle}" Margin="0,1,0,0" Click="language_Click"
+                                            common:MenuIcon.Data="{StaticResource IconGlobe}">
+                                        <Grid MinWidth="140">
+                                            <TextBlock Text="{DynamicResource S0004}" VerticalAlignment="Center"/>
+                                        </Grid>
+                                    </Button>
+                                    <Button Tag="en-US" Style="{StaticResource PopupOptionButtonStyle}" Margin="0,1,0,0" Click="language_Click"
+                                            common:MenuIcon.Data="{StaticResource IconGlobe}">
+                                        <Grid MinWidth="140">
+                                            <TextBlock Text="{DynamicResource S0005}" VerticalAlignment="Center"/>
                                         </Grid>
                                     </Button>
                                 </StackPanel>
@@ -659,7 +703,7 @@
                 <Button x:Name="about" Cursor="Hand" Style="{StaticResource MenuButtonStyle}" Margin="6,0,0,0" Click="about_Click">
                     <StackPanel Orientation="Horizontal">
                         <Path Style="{StaticResource MenuIconInlinePath}" Data="{StaticResource IconInfo}" Width="15" Height="15"/>
-                        <TextBlock Text="关于" Margin="5,0,0,0" VerticalAlignment="Center"/>
+                        <TextBlock Text="{DynamicResource S0543}" Margin="5,0,0,0" VerticalAlignment="Center"/>
                     </StackPanel>
                 </Button>
                 <!-- 阴影是四周扩散的光晕：Grid 四边留白给投影，Left/Top 的留白用偏移抵消，卡片仍与按钮对齐 -->
@@ -678,42 +722,42 @@
                                 <!-- 开源仓库：鼠标划过即在右侧展开 GitHub / 镜像仓库入口 -->
                                 <Button x:Name="repoMenuBtn" Style="{StaticResource PopupButtonStyle}" MouseEnter="repoMenu_MouseEnter" MouseLeave="repoMenu_MouseLeave"
                                         common:MenuIcon.Data="{StaticResource IconCode}">
-                                    <Grid MinWidth="96">
+                                    <Grid MinWidth="140">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*"/>
                                             <ColumnDefinition Width="Auto"/>
                                         </Grid.ColumnDefinitions>
-                                        <TextBlock Text="开源仓库" VerticalAlignment="Center"/>
+                                        <TextBlock Text="{DynamicResource S0544}" VerticalAlignment="Center"/>
                                         <Path Grid.Column="1" Style="{StaticResource PopupItemArrow}"/>
                                     </Grid>
                                 </Button>
                                 <!-- 版本信息：鼠标划过即在右侧展开「当前版本信息 / 检查更新」 -->
                                 <Button x:Name="versionMenuBtn" Style="{StaticResource PopupButtonStyle}" Margin="0,1,0,0" MouseEnter="versionMenu_MouseEnter" MouseLeave="versionMenu_MouseLeave"
                                         common:MenuIcon.Data="{StaticResource IconInfo}">
-                                    <Grid MinWidth="96">
+                                    <Grid MinWidth="140">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*"/>
                                             <ColumnDefinition Width="Auto"/>
                                         </Grid.ColumnDefinitions>
-                                        <TextBlock Text="版本信息" VerticalAlignment="Center"/>
+                                        <TextBlock Text="{DynamicResource S0545}" VerticalAlignment="Center"/>
                                         <Path Grid.Column="1" Style="{StaticResource PopupItemArrow}"/>
                                     </Grid>
                                 </Button>
                                 <!-- adb 服务状态：全局排查入口，与版本信息、配置文件夹放在一起 -->
                                 <Button x:Name="adbStatusButton" Style="{StaticResource PopupButtonStyle}" Margin="0,1,0,0"
-                                        ToolTip="查看内置 adb 版本、服务进程、5037 端口与系统 adb 是否冲突"
+                                        ToolTip="{DynamicResource S0546}"
                                         common:MenuIcon.Data="{StaticResource IconMonitor}" Click="adbStatusItem_Click">
-                                    <Grid MinWidth="96">
-                                        <TextBlock Text="adb 服务状态" VerticalAlignment="Center"/>
+                                    <Grid MinWidth="140">
+                                        <TextBlock Text="{DynamicResource S0194}" VerticalAlignment="Center"/>
                                     </Grid>
                                 </Button>
                                 <Button x:Name="openConfigDirItem" Style="{StaticResource PopupButtonStyle}" Margin="0,1,0,0" Click="openConfigDirItem_Click"
                                         common:MenuIcon.Data="{StaticResource IconFolderOpen}">
-                                    <Grid MinWidth="96">
+                                    <Grid MinWidth="140">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*"/>
                                         </Grid.ColumnDefinitions>
-                                        <TextBlock Text="打开配置文件夹" VerticalAlignment="Center"/>
+                                        <TextBlock Text="{DynamicResource S0547}" VerticalAlignment="Center"/>
                                     </Grid>
                                 </Button>
                             </StackPanel>
@@ -722,23 +766,23 @@
                         <customcontrol:MenuCard x:Name="repoMenuColumn" Grid.Column="1" Visibility="Collapsed" Margin="4,4,0,0"
                                                 VerticalAlignment="Top">
                             <Border MouseEnter="repoMenu_MouseEnter" MouseLeave="repoMenu_MouseLeave">
-                                <StackPanel MinWidth="150">
+                                <StackPanel MinWidth="190">
                                     <Button x:Name="repoGithubItem" Style="{StaticResource PopupButtonStyle}" Click="projectAddress_Click"
                                             common:MenuIcon.Data="{StaticResource IconGlobe}">
-                                        <Grid MinWidth="120">
+                                        <Grid MinWidth="160">
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="*"/>
                                             </Grid.ColumnDefinitions>
-                                            <TextBlock Text="GitHub 仓库" VerticalAlignment="Center"/>
+                                            <TextBlock Text="{DynamicResource S0548}" VerticalAlignment="Center"/>
                                         </Grid>
                                     </Button>
                                     <Button x:Name="repoMirrorItem" Style="{StaticResource PopupButtonStyle}" Margin="0,1,0,0" Click="projectAddressMirror_Click"
                                             common:MenuIcon.Data="{StaticResource IconGlobe}">
-                                        <Grid MinWidth="120">
+                                        <Grid MinWidth="160">
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="*"/>
                                             </Grid.ColumnDefinitions>
-                                            <TextBlock Text="Gitea 仓库" VerticalAlignment="Center"/>
+                                            <TextBlock Text="{DynamicResource S0549}" VerticalAlignment="Center"/>
                                         </Grid>
                                     </Button>
                                 </StackPanel>
@@ -748,38 +792,37 @@
                         <customcontrol:MenuCard x:Name="versionMenuColumn" Grid.Column="1" Visibility="Collapsed" Margin="4,4,0,0"
                                                 VerticalAlignment="Top">
                             <Border MouseEnter="versionMenu_MouseEnter" MouseLeave="versionMenu_MouseLeave">
-                                <StackPanel MinWidth="150">
+                                <StackPanel MinWidth="190">
                                     <!-- 当前版本直接显示在菜单里，不需要再弹窗查看 -->
                                     <Border Padding="10,7">
-                                        <TextBlock x:Name="currentVersionText" Text="当前版本" FontSize="12.5"
-                                                   FontWeight="SemiBold" Foreground="#FF2A9FFF"
-                                                   TextTrimming="CharacterEllipsis"/>
+                                        <TextBlock TextWrapping="Wrap" x:Name="currentVersionText" Text="{DynamicResource S0550}" FontSize="12.5"
+                                                   FontWeight="SemiBold" Foreground="#FF2A9FFF"/>
                                     </Border>
                                     <!-- 版本信息与操作项之间的分隔线 -->
                                     <Rectangle Height="1" Fill="#FFE5E7EB" Margin="10,2,10,4"
                                                SnapsToDevicePixels="True"/>
                                     <!-- 更新源：放在检查更新上面，先选源再查；再展开一级三级菜单，文字带上当前选择 -->
                                     <Button x:Name="updateSourceMenuBtn" Style="{StaticResource PopupButtonStyle}"
-                                            ToolTip="检查更新与下载使用的发布源"
+                                            ToolTip="{DynamicResource S0551}"
                                             MouseEnter="updateSourceMenu_MouseEnter" MouseLeave="updateSourceMenu_MouseLeave"
                                             common:MenuIcon.Data="{StaticResource IconGlobe}">
-                                        <Grid MinWidth="120">
+                                        <Grid MinWidth="160">
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="*"/>
                                                 <ColumnDefinition Width="Auto"/>
                                             </Grid.ColumnDefinitions>
-                                            <TextBlock x:Name="updateSourceMenuText" Text="更新源" VerticalAlignment="Center"/>
+                                            <TextBlock x:Name="updateSourceMenuText" Text="{DynamicResource S0552}" VerticalAlignment="Center"/>
                                             <Path Grid.Column="1" Style="{StaticResource PopupItemArrow}"/>
                                         </Grid>
                                     </Button>
                                     <Button x:Name="cheackUpdate" Style="{StaticResource PopupButtonStyle}" Margin="0,1,0,0"
                                             Click="cheackUpdate_Click"
                                             common:MenuIcon.Data="{StaticResource IconRefresh}">
-                                        <Grid MinWidth="120">
+                                        <Grid MinWidth="160">
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="*"/>
                                             </Grid.ColumnDefinitions>
-                                            <TextBlock Text="检查更新" VerticalAlignment="Center"/>
+                                            <TextBlock Text="{DynamicResource S0553}" VerticalAlignment="Center"/>
                                         </Grid>
                                     </Button>
                                 </StackPanel>
@@ -790,19 +833,19 @@
                         <customcontrol:MenuCard x:Name="updateSourceMenuColumn" Grid.Column="2" Visibility="Collapsed"
                                                 Margin="4,41,0,0" VerticalAlignment="Top">
                             <Border MouseEnter="updateSourceMenu_MouseEnter" MouseLeave="updateSourceMenu_MouseLeave">
-                                <StackPanel MinWidth="150">
+                                <StackPanel MinWidth="190">
                                     <Border Padding="10,6,10,2">
-                                        <TextBlock Text="更新源" FontSize="11" Foreground="#FF9CA3AF"/>
+                                        <TextBlock Text="{DynamicResource S0552}" FontSize="11" Foreground="#FF9CA3AF"/>
                                     </Border>
                                     <Rectangle Height="1" Fill="#FFE5E7EB" Margin="10,2,10,4"
                                                SnapsToDevicePixels="True"/>
                                     <Button x:Name="updateSourceGiteaItem" Style="{StaticResource PopupOptionButtonStyle}"
-                                            ToolTip="默认：自建 Gitea 镜像站，国内访问更稳"
+                                            ToolTip="{DynamicResource S0554}"
                                             Tag="gitea" Click="updateSource_Click">
-                                        <TextBlock Text="Gitea（默认）" VerticalAlignment="Center"/>
+                                        <TextBlock Text="{DynamicResource S0555}" VerticalAlignment="Center"/>
                                     </Button>
                                     <Button x:Name="updateSourceGithubItem" Style="{StaticResource PopupOptionButtonStyle}"
-                                            ToolTip="GitHub 官方仓库：镜像站不可用或要对照官方发布时切换"
+                                            ToolTip="{DynamicResource S0556}"
                                             Tag="github" Click="updateSource_Click">
                                         <TextBlock Text="GitHub" VerticalAlignment="Center"/>
                                     </Button>
@@ -820,16 +863,16 @@
                            FontSize="12" Foreground="#FF2A9FFF" Text="0%"/>
                 <!-- 无边框窗口按钮：置顶开关 + 最小化 + 关闭 -->
                 <Button x:Name="windowTopmostButton" Style="{StaticResource WindowTopmostButton}"
-                        Margin="6,0,0,0" ToolTip="窗口未置顶，点击让窗口始终显示在最前"
+                        Margin="6,0,0,0" ToolTip="{DynamicResource S0557}"
                         Click="windowTopmostButton_Click">
                     <Path Style="{StaticResource WindowTopmostIcon}" Data="{StaticResource IconPin}"/>
                 </Button>
                 <Button x:Name="windowMinButton" Style="{StaticResource WindowMinButton}"
-                        Margin="2,0,0,0" ToolTip="最小化">
+                        Margin="2,0,0,0" ToolTip="{DynamicResource S0021}">
                     <Path Style="{StaticResource WindowIconMinimize}"/>
                 </Button>
                 <Button x:Name="windowCloseButton" Style="{StaticResource WindowCloseButton}"
-                        Margin="2,0,0,0" ToolTip="关闭">
+                        Margin="2,0,0,0" ToolTip="{DynamicResource S0023}">
                     <Path Style="{StaticResource WindowIconClose}"/>
                 </Button>
             </StackPanel>
@@ -851,10 +894,10 @@
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
-                    <TextBlock Text="IP和端口" VerticalAlignment="Top" Margin="0,8,10,0" Foreground="Black" FontWeight="SemiBold"/>
+                    <TextBlock Text="{DynamicResource S0558}" VerticalAlignment="Top" Margin="0,8,10,0" Foreground="Black" FontWeight="SemiBold"/>
                     <!-- 包一层纵向 StackPanel：连接地址校验失败时，说明会插到下拉框正下方 -->
                     <StackPanel Grid.Column="1">
-                        <ComboBox x:Name="deviceAddress" Height="34" FontSize="14" ToolTip="示例：192.168.0.1:5555，使用英文【:】连接IP和端口" IsEditable="True" IsSynchronizedWithCurrentItem="False" VerticalAlignment="Center" VerticalContentAlignment="Center" BorderBrush="#FFD1D5DB" Background="White" Padding="10,0" TabIndex="0">
+                        <ComboBox x:Name="deviceAddress" Height="34" FontSize="14" ToolTip="{DynamicResource S0559}" IsEditable="True" IsSynchronizedWithCurrentItem="False" VerticalAlignment="Center" VerticalContentAlignment="Center" BorderBrush="#FFD1D5DB" Background="White" Padding="10,0" TabIndex="0">
                             <ComboBox.ItemTemplate>
                                 <DataTemplate>
                                     <TextBlock Text="{Binding}" ContextMenu="{StaticResource ComboBoxItemContextMenu}" Cursor="Hand" Margin="0,0,0,0"/>
@@ -863,33 +906,33 @@
                         </ComboBox>
                     </StackPanel>
                     <!-- 连接紧贴地址输入框：填完地址顺手回车或点它；快捷键只写在悬停提示里 -->
-                    <Button x:Name="connectDevice" Grid.Column="2" IsDefault="True" Width="88" Height="34" Margin="8,0,0,0"
-                            ToolTip="输入连接的IP和端口进行连接（快捷键 Enter）" Foreground="White" FontWeight="SemiBold" Background="#FF2A9FFF"
+                    <Button x:Name="connectDevice" Grid.Column="2" IsDefault="True" Width="100" Height="34" Margin="8,0,0,0"
+                            ToolTip="{DynamicResource S0560}" Foreground="White" FontWeight="SemiBold" Background="#FF2A9FFF"
                             Cursor="Hand" TabIndex="1" Click="connectDevice_Click">
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
                             <Path Style="{StaticResource ActionButtonIcon}" Data="{StaticResource IconLink}"/>
-                            <TextBlock Text="连接" VerticalAlignment="Center"/>
+                            <TextBlock Text="{DynamicResource S0561}" VerticalAlignment="Center"/>
                         </StackPanel>
                     </Button>
                 </Grid>
                 <!-- 三个主操作等宽排列，不因文案长短产生大小差 -->
                 <UniformGrid Grid.Row="1" Margin="0,8,0,0" Rows="1" Columns="3">
-                    <Button x:Name="discoverDevice" ToolTip="扫描局域网内已开启无线调试的设备（adb mdns services），在弹窗列表里选中后直接填入并连接（快捷键 F6）" Foreground="White" FontWeight="SemiBold" Background="#FF7C3AED" Height="34" Margin="0,0,4,0" Cursor="Hand" TabIndex="2" Click="discoverDevice_Click">
+                    <Button x:Name="discoverDevice" ToolTip="{DynamicResource S0562}" Foreground="White" FontWeight="SemiBold" Background="#FF7C3AED" Height="34" Margin="0,0,4,0" Cursor="Hand" TabIndex="2" Click="discoverDevice_Click">
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
                             <Path Style="{StaticResource ActionButtonIcon}" Data="{StaticResource IconRadar}"/>
-                            <TextBlock Text="发现" VerticalAlignment="Center"/>
+                            <TextBlock Text="{DynamicResource S0563}" VerticalAlignment="Center"/>
                         </StackPanel>
                     </Button>
-                    <Button x:Name="pairDevice" ToolTip="输入配对的IP和端口和配对码进行配对（快捷键 F8）" Foreground="White" FontWeight="SemiBold" Background="#FFE87D00" Height="34" Margin="4,0" Cursor="Hand" TabIndex="3" Click="pairDevice_Click">
+                    <Button x:Name="pairDevice" ToolTip="{DynamicResource S0564}" Foreground="White" FontWeight="SemiBold" Background="#FFE87D00" Height="34" Margin="4,0" Cursor="Hand" TabIndex="3" Click="pairDevice_Click">
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
                             <Path Style="{StaticResource ActionButtonIcon}" Data="{StaticResource IconKey}"/>
-                            <TextBlock Text="配对" VerticalAlignment="Center"/>
+                            <TextBlock Text="{DynamicResource S0565}" VerticalAlignment="Center"/>
                         </StackPanel>
                     </Button>
-                    <Button x:Name="refreshList" ToolTip="刷新已连接列表（快捷键 F5）" Foreground="White" FontWeight="SemiBold" Background="#FF06AB26" Height="34" Margin="4,0,0,0" Cursor="Hand" TabIndex="4" Click="refreshList_Click">
+                    <Button x:Name="refreshList" ToolTip="{DynamicResource S0566}" Foreground="White" FontWeight="SemiBold" Background="#FF06AB26" Height="34" Margin="4,0,0,0" Cursor="Hand" TabIndex="4" Click="refreshList_Click">
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
                             <Path Style="{StaticResource ActionButtonIcon}" Data="{StaticResource IconRefresh}"/>
-                            <TextBlock Text="刷新" VerticalAlignment="Center"/>
+                            <TextBlock Text="{DynamicResource S0129}" VerticalAlignment="Center"/>
                         </StackPanel>
                     </Button>
                 </UniformGrid>
@@ -905,12 +948,12 @@
             <Grid Grid.Row="0" Background="White" Margin="1,1,1,0">
                 <StackPanel Orientation="Horizontal" Margin="10" VerticalAlignment="Center" HorizontalAlignment="Center">
                         <Border Width="3" Height="12" CornerRadius="1.5" Background="#FF2A9FFF" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                    <TextBlock Text="连接列表" FontSize="13" FontWeight="SemiBold" Foreground="Black" VerticalAlignment="Center"/>
+                    <TextBlock Text="{DynamicResource S0567}" FontSize="13" FontWeight="SemiBold" Foreground="Black" VerticalAlignment="Center"/>
                     </StackPanel>
                     <!-- 面板头部分隔线 -->
                     <Rectangle Height="1" Fill="#FFE5E7EB" VerticalAlignment="Bottom" IsHitTestVisible="False" SnapsToDevicePixels="True"/>
                 </Grid>
-            <ListBox x:Name="deviceList" Grid.Row="1" Margin="1,1,1,0" ToolTip="右键连接的设备进行操作，支持拖入APK文件安装" Background="White" BorderThickness="0" Padding="0" HorizontalContentAlignment="Stretch" ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.HorizontalScrollBarVisibility="Hidden" AllowDrop="True" d:ItemsSource="{d:SampleData ItemCount=5}">
+            <ListBox x:Name="deviceList" Grid.Row="1" Margin="1,1,1,0" ToolTip="{DynamicResource S0568}" Background="White" BorderThickness="0" Padding="0" HorizontalContentAlignment="Stretch" ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.HorizontalScrollBarVisibility="Hidden" AllowDrop="True" d:ItemsSource="{d:SampleData ItemCount=5}">
                 <ListBox.ItemsPanel>
                     <ItemsPanelTemplate>
                         <VirtualizingStackPanel Orientation="Vertical" />
@@ -957,7 +1000,7 @@
                                 </Grid.ColumnDefinitions>
                                 <!-- 设备图标（15%连接色圆角底 + 机身淡色填充 + 同色描边，形状按手机/平板/TV 切换） -->
                                 <Grid Grid.Column="0" Width="32" Height="32" VerticalAlignment="Center"
-                                      Background="Transparent" ToolTip="点击查看设备信息"
+                                      Background="Transparent" ToolTip="{DynamicResource S0569}"
                                       MouseLeftButtonUp="deviceIcon_MouseLeftButtonUp">
                                     <Border CornerRadius="8" Background="{Binding Path=ConnectWayColor, Mode=Default}" Opacity="0.15"/>
                                     <!-- Viewbox 统一放大：描边与听筒条、按键等细节一起缩放，不会出现细线变粗点 -->
@@ -972,7 +1015,7 @@
                                     <Border HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-5,-5,0"
                                             Width="16" Height="16" CornerRadius="5"
                                             Background="#FFDC2626" BorderBrush="White" BorderThickness="1.5"
-                                            ToolTip="已 Root（检测到 su）"
+                                            ToolTip="{DynamicResource S0416}"
                                             Visibility="{Binding Path=IsRooted, Converter={StaticResource BooleanToVisibilityConverter}}">
                                         <TextBlock Text="R" Foreground="White" FontSize="10.5" FontWeight="Bold"
                                                    HorizontalAlignment="Center" VerticalAlignment="Center"/>
@@ -1032,7 +1075,7 @@
                         <Ellipse Width="2.6" Height="2.6" Fill="#FFB0B7C3" VerticalAlignment="Bottom" Margin="0,0,0,2.5"/>
                     </Grid>
                 </Grid>
-                <TextBlock Text="暂无连接设备" Margin="0,10,0,0" Foreground="#FF9CA3AF" FontSize="13" HorizontalAlignment="Center"/>
+                <TextBlock Text="{DynamicResource S0570}" Margin="0,10,0,0" Foreground="#FF9CA3AF" FontSize="13" HorizontalAlignment="Center"/>
             </StackPanel>
         </Grid>
 
@@ -1051,7 +1094,7 @@
                 <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
                     <Ellipse x:Name="deviceCountDot" Width="7" Height="7" Fill="#FFB0B7C3"
                              VerticalAlignment="Center" Margin="0,0,6,0"/>
-                    <TextBlock x:Name="deviceCountText" Text="未连接设备" FontSize="12"
+                    <TextBlock x:Name="deviceCountText" Text="{DynamicResource S0571}" FontSize="12"
                                Foreground="#FF6B7280" VerticalAlignment="Center"/>
                 </StackPanel>
 
@@ -1083,9 +1126,9 @@
                         <!-- 常驻状态点：失败红色，空闲/正常绿色；处理中由旋转弧代替 -->
                         <Ellipse x:Name="operationErrorDot" Width="7" Height="7" Fill="#FF06AB26"
                                  Margin="0,0,5,0" VerticalAlignment="Center" Visibility="Visible"/>
-                        <TextBlock x:Name="operationStatusText" Text="空闲" FontSize="12"
+                        <TextBlock TextWrapping="Wrap" x:Name="operationStatusText" Text="{DynamicResource S0572}" FontSize="12"
                                    Foreground="#FF6B7280" VerticalAlignment="Center"
-                                   MaxWidth="180" TextTrimming="CharacterEllipsis"/>
+                                   MaxWidth="420"/>
                     </StackPanel>
                 </Button>
 
@@ -1094,12 +1137,12 @@
                        StaysOpen="True" AllowsTransparency="True" PopupAnimation="Fade" VerticalOffset="-4" HorizontalOffset="0"
                        Opened="operation_popup_Opened" Closed="operation_popup_Closed">
                     <Border Margin="0,0,10,10" Background="White" CornerRadius="6" BorderBrush="#FFD5D9DF"
-                            BorderThickness="1" Padding="10,8" MaxWidth="420">
+                            BorderThickness="1" Padding="10,8" MaxWidth="500">
                         <Border.Effect>
                             <DropShadowEffect BlurRadius="14" ShadowDepth="0" Color="#FF1F2937" Opacity="0.24"/>
                         </Border.Effect>
                         <Border MouseEnter="operationPopup_MouseEnter" MouseLeave="operationPopup_MouseLeave">
-                            <StackPanel x:Name="operationPopupPanel" MinWidth="260"/>
+                            <StackPanel x:Name="operationPopupPanel" MinWidth="320"/>
                         </Border>
                     </Border>
                 </Popup>

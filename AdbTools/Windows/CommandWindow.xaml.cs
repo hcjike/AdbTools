@@ -259,7 +259,7 @@ namespace AdbTools.Windows
             _windowKey = _serial;
 
             subtitleText.Text = _deviceName;
-            Title = "命令台 - " + _deviceName;
+            Title = L.Get("S0874") + " " + _deviceName;
 
             // 弹层是 StaysOpen=false，点按钮本身会先触发关闭，这里先记住按下前的状态
             presetButton.PreviewMouseLeftButtonDown += (s, e) =>
@@ -275,7 +275,7 @@ namespace AdbTools.Windows
 
             // 初始化完成后才允许超时下拉把选择写回配置，避免打开窗口就产生一次写入
             _loadingSettings = false;
-            UpdateStatus("就绪，Ctrl+Enter 执行", NormalBrush);
+            UpdateStatus(L.Get("S0875"), NormalBrush);
 
             Closed += (s, e) =>
             {
@@ -343,37 +343,37 @@ namespace AdbTools.Windows
         /// </summary>
         private void BuildPresets()
         {
-            AddPreset("当前界面", "dumpsys activity activities | grep mResumedActivity", CommandMode.Shell);
-            AddPreset("当前前台窗口", "dumpsys window | grep mCurrentFocus", CommandMode.Shell);
-            AddPreset("屏幕尺寸与密度", "wm size; wm density", CommandMode.Shell);
-            AddPreset("电池状态", "dumpsys battery", CommandMode.Shell);
-            AddPreset("局域网地址", "ip -f inet addr show", CommandMode.Shell);
-            AddPreset("存储占用", "df -h", CommandMode.Shell);
-            AddPreset("最近 100 行日志", "logcat -d -t 100", CommandMode.Shell);
-            AddPreset("第三方应用", "pm list packages -3", CommandMode.Shell);
-            AddPreset("CPU 信息", "cat /proc/cpuinfo | head -n 30", CommandMode.Shell);
-            AddPreset("运行时长", "cat /proc/uptime", CommandMode.Shell);
-            AddPreset("输入法列表", "ime list -s", CommandMode.Shell);
-            AddPreset("Activity 栈顶", "dumpsys activity top -a | head -n 40", CommandMode.Shell);
+            AddPreset(L.Get("S0876"), "dumpsys activity activities | grep mResumedActivity", CommandMode.Shell);
+            AddPreset(L.Get("S0877"), "dumpsys window | grep mCurrentFocus", CommandMode.Shell);
+            AddPreset(L.Get("S0878"), "wm size; wm density", CommandMode.Shell);
+            AddPreset(L.Get("S0879"), "dumpsys battery", CommandMode.Shell);
+            AddPreset(L.Get("S0880"), "ip -f inet addr show", CommandMode.Shell);
+            AddPreset(L.Get("S0881"), "df -h", CommandMode.Shell);
+            AddPreset(L.Get("S0882"), "logcat -d -t 100", CommandMode.Shell);
+            AddPreset(L.Get("S0254"), "pm list packages -3", CommandMode.Shell);
+            AddPreset(L.Get("S0883"), "cat /proc/cpuinfo | head -n 30", CommandMode.Shell);
+            AddPreset(L.Get("S0884"), "cat /proc/uptime", CommandMode.Shell);
+            AddPreset(L.Get("S0885"), "ime list -s", CommandMode.Shell);
+            AddPreset(L.Get("S0886"), "dumpsys activity top -a | head -n 40", CommandMode.Shell);
 
             // 需要用户填内容的位置统一用 "<占位说明>"，并在菜单里提示要改成什么，
             // 免得照着示例直接执行、把文件装错或推错目录
-            AddPreset("安装 APK", "install -r \"<APK 路径>\"", CommandMode.Adb,
-                "把 <APK 路径> 换成 APK 完整路径，如 D:\\app.apk");
-            AddPreset("卸载应用", "uninstall \"<包名>\"", CommandMode.Adb,
-                "把 <包名> 换成要卸载的应用包名，如 com.example.app");
-            AddPreset("拉取文件", "pull \"<设备文件路径>\" \"<电脑目标文件夹>\"", CommandMode.Adb,
-                "把两个 <> 换成设备上的文件路径与电脑里的目标文件夹");
-            AddPreset("推送文件", "push \"<电脑文件路径>\" \"<设备目标目录>\"", CommandMode.Adb,
-                "把两个 <> 换成电脑里的文件路径与设备上的目标目录");
-            AddPreset("重启设备", "reboot", CommandMode.Adb);
+            AddPreset(L.Get("S0887"), L.Get("S0888"), CommandMode.Adb,
+                L.Get("S2569"));
+            AddPreset(L.Get("S0889"), L.Get("S0890"), CommandMode.Adb,
+                L.Get("S0891"));
+            AddPreset(L.Get("S0892"), L.Get("S0893"), CommandMode.Adb,
+                L.Get("S0894"));
+            AddPreset(L.Get("S0895"), L.Get("S0896"), CommandMode.Adb,
+                L.Get("S0897"));
+            AddPreset(L.Get("S0477"), "reboot", CommandMode.Adb);
 
             // 全局命令不针对某台设备，用纯 adb 方式只补 adb 路径，避免多设备时被硬加 -s
-            AddPreset("查看已连接设备", "devices -l", CommandMode.Raw);
-            AddPreset("adb 版本", "version", CommandMode.Raw);
-            AddPreset("连接无线设备", "connect \"<设备地址>\"", CommandMode.Raw,
-                "把 <设备地址> 换成 手机IP:端口，如 192.168.1.20:5555");
-            AddPreset("重启 adb 服务", "kill-server" + Environment.NewLine + "start-server", CommandMode.Raw);
+            AddPreset(L.Get("S0898"), "devices -l", CommandMode.Raw);
+            AddPreset(L.Get("S0899"), "version", CommandMode.Raw);
+            AddPreset(L.Get("S0900"), L.Get("S0901"), CommandMode.Raw,
+                L.Get("S0902"));
+            AddPreset(L.Get("S0199"), "kill-server" + Environment.NewLine + "start-server", CommandMode.Raw);
         }
 
         /// <summary>
@@ -399,20 +399,20 @@ namespace AdbTools.Windows
             switch (preset.Mode)
             {
                 case CommandMode.Adb:
-                    preset.BadgeText = "adb 设备";
-                    preset.Tip = "自动补 -s 与选中的设备，命令与参数由你自己写";
+                    preset.BadgeText = L.Get("S0903");
+                    preset.Tip = L.Get("S0904");
                     preset.BadgeBackground = BadgeAdbBackground;
                     preset.BadgeForeground = BadgeAdbForeground;
                     break;
                 case CommandMode.Raw:
-                    preset.BadgeText = "纯 adb";
-                    preset.Tip = "只补 adb 路径、不加 -s，命令原样执行，适合 devices、version、kill-server 这类全局命令";
+                    preset.BadgeText = L.Get("S0905");
+                    preset.Tip = L.Get("S0906");
                     preset.BadgeBackground = BadgeRawBackground;
                     preset.BadgeForeground = BadgeRawForeground;
                     break;
                 default:
                     preset.BadgeText = "shell";
-                    preset.Tip = "自动补 -s 与 shell，直接写设备上的命令";
+                    preset.Tip = L.Get("S0907");
                     preset.BadgeBackground = BadgeShellBackground;
                     preset.BadgeForeground = BadgeShellForeground;
                     break;
@@ -495,10 +495,10 @@ namespace AdbTools.Windows
         /// </summary>
         private void ShowCommandConfigError(string summary)
         {
-            UpdateStatus(summary + "，重启程序后会恢复原内容", ErrorBrush);
-            Dialogs.Show(summary + "。\n\n配置写不进去时，改动只在本次运行内有效，重启后会恢复成上次保存的内容。\n"
-                    + "详细原因见 logs 目录下的 AppList 日志。",
-                "配置保存失败", MessageBoxImage.Warning, this);
+            UpdateStatus(summary + L.Get("S1908"), ErrorBrush);
+            Dialogs.Show(summary + L.Get("S1909")
+                    + L.Get("S1910"),
+                L.Get("S1911"), MessageBoxImage.Warning, this);
         }
 
         /// <summary>
@@ -511,11 +511,11 @@ namespace AdbTools.Windows
 
             presetRootPanel.Children.Clear();
             presetRootPanel.Children.Add(CreatePresetRootRow(
-                "系统内置指令", _presets.Count + " 条 · shell / adb / 纯 adb，开箱即用",
+                L.Get("S1912"), _presets.Count +  " " + L.Get("S2570"),
                 false, () => ShowPresetGroup(PresetGroup.Builtin)));
             presetRootPanel.Children.Add(CreatePresetRootRow(
-                "自定义指令", (_customPresets.Count > 0 ? _customPresets.Count + " 条" : "还没有")
-                    + " · 保存在全局配置，可修改与删除",
+                L.Get("S1913"), (_customPresets.Count > 0 ? _customPresets.Count + " " + L.Get("S0939") : L.Get("S1914"))
+                    + " " + L.Get("S1915"),
                 true, () => ShowPresetGroup(PresetGroup.Custom)));
         }
 
@@ -621,7 +621,7 @@ namespace AdbTools.Windows
             _currentGroup = group;
             bool isCustom = group == PresetGroup.Custom;
 
-            presetGroupTitle.Text = isCustom ? "自定义指令" : "系统内置指令";
+            presetGroupTitle.Text = isCustom ? L.Get("S1913") : L.Get("S1912");
             presetGroupTitle.Foreground = isCustom ? PresetCustomBrush : PresetSectionBrush;
             if (presetGroupAccent != null)
             {
@@ -635,7 +635,7 @@ namespace AdbTools.Windows
             {
                 presetPanel.Children.Add(new TextBlock
                 {
-                    Text = "还没有自定义指令，点右上角「新建」添加一条",
+                    Text = L.Get("S1916"),
                     FontSize = 11.5,
                     Foreground = PresetHintBrush,
                     Margin = new Thickness(12, 10, 10, 10)
@@ -738,9 +738,9 @@ namespace AdbTools.Windows
                     Margin = new Thickness(8, 0, 0, 0),
                     Visibility = Visibility.Hidden
                 };
-                actions.Children.Add(CreatePresetActionButton("IconPencil", "修改这条自定义指令",
+                actions.Children.Add(CreatePresetActionButton("IconPencil", L.Get("S1917"),
                     () => ShowPresetEditor(preset)));
-                actions.Children.Add(CreatePresetActionButton("IconTrash", "删除这条自定义指令",
+                actions.Children.Add(CreatePresetActionButton("IconTrash", L.Get("S1918"),
                     () => DeleteCustomPreset(preset)));
                 Grid.SetColumn(actions, 2);
                 layout.Children.Add(actions);
@@ -859,7 +859,7 @@ namespace AdbTools.Windows
         {
             _editingPreset = preset;
 
-            presetEditorTitle.Text = preset == null ? "新建自定义指令" : "修改自定义指令";
+            presetEditorTitle.Text = preset == null ? L.Get("S0335") : L.Get("S1919");
             presetNameBox.Text = preset == null ? string.Empty : preset.Name;
             presetCommandBox.Text = preset == null ? string.Empty : preset.Command;
 
@@ -896,7 +896,7 @@ namespace AdbTools.Windows
             string command = (presetCommandBox.Text ?? string.Empty).TrimEnd('\r', '\n');
             if (command.Trim().Length == 0)
             {
-                UpdateStatus("自定义指令需要填写要执行的命令", ErrorBrush);
+                UpdateStatus(L.Get("S1920"), ErrorBrush);
                 presetCommandBox.Focus();
                 return;
             }
@@ -926,11 +926,11 @@ namespace AdbTools.Windows
             ShowPresetGroup(PresetGroup.Custom);
             if (saved)
             {
-                UpdateStatus("已保存自定义指令「" + name + "」", OkBrush);
+                UpdateStatus(L.Get("S1921") + name + L.Get("S2592"), OkBrush);
             }
             else
             {
-                ShowCommandConfigError("自定义指令「" + name + "」已加到列表，但写入全局配置失败");
+                ShowCommandConfigError(L.Get("S1922") + name + L.Get("S1923"));
             }
         }
 
@@ -938,8 +938,8 @@ namespace AdbTools.Windows
         {
             if (preset == null) return;
 
-            if (!Dialogs.Confirm("确定删除自定义指令「" + preset.Name + "」吗？", "删除自定义指令", this,
-                "删除", danger: true, icon: MessageBoxImage.Warning))
+            if (!Dialogs.Confirm(L.Get("S1924") + preset.Name + L.Get("S1925"), L.Get("S1926"), this,
+                L.Get("S0119"), danger: true, icon: MessageBoxImage.Warning))
             {
                 return;
             }
@@ -950,11 +950,11 @@ namespace AdbTools.Windows
 
             if (saved)
             {
-                UpdateStatus("已删除自定义指令「" + preset.Name + "」", NormalBrush);
+                UpdateStatus(L.Get("S1927") + preset.Name + L.Get("S2592"), NormalBrush);
             }
             else
             {
-                ShowCommandConfigError("自定义指令「" + preset.Name + "」已删除，但写入全局配置失败");
+                ShowCommandConfigError(L.Get("S1922") + preset.Name + L.Get("S1928"));
             }
         }
 
@@ -1017,8 +1017,8 @@ namespace AdbTools.Windows
             bool enabled = mode != CommandMode.Raw;
             deviceBox.IsEnabled = enabled;
             deviceBox.ToolTip = enabled
-                ? "执行时自动加 -s 指定这台设备；默认是打开窗口时的当前设备"
-                : "纯 adb 指令不加 -s，需要自己写 -s 指定设备";
+                ? L.Get("S1929")
+                : L.Get("S1930");
 
             if (deviceLabel != null) deviceLabel.Opacity = enabled ? 1 : 0.45;
             deviceBox.Opacity = enabled ? 1 : 0.7;
@@ -1034,13 +1034,13 @@ namespace AdbTools.Windows
             switch (mode)
             {
                 case CommandMode.Adb:
-                    UpdateStatus("adb 命令：自动补 -s 指定设备，命令本身自己写", NormalBrush);
+                    UpdateStatus(L.Get("S1931"), NormalBrush);
                     break;
                 case CommandMode.Raw:
-                    UpdateStatus("纯 adb 指令：只补 adb 路径、不加 -s，命令原样执行", NormalBrush);
+                    UpdateStatus(L.Get("S1932"), NormalBrush);
                     break;
                 default:
-                    UpdateStatus("设备 shell：按选中的设备补 -s 与 shell", NormalBrush);
+                    UpdateStatus(L.Get("S1933"), NormalBrush);
                     break;
             }
         }
@@ -1121,7 +1121,7 @@ namespace AdbTools.Windows
 
             if (commands.Count == 0)
             {
-                UpdateStatus("请输入要执行的命令", ErrorBrush);
+                UpdateStatus(L.Get("S1934"), ErrorBrush);
                 inputBox.Focus();
                 return;
             }
@@ -1148,8 +1148,8 @@ namespace AdbTools.Windows
             }
 
             UpdateStatus(mode == CommandMode.Shell
-                ? "正在设备上执行命令…"
-                : "正在执行 adb 命令…", NormalBrush);
+                ? L.Get("S1935")
+                : L.Get("S1936"), NormalBrush);
 
             CmdExecutor.ExecuteCommandStreamingAsync(
                 fullCommands,
@@ -1171,7 +1171,7 @@ namespace AdbTools.Windows
 
             _stopRequested = true;
             stopButton.IsEnabled = false;
-            UpdateStatus("正在停止…", NormalBrush);
+            UpdateStatus(L.Get("S1937"), NormalBrush);
 
             CancellationTokenSource source = _cancelSource;
             if (source != null)
@@ -1711,13 +1711,13 @@ namespace AdbTools.Windows
                 string line = StripAnsiControl(raw.Trim());
                 if (line.Length == 0) continue;
 
-                AppendLine((first ? "[错误] " : string.Empty) + line, OutputErrorBrush);
+                AppendLine((first ? L.Get("S1938") + " " : string.Empty) + line, OutputErrorBrush);
                 first = false;
             }
 
             if (first)
             {
-                AppendLine("[错误] 命令执行失败", OutputErrorBrush);
+                AppendLine(L.Get("S1939"), OutputErrorBrush);
             }
         }
 
@@ -1754,7 +1754,7 @@ namespace AdbTools.Windows
             _displayLineCount = 0;
             if (_outputParagraph != null) _outputParagraph.Inlines.Clear();
 
-            const string notice = "…（输出过多，前半段已丢弃）";
+            string notice = L.Get("S1940");
             _outputParagraph.Inlines.Add(new Run(notice) { Foreground = OutputTextBrush });
             _outputParagraph.Inlines.Add(new LineBreak());
             _plainOutput.AppendLine(notice);
@@ -1823,20 +1823,20 @@ namespace AdbTools.Windows
             bool stopped = _stopRequested;
             _stopRequested = false;
 
-            elapsedText.Text = "用时 " + _stopwatch.Elapsed.TotalSeconds.ToString("0.0") + " 秒";
+            elapsedText.Text = L.Get("S1737") + " " + _stopwatch.Elapsed.TotalSeconds.ToString("0.0") + " " + L.Get("S0654");
 
             if (stopped)
             {
-                UpdateStatus("已停止", NormalBrush);
+                UpdateStatus(L.Get("S1941"), NormalBrush);
             }
             else if (string.IsNullOrWhiteSpace(error))
             {
-                UpdateStatus("执行完成", OkBrush);
+                UpdateStatus(L.Get("S1942"), OkBrush);
             }
             else
             {
                 AppendErrorBlock(error);
-                UpdateStatus("执行失败：" + FirstLine(error), ErrorBrush);
+                UpdateStatus(L.Get("S1943") + FirstLine(error), ErrorBrush);
             }
         }
 
@@ -1844,7 +1844,7 @@ namespace AdbTools.Windows
         {
             ResetOutput();
             elapsedText.Text = string.Empty;
-            UpdateStatus("已清空输出", NormalBrush);
+            UpdateStatus(L.Get("S1944"), NormalBrush);
         }
 
         private void CopyOutput_Click(object sender, RoutedEventArgs e)
@@ -1852,18 +1852,18 @@ namespace AdbTools.Windows
             string text = _plainOutput.ToString();
             if (string.IsNullOrEmpty(text))
             {
-                UpdateStatus("当前没有可复制的输出", ErrorBrush);
+                UpdateStatus(L.Get("S1945"), ErrorBrush);
                 return;
             }
 
             try
             {
                 Clipboard.SetText(text);
-                UpdateStatus("已复制输出（" + text.Length + " 字符）", OkBrush);
+                UpdateStatus(L.Get("S1946") + text.Length + " " + L.Get("S1947"), OkBrush);
             }
             catch (Exception ex)
             {
-                UpdateStatus("复制失败：" + ex.Message, ErrorBrush);
+                UpdateStatus(L.Get("S1462") + ex.Message, ErrorBrush);
             }
         }
 
@@ -1875,7 +1875,7 @@ namespace AdbTools.Windows
 
         private static string FirstLine(string text)
         {
-            if (string.IsNullOrWhiteSpace(text)) return "未知错误";
+            if (string.IsNullOrWhiteSpace(text)) return L.Get("S0916");
 
             foreach (string raw in text.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
             {

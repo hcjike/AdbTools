@@ -1,7 +1,9 @@
 using AdbTools.Common;
 using AdbTools.bean;
+using AdbTools.AppManagement;
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -117,10 +119,10 @@ namespace AdbTools.Windows
             {
                 switch (Kind)
                 {
-                    case PermissionKind.Runtime: return "运行时";
-                    case PermissionKind.InstallTime: return "常驻";
-                    case PermissionKind.AppOps: return "特殊";
-                    default: return "未获得";
+                    case PermissionKind.Runtime: return L.Get("S0242");
+                    case PermissionKind.InstallTime: return L.Get("S0243");
+                    case PermissionKind.AppOps: return L.Get("S0244");
+                    default: return L.Get("S0245");
                 }
             }
         }
@@ -160,17 +162,17 @@ namespace AdbTools.Windows
                 switch (Kind)
                 {
                     case PermissionKind.Runtime:
-                        return ShortName + " 是运行时权限：应用运行时弹窗向用户申请，"
-                            + "可以在这里直接切换";
+                        return ShortName + " " + L.Get("S0844")
+                            + L.Get("S0845");
                     case PermissionKind.InstallTime:
-                        return ShortName + " 是常驻权限：安装时由系统随包下发，"
-                            + "既不弹窗也不会随使用变化，只做展示";
+                        return ShortName + " " + L.Get("S0846")
+                            + L.Get("S0847");
                     case PermissionKind.AppOps:
-                        return ShortName + " 是特殊权限：由系统的 AppOps 开关单独控制，"
-                            + "安装时不会下发，也不走运行时弹窗，可以在这里直接开启或关闭";
+                        return ShortName + " " + L.Get("S0848")
+                            + L.Get("S0849");
                     default:
-                        return ShortName + " 未获得：应用在清单里声明了它，但系统没有授予。"
-                            + "这类权限通常只给签名匹配的系统应用";
+                        return ShortName + " " + L.Get("S0850")
+                            + L.Get("S0851");
                 }
             }
         }
@@ -180,8 +182,8 @@ namespace AdbTools.Windows
         {
             get
             {
-                if (Kind == PermissionKind.AppOps) return Granted ? "已开启" : "未开启";
-                return Granted ? "已授予" : "未授予";
+                if (Kind == PermissionKind.AppOps) return Granted ? L.Get("S0852") : L.Get("S0853");
+                return Granted ? L.Get("S0854") : L.Get("S0855");
             }
         }
 
@@ -189,8 +191,8 @@ namespace AdbTools.Windows
         {
             get
             {
-                if (Kind == PermissionKind.AppOps) return Granted ? "关闭" : "开启";
-                return Granted ? "撤销" : "授予";
+                if (Kind == PermissionKind.AppOps) return Granted ? L.Get("S0023") : L.Get("S0856");
+                return Granted ? L.Get("S0857") : L.Get("S0858");
             }
         }
 
@@ -203,22 +205,22 @@ namespace AdbTools.Windows
                 {
                     case PermissionKind.Runtime:
                         return Granted
-                            ? ShortName + " 已授予：应用现在可以使用这项能力，点右侧撤销按钮即可收回"
-                            : ShortName + " 未授予：应用还没拿到这项能力，"
-                                + "点右侧授予按钮可以直接放行，不会弹系统确认框";
+                            ? ShortName + " " + L.Get("S0859")
+                            : ShortName + L.Get("S0860")
+                                + L.Get("S0861");
                     case PermissionKind.AppOps:
                         return Granted
-                            ? ShortName + " 已开启：AppOps 里的开关是 allow，应用当前可以使用对应能力"
-                            : ShortName + " 未开启：它由 AppOps 开关控制，点右侧开启可以直接放行，"
-                                + "点关闭会把开关写回系统默认";
+                            ? ShortName + " " + L.Get("S0862")
+                            : ShortName + L.Get("S0863")
+                                + L.Get("S0864");
                     case PermissionKind.InstallTime:
                         return Granted
-                            ? ShortName + " 已授予：安装时由系统下发，之后不会随使用变化"
-                            : ShortName + " 未授予：安装时系统没有下发。"
-                                + "一般是这台设备的系统版本太老不认识它，或它只对特定签名开放";
+                            ? ShortName + " " + L.Get("S0865")
+                            : ShortName + L.Get("S0866")
+                                + L.Get("S0867");
                     default:
-                        return ShortName + " 未获得：只有系统应用或签名匹配的应用能拿到，"
-                            + "普通应用声明了也拿不到";
+                        return ShortName + " " + L.Get("S0868")
+                            + L.Get("S0869");
                 }
             }
         }
@@ -226,7 +228,7 @@ namespace AdbTools.Windows
         /// <summary>完整名字太长塞不进列表，放大在提示里，同时说明还能复制。</summary>
         public string NameToolTip
         {
-            get { return Name + "\n点右侧复制按钮可复制完整名称，方便查这个权限的用途"; }
+            get { return Name + L.Get("S0870"); }
         }
 
         /// <summary>列表里只显示权限短名，完整名字留在提示里，避免长行被截断后认不出来。</summary>
@@ -256,13 +258,13 @@ namespace AdbTools.Windows
                 if (Kind == PermissionKind.AppOps)
                 {
                     return Granted
-                        ? "关闭 " + ShortName + "：把 AppOps 开关写回 default，通常等同未开启"
-                        : "开启 " + ShortName + "：把 AppOps 开关设为 allow，应用无需再去系统设置手动打开";
+                        ? L.Get("S0023") + " " + ShortName + L.Get("S1741")
+                        : L.Get("S0856") + ShortName + L.Get("S1742");
                 }
 
                 return Granted
-                    ? "撤销 " + ShortName + "：收回后，应用下次用到时会重新弹窗申请"
-                    : "授予 " + ShortName + "：直接放行，不会弹系统确认框";
+                    ? L.Get("S0857") + " " + ShortName + L.Get("S1743")
+                    : L.Get("S0858") + ShortName + L.Get("S1744");
             }
         }
 
@@ -371,6 +373,10 @@ namespace AdbTools.Windows
         private List<AppStatRow> _stats = new List<AppStatRow>();
         private List<AppInfoRow> _details = new List<AppInfoRow>();
         private List<PermissionRow> _permissions = new List<PermissionRow>();
+        private List<AppInfoRow> _signatures = new List<AppInfoRow>();
+        private string _weChatSignature;
+        private bool _signatureBusy;
+        private string _signatureCacheKey;
 
         /// <summary>
         /// 已经确认过的 AppOps 特殊权限：部分 ROM 在开关打开后会让 dumpsys 的 granted 变成 true，
@@ -405,7 +411,7 @@ namespace AdbTools.Windows
             _iconBackground = app == null ? null : app.IconBackground;
             _initial = app == null ? null : app.Initial;
 
-            Title = string.IsNullOrEmpty(_package) ? "应用详情" : "应用详情 - " + _package;
+            Title = string.IsNullOrEmpty(_package) ? L.Get("S0238") : L.Get("S1745") + " " + _package;
         }
 
         public static void ShowSingle(AppDetailWindow window)
@@ -476,7 +482,7 @@ namespace AdbTools.Windows
             {
                 // 与列表完全一致的兜底：取不到图标就用首字母色块
                 initialText.Text = string.IsNullOrEmpty(_initial)
-                    ? (string.IsNullOrEmpty(display) ? "应" : display.Substring(0, 1).ToUpperInvariant())
+                    ? (string.IsNullOrEmpty(display) ? L.Get("S1746") : display.Substring(0, 1).ToUpperInvariant())
                     : _initial;
                 initialText.Visibility = Visibility.Visible;
                 iconImage.Visibility = Visibility.Collapsed;
@@ -490,7 +496,7 @@ namespace AdbTools.Windows
             if (_busy || _package.Length == 0) return;
 
             _busy = true;
-            statusText.Text = "正在读取 dumpsys package…";
+            statusText.Text = L.Get("S1747");
 
             CmdExecutor.ExecuteCommandAndReturnAsync(
                 _adbPath + " -s " + _serialArg + " shell \"dumpsys package " + _package + "\"",
@@ -501,8 +507,8 @@ namespace AdbTools.Windows
                 err =>
                 {
                     _busy = false;
-                    statusText.Text = "读取失败";
-                    Dialogs.Show("读取应用信息失败。\r\n" + FirstLine(err), "应用详情",
+                    statusText.Text = L.Get("S1748");
+                    Dialogs.Show(L.Get("S1749") + FirstLine(err), L.Get("S0238"),
                         MessageBoxImage.Warning, this);
                     return true;
                 });
@@ -514,7 +520,7 @@ namespace AdbTools.Windows
         /// </summary>
         private void ReadAppOps(string dump)
         {
-            statusText.Text = "正在读取 appops…";
+            statusText.Text = L.Get("S1750");
 
             CmdExecutor.ExecuteCommandAndReturnAsync(
                 _adbPath + " -s " + _serialArg + " shell \"cmd appops get " + _package + "\"",
@@ -535,8 +541,168 @@ namespace AdbTools.Windows
             ParsePackage(dump, appOps);
             BindData();
             statusText.Text = appOpsLoaded
-                ? "已更新 " + DateTime.Now.ToString("HH:mm:ss")
-                : "已更新 " + DateTime.Now.ToString("HH:mm:ss") + "，appops 未读到，特殊权限可能显示为常驻";
+                ? L.Get("S1691") + " " + DateTime.Now.ToString("HH:mm:ss")
+                : L.Get("S1691") + " " + DateTime.Now.ToString("HH:mm:ss") + L.Get("S1751");
+            LoadSignatureAsync();
+        }
+
+        /// <summary>
+        /// 异步读取 APK 签名证书：pm path 取 base.apk → adb pull 到缓存临时文件 → 纯托管解析 → 展示。
+        /// 同一包名/安装路径已解析过就直接复用结果，避免每次刷新都拉一遍 APK。
+        /// </summary>
+        private void LoadSignatureAsync()
+        {
+            if (_package.Length == 0 || _signatureBusy) return;
+            _signatureBusy = true;
+            signatureCard.Visibility = Visibility.Visible;
+            weChatSignatureBox.Visibility = Visibility.Collapsed;
+            signatureHintText.Text = L.Get("S2594");
+            weChatMd5Text.Text = string.Empty;
+
+            CmdExecutor.ExecuteCommandAndReturnAsync(
+                new[] { _adbPath + " -s " + _serialArg + " shell \"pm path " + _package + "\"" },
+                output =>
+                {
+                    string remote = ParseBaseApkPath(output ?? string.Empty);
+                    if (string.IsNullOrEmpty(remote))
+                    {
+                        SignatureFailed();
+                        return;
+                    }
+
+                    string cacheKey = _deviceKey + "|" + remote;
+                    if (string.Equals(cacheKey, _signatureCacheKey, StringComparison.Ordinal)
+                        && !string.IsNullOrEmpty(_weChatSignature))
+                    {
+                        ShowSignature();
+                        return;
+                    }
+
+                    PullAndParseSignature(remote, cacheKey);
+                },
+                err =>
+                {
+                    SignatureFailed();
+                    return true;
+                },
+                30);
+        }
+
+        private static string ParseBaseApkPath(string output)
+        {
+            string first = null;
+            foreach (string line in output.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                string trimmed = line.Trim();
+                if (!trimmed.StartsWith("package:", StringComparison.OrdinalIgnoreCase)) continue;
+                string path = trimmed.Substring("package:".Length).Trim();
+                if (path.Length == 0) continue;
+                if (first == null) first = path;
+                // 优先 base.apk，split APK 与主包签名一致但也以 base 为准
+                if (path.EndsWith("base.apk", StringComparison.OrdinalIgnoreCase)) return path;
+            }
+            return first;
+        }
+
+        private void PullAndParseSignature(string remote, string cacheKey)
+        {
+            string local = Globals.GetCacheFilePath("sig-" + Guid.NewGuid().ToString("N") + ".apk");
+            Action<bool, string> finish = (ok, text) =>
+            {
+                // 必须先解析再删文件：Read 内部要读取磁盘内容，提前删除会永远解析失败
+                try
+                {
+                    ApkCertificateInfo info = ok && !_closed && File.Exists(local)
+                        ? ApkSignatureReader.Read(local)
+                        : null;
+                    if (info == null || string.IsNullOrEmpty(info.Md5Compact))
+                    {
+                        SignatureFailed();
+                        return;
+                    }
+
+                    BuildSignatureRows(info);
+                    _signatureCacheKey = cacheKey;
+                    ShowSignature();
+                }
+                catch
+                {
+                    SignatureFailed();
+                }
+                finally
+                {
+                    try { if (File.Exists(local)) File.Delete(local); } catch { }
+                }
+            };
+
+            CmdExecutor.ExecuteCommandAndReturnAsync(
+                new[] { _adbPath + " -s " + _serialArg + " pull \"" + remote + "\" \"" + local + "\"" },
+                result =>
+                {
+                    finish(File.Exists(local) && new FileInfo(local).Length > 0, null);
+                },
+                err =>
+                {
+                    // adb pull 常把进度写到 stderr，以文件是否落盘为准
+                    finish(File.Exists(local) && new FileInfo(local).Length > 0, null);
+                    return true;
+                },
+                600);
+        }
+
+        private void BuildSignatureRows(ApkCertificateInfo info)
+        {
+            _weChatSignature = info.Md5Compact;
+            List<AppInfoRow> rows = new List<AppInfoRow>();
+            rows.Add(new AppInfoRow { Label = "MD5", Value = info.Md5, Monospace = true });
+            rows.Add(new AppInfoRow { Label = "SHA-1", Value = info.Sha1, Monospace = true });
+            rows.Add(new AppInfoRow { Label = "SHA-256", Value = info.Sha256, Monospace = true });
+            rows.Add(new AppInfoRow { Label = L.Get("S2600"), Value = info.Subject });
+            rows.Add(new AppInfoRow { Label = L.Get("S2601"), Value = info.Issuer });
+            rows.Add(new AppInfoRow { Label = L.Get("S2602"), Value = info.ValidFrom + " ~ " + info.ValidTo });
+            rows.Add(new AppInfoRow { Label = L.Get("S2603"), Value = info.SerialNumber, Monospace = true });
+            rows.Add(new AppInfoRow { Label = L.Get("S2604"), Value = info.SignatureAlgorithm });
+            rows.Add(new AppInfoRow { Label = L.Get("S2605"), Value = info.PublicKey });
+            rows.Add(new AppInfoRow { Label = L.Get("S2606"), Value = info.Schemes });
+            if (info.CertificateCount > 1)
+            {
+                rows.Add(new AppInfoRow { Label = L.Get("S2608"), Value = info.CertificateCount.ToString() });
+            }
+            _signatures = rows;
+        }
+
+        private void ShowSignature()
+        {
+            _signatureBusy = false;
+            signatureCard.Visibility = Visibility.Visible;
+            weChatSignatureBox.Visibility = Visibility.Visible;
+            signatureHintText.Text = L.Get("S2607");
+            weChatMd5Text.Text = _weChatSignature;
+            signatureList.ItemsSource = null;
+            signatureList.ItemsSource = _signatures;
+        }
+
+        private void SignatureFailed()
+        {
+            _signatureBusy = false;
+            weChatSignatureBox.Visibility = Visibility.Collapsed;
+            signatureHintText.Text = L.Get("S2595");
+            weChatMd5Text.Text = string.Empty;
+            signatureList.ItemsSource = null;
+        }
+
+        private void CopyWeChatSignature_Click(object sender, RoutedEventArgs e)
+        {
+            if (string.IsNullOrEmpty(_weChatSignature)) return;
+            try
+            {
+                Clipboard.SetText(_weChatSignature);
+                statusText.Text = L.Get("S2599");
+            }
+            catch
+            {
+                statusText.Text = L.Get("S1480");
+            }
         }
 
         /// <summary>
@@ -728,8 +894,8 @@ namespace AdbTools.Windows
             {
                 stats.Add(new AppStatRow
                 {
-                    Label = "版本",
-                    Value = string.IsNullOrEmpty(versionName) ? (versionCode ?? "未知") : versionName
+                    Label = L.Get("S0206"),
+                    Value = string.IsNullOrEmpty(versionName) ? (versionCode ?? L.Get("S0944")) : versionName
                         + (string.IsNullOrEmpty(versionCode) ? string.Empty : " (" + versionCode + ")")
                 });
             }
@@ -738,8 +904,8 @@ namespace AdbTools.Windows
             {
                 stats.Add(new AppStatRow
                 {
-                    Label = "SDK 要求",
-                    Value = "目标 " + (targetSdk ?? "?") + " · 最低 " + (minSdk ?? "?")
+                    Label = L.Get("S1752"),
+                    Value = L.Get("S1753") + " " + (targetSdk ?? "?") + " " + L.Get("S1754") + " " + (minSdk ?? "?")
                 });
             }
 
@@ -748,39 +914,39 @@ namespace AdbTools.Windows
                 && flags.IndexOf("DEBUGGABLE", StringComparison.OrdinalIgnoreCase) >= 0;
             stats.Add(new AppStatRow
             {
-                Label = "构建类型",
-                Value = flags == null ? "未知" : debuggable ? "DEBUG 可调试" : "正式版"
+                Label = L.Get("S1755"),
+                Value = flags == null ? L.Get("S0944") : debuggable ? L.Get("S1756") : L.Get("S0948")
             });
 
             if (!string.IsNullOrEmpty(firstInstall))
             {
-                stats.Add(new AppStatRow { Label = "首次安装", Value = firstInstall });
+                stats.Add(new AppStatRow { Label = L.Get("S1757"), Value = firstInstall });
             }
 
             if (!string.IsNullOrEmpty(lastUpdate))
             {
-                stats.Add(new AppStatRow { Label = "最近更新", Value = lastUpdate });
+                stats.Add(new AppStatRow { Label = L.Get("S1758"), Value = lastUpdate });
             }
 
             // 设备行放最前，一眼能看出这个窗口对应哪台机器
             string deviceValue = string.IsNullOrEmpty(_deviceName)
                 ? _serialArg
                 : _deviceName + " · " + _serialArg;
-            details.Add(new AppInfoRow { Label = "设备", Value = deviceValue });
+            details.Add(new AppInfoRow { Label = L.Get("S0320"), Value = deviceValue });
 
             if (!string.IsNullOrEmpty(codePath))
             {
-                details.Add(new AppInfoRow { Label = "安装路径", Value = codePath, Monospace = true });
+                details.Add(new AppInfoRow { Label = L.Get("S1759"), Value = codePath, Monospace = true });
             }
 
             if (!string.IsNullOrEmpty(dataDir))
             {
-                details.Add(new AppInfoRow { Label = "数据目录", Value = dataDir, Monospace = true });
+                details.Add(new AppInfoRow { Label = L.Get("S1395"), Value = dataDir, Monospace = true });
             }
 
             if (!string.IsNullOrEmpty(flags))
             {
-                details.Add(new AppInfoRow { Label = "包标记", Value = flags });
+                details.Add(new AppInfoRow { Label = L.Get("S1760"), Value = flags });
             }
 
             // 合并四类权限：运行时优先，其次安装时常驻，再到 AppOps 特殊权限，最后是声明了没拿到的
@@ -897,13 +1063,13 @@ namespace AdbTools.Windows
             int missingTotal = _permissions.Count(p => p.Kind == PermissionKind.RequestedOnly);
 
             permissionSummary.Text = _permissions.Count > 0
-                ? "运行时 " + runtimeGranted + "/" + runtimeTotal + " · 常驻 " + installTotal
-                    + " · 特殊 " + appOpsTotal + " · 未获得 " + missingTotal
-                : "0 项";
+                ? " " + L.Get("S0242") + " " + runtimeGranted + "/" + runtimeTotal + " " + L.Get("S1761") + " " + installTotal
+                    + L.Get("S1762") + appOpsTotal + L.Get("S1763") + missingTotal
+                : L.Get("S1764");
 
             ApplyPermissionFilter();
 
-            infoHintText.Text = "来自 dumpsys package";
+            infoHintText.Text = L.Get("S1765");
         }
 
         /// <summary>
@@ -928,10 +1094,10 @@ namespace AdbTools.Windows
 
             // 有权限但被筛掉了，提示换个分组；本来就一条都没有，就是应用没声明
             bool filteredOut = _filterKind >= 0 && _permissions.Count > 0;
-            emptyTitleText.Text = filteredOut ? "这个分组下没有权限" : "没有可显示的权限";
+            emptyTitleText.Text = filteredOut ? L.Get("S1766") : L.Get("S0247");
             emptyHintText.Text = filteredOut
-                ? "换一个分组，或切回全部权限"
-                : "该应用未声明权限，或设备系统没有返回权限信息";
+                ? L.Get("S1767")
+                : L.Get("S0248");
         }
 
         private void PermissionFilter_Changed(object sender,
@@ -963,11 +1129,11 @@ namespace AdbTools.Windows
             try
             {
                 Clipboard.SetText(row.Name);
-                statusText.Text = "已复制 " + row.Name;
+                statusText.Text = L.Get("S1214") + " " + row.Name;
             }
             catch
             {
-                statusText.Text = "复制失败，剪贴板可能被其它程序占用";
+                statusText.Text = L.Get("S1480");
             }
         }
 
@@ -989,8 +1155,8 @@ namespace AdbTools.Windows
             if (row.Kind != PermissionKind.Runtime)
             {
                 statusText.Text = row.Kind == PermissionKind.InstallTime
-                    ? "常驻权限由系统在安装时下发，这里改不了"
-                    : "应用声明了但系统没有授予这个权限，这里改不了";
+                    ? L.Get("S1768")
+                    : L.Get("S1769");
                 return;
             }
 
@@ -1010,7 +1176,7 @@ namespace AdbTools.Windows
 
             _busy = true;
             permissionList.IsEnabled = false;
-            statusText.Text = "正在" + (allow ? "开启 " : "关闭 ") + row.ShortName + "…";
+            statusText.Text = L.Get("S1770") + (allow ? L.Get("S0856") + " " : L.Get("S0023") + " ") + row.ShortName + "…";
 
             CmdExecutor.ExecuteCommandAndReturnAsync(
                 _adbPath + " -s " + _serialArg + " shell \"" + command + "\"",
@@ -1022,26 +1188,26 @@ namespace AdbTools.Windows
                     {
                         _busy = false;
                         permissionList.IsEnabled = true;
-                        statusText.Text = "操作未生效";
-                        Dialogs.Show("设备没有接受这次修改：\r\n" + text
-                            + "\r\n\r\n部分系统版本对个别开关的写入方式不同，"
-                            + "可以在设备上的系统设置里手动调整。", "应用详情",
+                        statusText.Text = L.Get("S1771");
+                        Dialogs.Show(L.Get("S1772") + text
+                            + L.Get("S1773")
+                            + L.Get("S1774"), L.Get("S0238"),
                             MessageBoxImage.Warning, this);
                         return;
                     }
 
                     _busy = false;
                     permissionList.IsEnabled = true;
-                    statusText.Text = (allow ? "已开启 " : "已关闭 ") + row.ShortName;
+                    statusText.Text = (allow ? L.Get("S0852") + " " : L.Get("S1532") + " ") + row.ShortName;
                     Reload();
                 },
                 err =>
                 {
                     _busy = false;
                     permissionList.IsEnabled = true;
-                    statusText.Text = "操作未生效";
-                    Dialogs.Show("设备没有接受这次修改：\r\n" + (err ?? string.Empty).Trim(),
-                        "应用详情", MessageBoxImage.Warning, this);
+                    statusText.Text = L.Get("S1771");
+                    Dialogs.Show(L.Get("S1772") + (err ?? string.Empty).Trim(),
+                        L.Get("S0238"), MessageBoxImage.Warning, this);
                     return true;
                 });
         }
@@ -1068,8 +1234,8 @@ namespace AdbTools.Windows
             _busy = true;
             permissionList.IsEnabled = false;
             statusText.Text = attempt == 1
-                ? "正在" + (grant ? "授予 " : "撤销 ") + row.ShortName + "…"
-                : "正在重试 " + row.ShortName + "…";
+                ? L.Get("S1770") + (grant ? L.Get("S0858") + " " : L.Get("S0857") + " ") + row.ShortName + "…"
+                : L.Get("S1775") + " " + row.ShortName + "…";
 
             CmdExecutor.ExecuteCommandAndReturnAsync(
                 _adbPath + " -s " + _serialArg + " shell \"" + command + "\"",
@@ -1087,16 +1253,16 @@ namespace AdbTools.Windows
 
                         _busy = false;
                         permissionList.IsEnabled = true;
-                        statusText.Text = "操作未生效";
-                        Dialogs.Show(DescribePermissionFailure(text, grant), "应用详情",
+                        statusText.Text = L.Get("S1771");
+                        Dialogs.Show(DescribePermissionFailure(text, grant), L.Get("S0238"),
                             MessageBoxImage.Warning, this);
                         return;
                     }
 
                     _busy = false;
                     permissionList.IsEnabled = true;
-                    statusText.Text = (grant ? "已授予 " : "已撤销 ") + row.ShortName
-                        + (attempt > 1 ? "（重试后成功）" : string.Empty);
+                    statusText.Text = (grant ? L.Get("S0854") + " " : L.Get("S1776") + " ") + row.ShortName
+                        + (attempt > 1 ? L.Get("S1777") : string.Empty);
                     Reload();
                 },
                 err =>
@@ -1111,8 +1277,8 @@ namespace AdbTools.Windows
 
                     _busy = false;
                     permissionList.IsEnabled = true;
-                    statusText.Text = "操作未生效";
-                    Dialogs.Show(DescribePermissionFailure(text, grant), "应用详情",
+                    statusText.Text = L.Get("S1771");
+                    Dialogs.Show(DescribePermissionFailure(text, grant), L.Get("S0238"),
                         MessageBoxImage.Warning, this);
                     return true;
                 });
@@ -1159,7 +1325,7 @@ namespace AdbTools.Windows
         /// <summary>把设备返回的多行异常压成最多三行，保留真正的异常类型与原因。</summary>
         private static string CompactLines(string text, int maxLines)
         {
-            if (string.IsNullOrWhiteSpace(text)) return "设备没有返回内容";
+            if (string.IsNullOrWhiteSpace(text)) return L.Get("S1778");
 
             StringBuilder sb = new StringBuilder();
             int used = 0;
@@ -1187,34 +1353,34 @@ namespace AdbTools.Windows
                 || output.IndexOf("Cannot grant/revoke", StringComparison.OrdinalIgnoreCase) >= 0
                 || output.IndexOf("Management APIs", StringComparison.OrdinalIgnoreCase) >= 0)
             {
-                hint = "这个权限不是运行时权限，多为安装时授予的普通权限或由 appops 控制，"
-                    + "命令行无法" + (grant ? "授予。" : "撤销。");
+                hint = L.Get("S1779")
+                    + L.Get("S1780") + (grant ? L.Get("S1781") : L.Get("S1782"));
             }
             else if (output.IndexOf("has not requested permission", StringComparison.OrdinalIgnoreCase) >= 0)
             {
-                hint = "应用没有在 manifest 里声明这个权限，先确认安装包内容。";
+                hint = L.Get("S1783");
             }
             else if (output.IndexOf("Unknown permission", StringComparison.OrdinalIgnoreCase) >= 0
                 || output.IndexOf("not found", StringComparison.OrdinalIgnoreCase) >= 0)
             {
-                hint = "设备上不存在这个权限名，可能是系统版本差异。";
+                hint = L.Get("S1784");
             }
             else if (output.IndexOf("Neither user", StringComparison.OrdinalIgnoreCase) >= 0
                 || output.IndexOf("SecurityException", StringComparison.OrdinalIgnoreCase) >= 0)
             {
-                hint = "设备拒绝了这次调用，常见原因是系统限制，或应用正在安装、更新、被强制停止。"
-                    + "已自动重试一次，稍后再点一次通常能成功。";
+                hint = L.Get("S1785")
+                    + L.Get("S1786");
             }
             else if (grant)
             {
-                hint = "系统没有接受这次授予，已自动重试一次；可稍后再点一次，或换 USB 连接重试。";
+                hint = L.Get("S1787");
             }
             else
             {
-                hint = "系统没有接受这次撤销，已自动重试一次；可稍后再点一次。";
+                hint = L.Get("S1788");
             }
 
-            return hint + "\r\n\r\n设备返回：\r\n" + CompactLines(output, 3);
+            return hint + L.Get("S1789") + CompactLines(output, 3);
         }
 
         private void Refresh_Click(object sender, RoutedEventArgs e)
@@ -1224,9 +1390,9 @@ namespace AdbTools.Windows
 
         private void Copy_Click(object sender, RoutedEventArgs e)
         {
-            if (_stats.Count == 0 && _details.Count == 0)
+            if (_stats.Count == 0 && _details.Count == 0 && string.IsNullOrEmpty(_weChatSignature))
             {
-                statusText.Text = "没有可复制的内容";
+                statusText.Text = L.Get("S1790");
                 return;
             }
 
@@ -1241,32 +1407,53 @@ namespace AdbTools.Windows
                 sb.AppendLine(row.Label + "：" + row.Value);
             }
 
+            if (!string.IsNullOrEmpty(_weChatSignature))
+            {
+                sb.AppendLine();
+                sb.AppendLine(L.Get("S2593"));
+                sb.AppendLine(L.Get("S2596") + "：" + _weChatSignature);
+                foreach (AppInfoRow row in _signatures)
+                {
+                    sb.AppendLine(row.Label + "：" + row.Value);
+                }
+            }
+
             if (_permissions.Count > 0)
             {
                 sb.AppendLine();
-                sb.AppendLine("运行时权限：");
+                sb.AppendLine(L.Get("S1791"));
                 foreach (PermissionRow row in _permissions)
                 {
-                    sb.AppendLine((row.Granted ? "[已授予] " : "[未授予] ") + row.Name);
+                    sb.AppendLine((row.Granted ? L.Get("S1792") + " " : L.Get("S1793") + " ") + row.Name);
                 }
             }
 
             try
             {
                 Clipboard.SetText(sb.ToString());
-                statusText.Text = "已复制到剪贴板";
+                statusText.Text = L.Get("S1794");
             }
             catch
             {
-                statusText.Text = "复制失败，剪贴板可能被其它程序占用";
+                statusText.Text = L.Get("S1480");
             }
         }
 
         private static string FirstLine(string text)
         {
-            if (string.IsNullOrWhiteSpace(text)) return "未知错误";
+            if (string.IsNullOrWhiteSpace(text)) return L.Get("S0916");
             string[] lines = text.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
             return lines.Length == 0 ? text.Trim() : lines[0].Trim();
+        }
+
+        private void Window_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
+        {
+            if (contentScroller == null) return;
+            e.Handled = true;
+            contentScroller.RaiseEvent(new MouseWheelEventArgs(e.MouseDevice, e.Timestamp, e.Delta)
+            {
+                RoutedEvent = UIElement.MouseWheelEvent
+            });
         }
 
         private void Window_PreviewKeyDown(object sender, KeyEventArgs e)

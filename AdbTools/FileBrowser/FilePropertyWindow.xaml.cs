@@ -35,7 +35,7 @@ namespace AdbTools.FileBrowser
         public string TypeText { get; set; }
         public ImageSource Icon { get; set; }
 
-        private string _sizeText = "统计中…";
+        private string _sizeText = L.Get("S0695");
         public string SizeText
         {
             get { return _sizeText; }
@@ -47,7 +47,7 @@ namespace AdbTools.FileBrowser
             }
         }
 
-        private string _stateText = "检测中…";
+        private string _stateText = L.Get("S1346");
         public string StateText
         {
             get { return _stateText; }
@@ -233,7 +233,7 @@ namespace AdbTools.FileBrowser
                 footerStatus.Text = _baseFooter;
             };
 
-            WindowTitle = "属性";
+            WindowTitle = L.Get("S0120");
             SetupHero();
             SetupDetailRows();
             RefreshBasicFields();
@@ -289,17 +289,17 @@ namespace AdbTools.FileBrowser
 
             if (isApp)
             {
-                target.TypeText = "应用私有数据目录";
+                target.TypeText = L.Get("S1347");
             }
             else if (target.IsLink)
             {
-                target.TypeText = target.LinkTargetIsDirectory == true ? "符号链接 · 指向文件夹"
-                    : target.LinkTargetIsDirectory == false ? "符号链接 · 指向文件"
-                        : "符号链接";
+                target.TypeText = target.LinkTargetIsDirectory == true ? L.Get("S1348")
+                    : target.LinkTargetIsDirectory == false ? L.Get("S1349")
+                        : L.Get("S1350");
             }
             else if (target.IsDirectory)
             {
-                target.TypeText = target.IsAppDataFolder ? "应用数据文件夹" : "文件夹";
+                target.TypeText = target.IsAppDataFolder ? L.Get("S1351") : L.Get("S0069");
             }
             else
             {
@@ -329,7 +329,7 @@ namespace AdbTools.FileBrowser
             {
                 return kind + " · " + upper;
             }
-            return upper.Length > 0 ? upper + " 文件" : kind;
+            return upper.Length > 0 ? upper + " " + L.Get("S0694") : kind;
         }
 
         private static string ParentPathOf(string path)
@@ -386,12 +386,12 @@ namespace AdbTools.FileBrowser
 
         private void SetupHero()
         {
-            titleText.Text = "属性";
+            titleText.Text = L.Get("S0120");
             if (_targets.Count == 0)
             {
-                heroName.Text = "没有选中项目";
+                heroName.Text = L.Get("S1352");
                 heroPath.Text = string.Empty;
-                writeBadgeText.Text = "未知";
+                writeBadgeText.Text = L.Get("S0944");
                 return;
             }
 
@@ -401,7 +401,7 @@ namespace AdbTools.FileBrowser
 
             if (_multi)
             {
-                heroName.Text = "已选 " + _targets.Count + " 项";
+                heroName.Text = L.Get("S1291") + " " + _targets.Count + " " + L.Get("S0704");
                 heroPath.Text = LocationSummary();
                 heroCountBadge.Visibility = Visibility.Visible;
                 heroCountText.Text = _targets.Count > 99 ? "99+" : _targets.Count.ToString(CultureInfo.InvariantCulture);
@@ -410,12 +410,12 @@ namespace AdbTools.FileBrowser
                 int folders = _targets.Count(t => (t.IsDirectory && !t.IsLink) || t.IsAppEntry);
                 int links = _targets.Count(t => t.IsLink);
                 var parts = new List<string>();
-                if (files > 0) parts.Add("文件 " + files);
-                if (folders > 0) parts.Add("文件夹 " + folders);
-                if (links > 0) parts.Add("符号链接 " + links);
-                countBadgeText.Text = parts.Count > 0 ? string.Join(" · ", parts) : _targets.Count + " 项";
+                if (files > 0) parts.Add(" " + L.Get("S0694") + files);
+                if (folders > 0) parts.Add(L.Get("S0069") + folders);
+                if (links > 0) parts.Add(L.Get("S1350") + links);
+                countBadgeText.Text = parts.Count > 0 ? string.Join(" · ", parts) : _targets.Count + L.Get("S0704");
                 countBadge.Visibility = Visibility.Visible;
-                typeBadgeText.Text = "多选组合";
+                typeBadgeText.Text = L.Get("S1353");
             }
             else
             {
@@ -432,7 +432,7 @@ namespace AdbTools.FileBrowser
             bool anyApp = _targets.Any(t => t.IsAppEntry || t.IsAppDataFolder) && !_multi;
             if (allApp && _multi)
             {
-                appBadgeText.Text = "应用 × " + _targets.Count;
+                appBadgeText.Text = L.Get("S1354") + " " + _targets.Count;
                 appBadge.Visibility = Visibility.Visible;
             }
             else if (anyApp)
@@ -440,8 +440,8 @@ namespace AdbTools.FileBrowser
                 PropertyTarget appTarget = _targets.FirstOrDefault(t => t.IsAppEntry || t.IsAppDataFolder);
                 string label = appTarget != null && !string.IsNullOrEmpty(appTarget.AppLabel)
                     ? appTarget.AppLabel
-                    : (!string.IsNullOrEmpty(first.Package) ? first.Package : "应用数据");
-                appBadgeText.Text = "应用 · " + label;
+                    : (!string.IsNullOrEmpty(first.Package) ? first.Package : L.Get("S1355") + " ");
+                appBadgeText.Text = L.Get("S1356") + label;
                 appBadge.Visibility = Visibility.Visible;
             }
             else
@@ -456,13 +456,13 @@ namespace AdbTools.FileBrowser
         {
             if (_targets.Count == 0) return _originFolder;
             bool allApp = _targets.All(t => t.IsAppEntry);
-            if (allApp) return "/data/data · 应用私有数据列表";
+            if (allApp) return L.Get("S2557");
             string firstParent = _targets[0].ParentPath;
             if (_targets.All(t => string.Equals(t.ParentPath, firstParent, StringComparison.Ordinal)))
             {
                 return firstParent;
             }
-            return !string.IsNullOrEmpty(_originFolder) ? _originFolder : "多个位置";
+            return !string.IsNullOrEmpty(_originFolder) ? _originFolder : L.Get("S1357");
         }
 
         private void UpdateWriteBadge()
@@ -477,26 +477,26 @@ namespace AdbTools.FileBrowser
         private WriteView EvaluateWrite()
         {
             List<PropertyTarget> accessible = _targets.Where(t => t.Accessible).ToList();
-            if (_targets.Count == 0) return UnknownWrite("未知");
-            if (accessible.Count == 0) return DeniedWrite("不可访问");
+            if (_targets.Count == 0) return UnknownWrite(L.Get("S0944"));
+            if (accessible.Count == 0) return DeniedWrite(L.Get("S1263"));
 
             List<PropertyTarget> known = accessible.Where(t => t.CanWrite.HasValue).ToList();
             if (known.Count == 0)
             {
-                return UnknownWrite(_scanning ? "检测中…" : "未知");
+                return UnknownWrite(_scanning ? L.Get("S1346") : L.Get("S0944"));
             }
 
             bool anyWrite = known.Any(t => t.CanWrite == true);
             bool anyRead = known.Any(t => t.CanWrite == false);
             if (anyWrite && !anyRead)
             {
-                return known.Count == accessible.Count ? WriteWrite("读写") : UnknownWrite("部分读写");
+                return known.Count == accessible.Count ? WriteWrite(L.Get("S0724")) : UnknownWrite(L.Get("S1358"));
             }
             if (!anyWrite && anyRead)
             {
-                return known.Count == accessible.Count ? ReadWrite("只读") : UnknownWrite("部分只读");
+                return known.Count == accessible.Count ? ReadWrite(L.Get("S0725")) : UnknownWrite(L.Get("S1359"));
             }
-            return MixWrite("部分读写");
+            return MixWrite(L.Get("S1358"));
         }
 
         private static WriteView WriteWrite(string label)
@@ -526,10 +526,10 @@ namespace AdbTools.FileBrowser
 
         private string WriteDescription(PropertyTarget target)
         {
-            if (!target.Accessible) return "不可访问，无法探测写权限";
-            if (target.CanWrite == true) return "读写 · 当前身份可写";
-            if (target.CanWrite == false) return "只读 · 当前身份不可写";
-            return _scanning ? "检测中…" : "未知（探测失败）";
+            if (!target.Accessible) return L.Get("S1360");
+            if (target.CanWrite == true) return L.Get("S1361");
+            if (target.CanWrite == false) return L.Get("S1362");
+            return _scanning ? L.Get("S1346") : L.Get("S1363");
         }
 
         private void SetupDetailRows()
@@ -544,7 +544,7 @@ namespace AdbTools.FileBrowser
 
             detailColumn.Width = new GridLength(332);
             detailPanel.Visibility = Visibility.Visible;
-            detailTitleText.Text = "选中项目 · " + _targets.Count;
+            detailTitleText.Text = L.Get("S1364") + " " + _targets.Count;
 
             foreach (PropertyTarget target in _targets)
             {
@@ -567,21 +567,21 @@ namespace AdbTools.FileBrowser
 
         private string InitialSizeText(PropertyTarget target)
         {
-            if (!target.Accessible) return "不可访问";
+            if (!target.Accessible) return L.Get("S1263");
             if (target.IsLink || !target.ShouldStat) return DeviceFileEntry.FormatSize(target.Size);
             if (target.StatDone)
             {
-                if (!string.IsNullOrEmpty(target.StatError) || target.Stats == null) return "无法统计";
+                if (!string.IsNullOrEmpty(target.StatError) || target.Stats == null) return L.Get("S1365");
                 return DeviceFileEntry.FormatSize(target.Stats.LogicalBytes)
-                    + (target.Stats.Incomplete ? " · 部分" : string.Empty);
+                    + (target.Stats.Incomplete ? " " + L.Get("S1366") : string.Empty);
             }
-            return _scanning ? "统计中…" : (_loaded ? "已取消" : "未统计");
+            return _scanning ? L.Get("S0695") : (_loaded ? L.Get("S1050") : L.Get("S1367"));
         }
 
         private string InitialStateText(PropertyTarget target)
         {
-            if (!target.Accessible) return "不可访问";
-            return "检测中…";
+            if (!target.Accessible) return L.Get("S1263");
+            return L.Get("S1346");
         }
 
         private Brush InitialStateBrush(PropertyTarget target)
@@ -595,7 +595,7 @@ namespace AdbTools.FileBrowser
             _fields.Clear();
             if (_targets.Count == 0)
             {
-                _fields.Add(new PropertyField { Label = "选中项", Value = "无" });
+                _fields.Add(new PropertyField { Label = L.Get("S1368"), Value = L.Get("S0769") });
                 return;
             }
 
@@ -616,19 +616,19 @@ namespace AdbTools.FileBrowser
 
         private void BuildSingleFields(PropertyTarget target)
         {
-            AddField("名称", target.DisplayName);
-            AddField("完整路径", target.FullPath);
-            AddField("所在目录", target.ParentPath);
-            AddField("类型", target.TypeText);
-            AddField("大小", SizeTextFor(target));
-            AddField("修改时间", FormatDateTime(target.Modified));
-            AddField("权限", FormatPermissions(target));
-            AddField("所有者", FormatOptional(target.Owner));
-            AddField("所属组", FormatOptional(target.Group));
-            AddField("硬链接数", target.LinkCount > 0 ? target.LinkCount.ToString(CultureInfo.InvariantCulture) : "-");
-            AddField("当前权限", WriteDescription(target));
-            AddField("SELinux 上下文", SecurityContextText());
-            AddField("挂载选项", MountOptionsText());
+            AddField(L.Get("S0064"), target.DisplayName);
+            AddField(L.Get("S1231"), target.FullPath);
+            AddField(L.Get("S1369"), target.ParentPath);
+            AddField(L.Get("S0067"), target.TypeText);
+            AddField(L.Get("S0077"), SizeTextFor(target));
+            AddField(L.Get("S0089"), FormatDateTime(target.Modified));
+            AddField(L.Get("S0130"), FormatPermissions(target));
+            AddField(L.Get("S1370"), FormatOptional(target.Owner));
+            AddField(L.Get("S1371"), FormatOptional(target.Group));
+            AddField(L.Get("S1372"), target.LinkCount > 0 ? target.LinkCount.ToString(CultureInfo.InvariantCulture) : "-");
+            AddField(L.Get("S1373"), WriteDescription(target));
+            AddField(L.Get("S1374"), SecurityContextText());
+            AddField(L.Get("S1375"), MountOptionsText());
 
             if (SupportsChecksum(target))
             {
@@ -638,43 +638,43 @@ namespace AdbTools.FileBrowser
 
             if (_volume != null)
             {
-                AddField("所在分区", FormatOptional(_volume.Filesystem) + " · 挂载点 " + FormatOptional(_volume.MountPoint));
-                AddField("可用空间", FormatVolumeSpace(_volume));
+                AddField(L.Get("S1376"), FormatOptional(_volume.Filesystem) + " " + L.Get("S1377") + " " + FormatOptional(_volume.MountPoint));
+                AddField(L.Get("S1378"), FormatVolumeSpace(_volume));
             }
             else if (_volumeQueried)
             {
-                AddField("所在分区", "无法获取（" + FormatOptional(_volumeError) + "）");
-                AddField("可用空间", "未知");
+                AddField(L.Get("S1376"), L.Get("S1379") + FormatOptional(_volumeError) + "）");
+                AddField(L.Get("S1378"), L.Get("S0944"));
             }
             else
             {
-                AddField("所在分区", "读取中…");
-                AddField("可用空间", "读取中…");
+                AddField(L.Get("S1376"), L.Get("S1380"));
+                AddField(L.Get("S1378"), L.Get("S1380"));
             }
 
             if (target.IsLink)
             {
-                AddField("链接目标", FormatOptional(target.LinkTarget));
-                AddField("目标类型", target.LinkTargetIsDirectory == true ? "文件夹"
-                    : target.LinkTargetIsDirectory == false ? "文件" : "未知");
-                AddField("解析后的路径", !string.IsNullOrEmpty(_resolvedLink) ? _resolvedLink
-                    : (_scanning ? "解析中…" : "无法解析或目标不存在"));
+                AddField(L.Get("S1381"), FormatOptional(target.LinkTarget));
+                AddField(L.Get("S1382"), target.LinkTargetIsDirectory == true ? L.Get("S0069")
+                    : target.LinkTargetIsDirectory == false ? L.Get("S0694") : L.Get("S0944"));
+                AddField(L.Get("S1383"), !string.IsNullOrEmpty(_resolvedLink) ? _resolvedLink
+                    : (_scanning ? L.Get("S1384") : L.Get("S1385")));
             }
 
             if (target.IsAppEntry || target.IsAppDataFolder)
             {
-                AddField("应用名称", FormatOptional(target.AppLabel));
-                AddField("包名", FormatOptional(target.Package));
+                AddField(L.Get("S1386"), FormatOptional(target.AppLabel));
+                AddField(L.Get("S1387"), FormatOptional(target.Package));
                 if (target.IsAppEntry)
                 {
-                    AddField("访问状态", target.Accessible
-                        ? (string.IsNullOrEmpty(target.IdentityPackage) ? "可访问 · root 身份" : "可访问 · 调试包 run-as 身份")
-                        : "不可访问 · 非调试包且无 root 权限");
-                    AddField("调试包", target.CanRunAs ? "是" : "否");
+                    AddField(L.Get("S1388"), target.Accessible
+                        ? (string.IsNullOrEmpty(target.IdentityPackage) ? L.Get("S1389") : L.Get("S1390"))
+                        : L.Get("S1391"));
+                    AddField(L.Get("S1392"), target.CanRunAs ? L.Get("S1393") : L.Get("S1394"));
                 }
                 else
                 {
-                    AddField("数据目录", target.FullPath);
+                    AddField(L.Get("S1395"), target.FullPath);
                 }
             }
         }
@@ -686,47 +686,47 @@ namespace AdbTools.FileBrowser
             int links = _targets.Count(t => t.IsLink);
             int apps = _targets.Count(t => t.IsAppEntry);
             var parts = new List<string>();
-            if (files > 0) parts.Add("文件 " + files + " 个");
-            if (folders > 0) parts.Add("文件夹 " + folders + " 个");
-            if (links > 0) parts.Add("符号链接 " + links + " 个");
-            if (apps > 0) parts.Add("其中应用 " + apps + " 个");
-            AddField("选中项目", _targets.Count + " 项" + (parts.Count > 0 ? " · " + string.Join("、", parts) : string.Empty));
-            AddField("位置", LocationSummary());
+            if (files > 0) parts.Add(L.Get("S0694") + files + " " + L.Get("S1148"));
+            if (folders > 0) parts.Add(L.Get("S0069") + folders + L.Get("S1148"));
+            if (links > 0) parts.Add(L.Get("S1350") + links + L.Get("S1148"));
+            if (apps > 0) parts.Add(L.Get("S1396") + apps + L.Get("S1148"));
+            AddField(L.Get("S0140"), _targets.Count + L.Get("S0704") + (parts.Count > 0 ? " · " + string.Join("、", parts) : string.Empty));
+            AddField(L.Get("S1397"), LocationSummary());
 
             DateTime min = _targets.Where(t => t.Modified != DateTime.MinValue).Select(t => t.Modified).DefaultIfEmpty(DateTime.MinValue).Min();
             DateTime max = _targets.Where(t => t.Modified != DateTime.MinValue).Select(t => t.Modified).DefaultIfEmpty(DateTime.MinValue).Max();
-            AddField("修改时间", min == DateTime.MinValue
+            AddField(L.Get("S0089"), min == DateTime.MinValue
                 ? "-"
-                : (min == max ? FormatDateTime(min) : FormatDateTime(min) + " 至 " + FormatDateTime(max)));
+                : (min == max ? FormatDateTime(min) : FormatDateTime(min) + " " + L.Get("S1398") + " " + FormatDateTime(max)));
 
             List<string> perms = _targets.Select(t => FormatPermissions(t)).Distinct(StringComparer.Ordinal).ToList();
-            AddField("权限", perms.Count == 1 ? perms[0] : "多种 · " + perms.Count + " 种");
+            AddField(L.Get("S0130"), perms.Count == 1 ? perms[0] : L.Get("S1399") + " " + perms.Count + " " + L.Get("S1400"));
 
             List<string> owners = _targets.Select(t => FormatOptional(t.Owner)).Distinct(StringComparer.Ordinal).ToList();
-            AddField("所有者", owners.Count == 1 ? owners[0] : "多种");
+            AddField(L.Get("S1370"), owners.Count == 1 ? owners[0] : L.Get("S1401"));
 
             List<string> groups = _targets.Select(t => FormatOptional(t.Group)).Distinct(StringComparer.Ordinal).ToList();
-            AddField("所属组", groups.Count == 1 ? groups[0] : "多种");
+            AddField(L.Get("S1371"), groups.Count == 1 ? groups[0] : L.Get("S1401"));
 
             WriteView write = EvaluateWrite();
-            AddField("当前权限", write.Label + (write.Label == "读写" ? " · 当前身份可写"
-                : write.Label == "只读" ? " · 当前身份不可写"
-                    : write.Label == "不可访问" ? " · 无法探测写权限" : string.Empty));
+            AddField(L.Get("S1373"), write.Label + (write.Label == "读写" ? " " + L.Get("S1402")
+                : write.Label == "只读" ? L.Get("S1403")
+                    : write.Label == "不可访问" ? L.Get("S1404") : string.Empty));
 
             if (_volume != null)
             {
-                AddField("所在分区", FormatOptional(_volume.Filesystem) + " · 挂载点 " + FormatOptional(_volume.MountPoint));
-                AddField("可用空间", FormatVolumeSpace(_volume));
+                AddField(L.Get("S1376"), FormatOptional(_volume.Filesystem) + " " + L.Get("S1377") + " " + FormatOptional(_volume.MountPoint));
+                AddField(L.Get("S1378"), FormatVolumeSpace(_volume));
             }
             else if (_volumeQueried)
             {
-                AddField("所在分区", "无法获取（" + FormatOptional(_volumeError) + "）");
-                AddField("可用空间", "未知");
+                AddField(L.Get("S1376"), L.Get("S1379") + FormatOptional(_volumeError) + "）");
+                AddField(L.Get("S1378"), L.Get("S0944"));
             }
             else
             {
-                AddField("所在分区", "读取中…");
-                AddField("可用空间", "读取中…");
+                AddField(L.Get("S1376"), L.Get("S1380"));
+                AddField(L.Get("S1378"), L.Get("S1380"));
             }
         }
 
@@ -734,8 +734,8 @@ namespace AdbTools.FileBrowser
         {
             if (volume == null) return "-";
             double usedPercent = volume.TotalBytes > 0 ? volume.UsedBytes * 100.0 / volume.TotalBytes : 0;
-            return DeviceFileEntry.FormatSize(volume.AvailableBytes) + " 可用 / "
-                + DeviceFileEntry.FormatSize(volume.TotalBytes) + " 总计 · 已用 "
+            return DeviceFileEntry.FormatSize(volume.AvailableBytes) +  " " + L.Get("S2558")  + " "
+                + DeviceFileEntry.FormatSize(volume.TotalBytes) + " " + L.Get("S1405") + " "
                 + usedPercent.ToString("F1", CultureInfo.InvariantCulture) + "%";
         }
 
@@ -749,77 +749,77 @@ namespace AdbTools.FileBrowser
         {
             if (!_checksumQueried)
             {
-                return _scanning ? "计算中…" : (_loaded ? "未计算或已取消" : "未计算");
+                return _scanning ? L.Get("S1406") : (_loaded ? L.Get("S1407") : L.Get("S1408"));
             }
             if (_checksum == null)
             {
                 return string.IsNullOrEmpty(_checksumError)
-                    ? "无法计算"
-                    : "无法计算：" + _checksumError;
+                    ? L.Get("S1409")
+                    : L.Get("S1410") + _checksumError;
             }
 
             string value = md5 ? _checksum.Md5 : _checksum.Sha256;
             if (!string.IsNullOrEmpty(value)) return value;
 
             string reason = md5 ? _checksum.Md5Error : _checksum.Sha256Error;
-            return string.IsNullOrEmpty(reason) ? "无法计算" : "无法计算：" + reason;
+            return string.IsNullOrEmpty(reason) ? L.Get("S1409") : L.Get("S1410") + reason;
         }
 
         private string SecurityContextText()
         {
             if (!_securityQueried)
             {
-                return _scanning ? "读取中…" : (_loaded ? "未读取或已取消" : "未读取");
+                return _scanning ? L.Get("S1380") : (_loaded ? L.Get("S1411") : L.Get("S1412"));
             }
             if (_securityInfo != null && !string.IsNullOrEmpty(_securityInfo.SelinuxContext))
             {
                 return _securityInfo.SelinuxContext;
             }
-            return string.IsNullOrEmpty(_securityError) ? "未知" : "未知：" + _securityError;
+            return string.IsNullOrEmpty(_securityError) ? L.Get("S0944") : L.Get("S1413") + _securityError;
         }
 
         private string MountOptionsText()
         {
             if (!_securityQueried)
             {
-                return _scanning ? "读取中…" : (_loaded ? "未读取或已取消" : "未读取");
+                return _scanning ? L.Get("S1380") : (_loaded ? L.Get("S1411") : L.Get("S1412"));
             }
             if (_securityInfo == null || string.IsNullOrEmpty(_securityInfo.MountOptions))
             {
-                return string.IsNullOrEmpty(_securityError) ? "未知" : "未知：" + _securityError;
+                return string.IsNullOrEmpty(_securityError) ? L.Get("S0944") : L.Get("S1413") + _securityError;
             }
 
             string options = _securityInfo.MountOptions;
             string[] parts = options.Split(',');
             string suffix = string.Empty;
-            if (Array.IndexOf(parts, "ro") >= 0) suffix += " · 只读挂载";
-            if (Array.IndexOf(parts, "noexec") >= 0) suffix += " · 不可执行";
+            if (Array.IndexOf(parts, "ro") >= 0) suffix += " " + L.Get("S2590");
+            if (Array.IndexOf(parts, "noexec") >= 0) suffix += " " + L.Get("S2591");
             return options + suffix;
         }
 
         private string SizeTextFor(PropertyTarget target)
         {
-            if (!target.Accessible) return "不可访问";
+            if (!target.Accessible) return L.Get("S1263");
             if (target.IsLink)
             {
-                return DeviceFileEntry.FormatSize(target.Size) + " · 链接自身，不包含目标";
+                return DeviceFileEntry.FormatSize(target.Size) + " " + L.Get("S1414");
             }
             if (!target.ShouldStat)
             {
-                return DeviceFileEntry.FormatSize(target.Size) + "（" + FormatExact(target.Size) + " 字节）";
+                return DeviceFileEntry.FormatSize(target.Size) + "（" + FormatExact(target.Size) + " " + L.Get("S0751");
             }
 
             if (target.StatDone)
             {
                 if (!string.IsNullOrEmpty(target.StatError) || target.Stats == null)
                 {
-                    return "无法统计" + (string.IsNullOrEmpty(target.StatError) ? string.Empty : "：" + target.StatError);
+                    return L.Get("S1365") + (string.IsNullOrEmpty(target.StatError) ? string.Empty : "：" + target.StatError);
                 }
                 return DeviceFileEntry.FormatSize(target.Stats.LogicalBytes)
-                    + "（" + FormatExact(target.Stats.LogicalBytes) + " 字节）"
-                    + (target.Stats.Incomplete ? " · 部分统计" : string.Empty);
+                    + "（" + FormatExact(target.Stats.LogicalBytes) + " " + L.Get("S0751")
+                    + (target.Stats.Incomplete ? L.Get("S1415") : string.Empty);
             }
-            return _scanning ? "统计中…" : "未统计或已取消";
+            return _scanning ? L.Get("S0695") : L.Get("S1416");
         }
 
         /// <summary>“部分统计”徽标的悬停内容：列出探测到的无权限路径，最多 12 条。</summary>
@@ -837,10 +837,10 @@ namespace AdbTools.FileBrowser
             if (paths.Count == 0) return null;
 
             var builder = new StringBuilder();
-            builder.Append("无权限访问的路径：");
+            builder.Append(L.Get("S1417"));
             int limit = Math.Min(paths.Count, 12);
             for (int i = 0; i < limit; i++) builder.AppendLine().Append("• ").Append(paths[i]);
-            if (paths.Count > limit) builder.AppendLine().Append("… 还有 ").Append(paths.Count - limit).Append(" 个");
+            if (paths.Count > limit) builder.AppendLine().Append(L.Get("S1418") + " ").Append(paths.Count - limit).Append(" " + L.Get("S1148"));
             return builder.ToString();
         }
 
@@ -865,79 +865,79 @@ namespace AdbTools.FileBrowser
                 }
 
                 statsCard.Visibility = Visibility.Visible;
-                statsTitleText.Text = target.IsAppEntry ? "应用数据统计" : "文件夹统计";
+                statsTitleText.Text = target.IsAppEntry ? L.Get("S1419") : L.Get("S0138");
                 _statFields.Clear();
 
                 if (!target.Accessible)
                 {
-                    statsStateText.Text = "不可访问";
+                    statsStateText.Text = L.Get("S1263");
                     statsStateText.Foreground = TextDenied;
-                    _statFields.Add(new PropertyField { Label = "统计状态", Value = "该应用的数据目录当前不可访问，无法统计文件夹内容。" });
+                    _statFields.Add(new PropertyField { Label = L.Get("S1420"), Value = L.Get("S1421") });
                     emptyFolderCard.Visibility = Visibility.Collapsed;
                 }
                 else if (target.StatDone)
                 {
                     if (!string.IsNullOrEmpty(target.StatError) || target.Stats == null)
                     {
-                        statsStateText.Text = "统计失败";
+                        statsStateText.Text = L.Get("S1422");
                         statsStateText.Foreground = TextDenied;
-                        _statFields.Add(new PropertyField { Label = "失败原因", Value = FormatOptional(target.StatError) });
+                        _statFields.Add(new PropertyField { Label = L.Get("S1423"), Value = FormatOptional(target.StatError) });
                     }
                     else
                     {
                         DeviceTreeStats stats = target.Stats;
                         bool empty = stats.FileCount == 0 && stats.DirCount == 0 && stats.LinkCount == 0;
-                        statsStateText.Text = stats.Incomplete ? "部分已统计" : "统计完成";
+                        statsStateText.Text = stats.Incomplete ? L.Get("S1424") : L.Get("S1425");
                         statsStateText.Foreground = stats.Incomplete ? TextRead : TextWrite;
                         statsStateText.ToolTip = stats.Incomplete
                             ? BuildInaccessibleTooltip(new[] { stats })
                             : null;
                         _statFields.Add(new PropertyField
                         {
-                            Label = "逻辑大小",
-                            Value = DeviceFileEntry.FormatSize(stats.LogicalBytes) + "（" + FormatExact(stats.LogicalBytes) + " 字节）"
+                            Label = " " + L.Get("S1426"),
+                            Value = DeviceFileEntry.FormatSize(stats.LogicalBytes) + "（" + FormatExact(stats.LogicalBytes) + L.Get("S0751")
                         });
                         _statFields.Add(new PropertyField
                         {
-                            Label = "占用空间",
-                            Value = DeviceFileEntry.FormatSize(stats.DiskBytes) + "（" + FormatExact(stats.DiskBytes) + " 字节）"
+                            Label = " " + L.Get("S0293"),
+                            Value = DeviceFileEntry.FormatSize(stats.DiskBytes) + "（" + FormatExact(stats.DiskBytes) + L.Get("S0751")
                         });
-                        _statFields.Add(new PropertyField { Label = "包含文件", Value = stats.FileCount + " 个" });
-                        _statFields.Add(new PropertyField { Label = "子文件夹", Value = stats.DirCount + " 个" });
-                        _statFields.Add(new PropertyField { Label = "符号链接", Value = stats.LinkCount + " 个" });
+                        _statFields.Add(new PropertyField { Label = L.Get("S1427"), Value = stats.FileCount + " " + L.Get("S1148") });
+                        _statFields.Add(new PropertyField { Label = L.Get("S1428"), Value = stats.DirCount + L.Get("S1148") });
+                        _statFields.Add(new PropertyField { Label = L.Get("S1350"), Value = stats.LinkCount + L.Get("S1148") });
                         if (!string.IsNullOrEmpty(stats.Warning))
                         {
                             _statFields.Add(new PropertyField
                             {
-                                Label = "统计说明",
-                                Value = "部分子目录无法访问，结果只包含可访问部分：" + stats.Warning
+                                Label = L.Get("S1429"),
+                                Value = L.Get("S1430") + stats.Warning
                             });
                         }
                         emptyFolderCard.Visibility = empty ? Visibility.Visible : Visibility.Collapsed;
-                        if (empty) emptyFolderText.Text = "这是一个空文件夹，没有子项。";
+                        if (empty) emptyFolderText.Text = L.Get("S1431");
                     }
                 }
                 else if (_scanning)
                 {
-                    statsStateText.Text = "统计中…";
+                    statsStateText.Text = L.Get("S0695");
                     statsStateText.Foreground = TextMix;
-                    _statFields.Add(new PropertyField { Label = "逻辑大小", Value = "统计中…" });
-                    _statFields.Add(new PropertyField { Label = "占用空间", Value = "统计中…" });
-                    _statFields.Add(new PropertyField { Label = "包含内容", Value = "正在扫描目录，完成后显示文件、子文件夹与链接数量" });
+                    _statFields.Add(new PropertyField { Label = L.Get("S1426"), Value = L.Get("S0695") });
+                    _statFields.Add(new PropertyField { Label = L.Get("S0293"), Value = L.Get("S0695") });
+                    _statFields.Add(new PropertyField { Label = L.Get("S1432"), Value = L.Get("S1433") });
                     emptyFolderCard.Visibility = Visibility.Collapsed;
                 }
                 else if (!_loaded)
                 {
-                    statsStateText.Text = "准备统计";
+                    statsStateText.Text = L.Get("S1434");
                     statsStateText.Foreground = TextUnknown;
-                    _statFields.Add(new PropertyField { Label = "统计状态", Value = "等待开始统计…" });
+                    _statFields.Add(new PropertyField { Label = L.Get("S1420"), Value = L.Get("S1435") });
                     emptyFolderCard.Visibility = Visibility.Collapsed;
                 }
                 else
                 {
-                    statsStateText.Text = "已取消";
+                    statsStateText.Text = L.Get("S1050");
                     statsStateText.Foreground = TextRead;
-                    _statFields.Add(new PropertyField { Label = "统计状态", Value = "已取消统计，点击刷新统计可重新计算。" });
+                    _statFields.Add(new PropertyField { Label = L.Get("S1420"), Value = L.Get("S1436") });
                     emptyFolderCard.Visibility = Visibility.Collapsed;
                 }
 
@@ -949,7 +949,7 @@ namespace AdbTools.FileBrowser
             // 多选：始终显示汇总统计
             statsCard.Visibility = Visibility.Visible;
             emptyFolderCard.Visibility = Visibility.Collapsed;
-            statsTitleText.Text = "选中项目统计";
+            statsTitleText.Text = L.Get("S1437");
             _statFields.Clear();
             scanProgress.Visibility = _scanning ? Visibility.Visible : Visibility.Collapsed;
             cancelScanButton.Visibility = _scanning ? Visibility.Visible : Visibility.Collapsed;
@@ -957,17 +957,17 @@ namespace AdbTools.FileBrowser
             bool hasFolderCandidate = _statCandidates.Count > 0;
             if (!_loaded)
             {
-                statsStateText.Text = "准备统计";
+                statsStateText.Text = L.Get("S1434");
                 statsStateText.Foreground = TextUnknown;
             }
             else if (!hasFolderCandidate)
             {
-                statsStateText.Text = _scanning ? "读取中…" : "已完成";
+                statsStateText.Text = _scanning ? L.Get("S1380") : L.Get("S1438");
                 statsStateText.Foreground = _scanning ? TextMix : TextWrite;
             }
             else if (_scanning)
             {
-                statsStateText.Text = "正在统计 " + _scanDone + "/" + _scanQueueCount + " 个文件夹";
+                statsStateText.Text = L.Get("S1439") + " " + _scanDone + "/" + _scanQueueCount + " " + L.Get("S1168");
                 statsStateText.Foreground = TextMix;
             }
             else
@@ -977,12 +977,12 @@ namespace AdbTools.FileBrowser
                 bool incomplete = blocked > 0 || _scanFailed > 0;
                 if (canceled && blocked == 0 && _scanFailed == 0)
                 {
-                    statsStateText.Text = "已取消";
+                    statsStateText.Text = L.Get("S1050");
                     statsStateText.Foreground = TextRead;
                 }
                 else
                 {
-                    statsStateText.Text = (incomplete || canceled) ? "部分完成" : "统计完成";
+                    statsStateText.Text = (incomplete || canceled) ? L.Get("S1440") : L.Get("S1425");
                     statsStateText.Foreground = (incomplete || canceled) ? TextRead : TextWrite;
                     if (incomplete)
                     {
@@ -1060,46 +1060,46 @@ namespace AdbTools.FileBrowser
             bool pending = _scanning && foldersDone < foldersAccessible;
             bool partial = foldersFailed > 0 || foldersBlocked > 0 || pending;
             long totalLogical = directBytes + folderLogical;
-            string totalText = DeviceFileEntry.FormatSize(totalLogical) + "（" + FormatExact(totalLogical) + " 字节）";
+            string totalText = DeviceFileEntry.FormatSize(totalLogical) + "（" + FormatExact(totalLogical) + " " + L.Get("S0751");
             if (pending)
             {
-                totalText += " · 统计中，已完成 " + foldersDone + "/" + foldersAccessible + " 个文件夹";
+                totalText += " " + L.Get("S1441") + " " + foldersDone + "/" + foldersAccessible + " " + L.Get("S1168");
             }
             else if (partial)
             {
-                totalText += " · 部分统计";
+                totalText += " " + L.Get("S1415");
             }
-            _statFields.Add(new PropertyField { Label = "总大小（逻辑）", Value = totalText });
+            _statFields.Add(new PropertyField { Label = L.Get("S1442"), Value = totalText });
 
             if (selectedFolders == 0)
             {
-                _statFields.Add(new PropertyField { Label = "占用空间", Value = "仅文件与链接，未统计磁盘占用" });
+                _statFields.Add(new PropertyField { Label = L.Get("S0293"), Value = L.Get("S1443") });
             }
             else
             {
                 _statFields.Add(new PropertyField
                 {
-                    Label = "文件夹占用空间",
-                    Value = DeviceFileEntry.FormatSize(folderDisk) + "（" + FormatExact(folderDisk) + " 字节）"
-                        + (pending ? " · 统计中" : foldersFailed > 0 ? " · 部分统计" : string.Empty)
+                    Label = " " + L.Get("S1444"),
+                    Value = DeviceFileEntry.FormatSize(folderDisk) + "（" + FormatExact(folderDisk) + L.Get("S0751")
+                        + (pending ? " " + L.Get("S1445") : foldersFailed > 0 ? " " + L.Get("S1415") : string.Empty)
                 });
             }
 
-            _statFields.Add(new PropertyField { Label = "包含文件", Value = (directFiles + recursiveFiles) + " 个" });
-            _statFields.Add(new PropertyField { Label = "包含文件夹", Value = (selectedFolders + recursiveDirs) + " 个" });
-            _statFields.Add(new PropertyField { Label = "包含符号链接", Value = (directLinks + recursiveLinks) + " 个" });
+            _statFields.Add(new PropertyField { Label = L.Get("S1427"), Value = (directFiles + recursiveFiles) + " " + L.Get("S1148") });
+            _statFields.Add(new PropertyField { Label = L.Get("S1446"), Value = (selectedFolders + recursiveDirs) + L.Get("S1148") });
+            _statFields.Add(new PropertyField { Label = L.Get("S1447"), Value = (directLinks + recursiveLinks) + L.Get("S1148") });
 
             var notes = new List<string>();
-            if (foldersBlocked > 0) notes.Add(foldersBlocked + " 个应用或目录不可访问，未计入总大小");
-            if (foldersFailed > 0) notes.Add(foldersFailed + " 个文件夹统计失败");
+            if (foldersBlocked > 0) notes.Add(foldersBlocked + " " + L.Get("S1448"));
+            if (foldersFailed > 0) notes.Add(foldersFailed + L.Get("S1449"));
             if (foldersDone > 0 && _statCandidates.Any(t => t.StatDone && t.Stats != null && t.Stats.Incomplete))
             {
-                notes.Add("部分文件夹包含无权限子目录，结果只统计可访问部分");
+                notes.Add(L.Get("S1450"));
             }
-            if (IsCanceledState()) notes.Add("统计已取消，以上为已完成部分");
+            if (IsCanceledState()) notes.Add(L.Get("S1451"));
             if (notes.Count > 0)
             {
-                _statFields.Add(new PropertyField { Label = "统计说明", Value = string.Join("；", notes) });
+                _statFields.Add(new PropertyField { Label = L.Get("S1429"), Value = string.Join("；", notes) });
             }
         }
 
@@ -1120,27 +1120,27 @@ namespace AdbTools.FileBrowser
             row.SizeText = InitialSizeText(target);
             if (target.ShouldStat && target.Accessible && !target.StatDone && _scanning)
             {
-                row.SizeText = "统计中…";
+                row.SizeText = L.Get("S0695");
             }
             if (!target.Accessible)
             {
-                row.StateText = "不可访问";
+                row.StateText = L.Get("S1263");
                 row.StateBrush = TextDenied;
                 return;
             }
             if (!target.CanWrite.HasValue)
             {
-                row.StateText = _scanning ? "检测中…" : "未知";
+                row.StateText = _scanning ? L.Get("S1346") : L.Get("S0944");
                 row.StateBrush = TextUnknown;
             }
             else if (target.CanWrite == true)
             {
-                row.StateText = "读写";
+                row.StateText = L.Get("S0724");
                 row.StateBrush = TextWrite;
             }
             else
             {
-                row.StateText = "只读";
+                row.StateText = L.Get("S0725");
                 row.StateBrush = TextRead;
             }
         }
@@ -1245,7 +1245,7 @@ namespace AdbTools.FileBrowser
             RefreshBasicFields();
             UpdateDetailRowsAll();
             UpdateStatsUi();
-            SetFooter("正在读取属性…");
+            SetFooter(L.Get("S1452"));
 
             var thread = new Thread(() => ScanWorker(version))
             {
@@ -1380,7 +1380,7 @@ namespace AdbTools.FileBrowser
                             _scanFailed = startFailed;
                             UpdateStatsUi();
                             PropertyDetailRow row;
-                            if (_multi && _rowMap.TryGetValue(target, out row)) row.SizeText = "统计中…";
+                            if (_multi && _rowMap.TryGetValue(target, out row)) row.SizeText = L.Get("S0695");
                         });
 
                         string scanError;
@@ -1413,7 +1413,7 @@ namespace AdbTools.FileBrowser
                     && SupportsChecksum(_targets[0]))
                 {
                     PropertyTarget file = _targets[0];
-                    Ui(version, () => SetFooter("正在计算 MD5 / SHA-256…"));
+                    Ui(version, () => SetFooter(L.Get("S2559")));
                     string checksumError;
                     FileChecksumResult checksum = _service.ComputeChecksums(
                         file.FullPath, file.IdentityPackage, cancelled, out checksumError);
@@ -1439,15 +1439,15 @@ namespace AdbTools.FileBrowser
                     bool singleFile = !_multi && _targets.Count == 1 && SupportsChecksum(_targets[0]);
                     if (_scanFailed > 0 || _statCandidates.Any(t => !t.Accessible))
                     {
-                        SetFooter("统计完成，部分项目无法访问或统计失败");
+                        SetFooter(L.Get("S1453"));
                     }
                     else if (singleFile && _checksum == null)
                     {
-                        SetFooter("读取完成，校验和计算失败 · " + FormatDateTime(DateTime.Now));
+                        SetFooter(L.Get("S1454") + " " + FormatDateTime(DateTime.Now));
                     }
                     else
                     {
-                        SetFooter((singleFile ? "读取完成" : "统计完成") + " · " + FormatDateTime(DateTime.Now));
+                        SetFooter((singleFile ? L.Get("S1455") : L.Get("S1425")) + " · " + FormatDateTime(DateTime.Now));
                     }
                 });
             }
@@ -1460,7 +1460,7 @@ namespace AdbTools.FileBrowser
                     RefreshBasicFields();
                     UpdateStatsUi();
                     UpdateDetailRowsAll();
-                    SetFooter("统计异常：" + ex.Message);
+                    SetFooter(L.Get("S1456") + ex.Message);
                 });
             }
         }
@@ -1474,7 +1474,7 @@ namespace AdbTools.FileBrowser
             RefreshBasicFields();
             UpdateStatsUi();
             UpdateDetailRowsAll();
-            SetFooter("已取消统计，当前显示已完成部分");
+            SetFooter(L.Get("S1457"));
         }
 
         private void refreshButton_Click(object sender, RoutedEventArgs e)
@@ -1503,7 +1503,7 @@ namespace AdbTools.FileBrowser
         private void copyProperties_Click(object sender, RoutedEventArgs e)
         {
             var builder = new StringBuilder();
-            builder.AppendLine("属性");
+            builder.AppendLine(L.Get("S0120"));
             foreach (PropertyField field in _fields)
             {
                 builder.AppendLine(field.Label + "：" + field.Value);
@@ -1520,22 +1520,22 @@ namespace AdbTools.FileBrowser
             if (_multi && _rows.Count > 0)
             {
                 builder.AppendLine();
-                builder.AppendLine("选中项目明细");
+                builder.AppendLine(L.Get("S1458"));
                 foreach (PropertyDetailRow row in _rows)
                 {
                     builder.AppendLine("- " + row.Name + " · " + row.TypeText
-                        + " · 大小 " + row.SizeText + " · 权限 " + row.StateText + " · " + row.FullPath);
+                        + " " + L.Get("S1459") + " " + row.SizeText + " " + L.Get("S1460") + " " + row.StateText + " · " + row.FullPath);
                 }
             }
 
             try
             {
                 Clipboard.SetText(builder.ToString());
-                ShowFooterTemp("已复制属性文本");
+                ShowFooterTemp(L.Get("S1461"));
             }
             catch (Exception ex)
             {
-                ShowFooterTemp("复制失败：" + ex.Message);
+                ShowFooterTemp(L.Get("S1462") + ex.Message);
             }
         }
 
@@ -1549,8 +1549,8 @@ namespace AdbTools.FileBrowser
             if (copyPathButton == null) return;
             copyPathButton.IsEnabled = !_multi ? _targets.Count > 0 : detailList.SelectedItems.Count > 0;
             copyPathButton.ToolTip = _multi
-                ? "复制右侧列表中选中项的路径，按 Ctrl / Shift 多选，Ctrl+A 全选，每行一个"
-                : "复制当前项目的完整路径";
+                ? L.Get("S2560")
+                : L.Get("S1463");
         }
 
         private void copyPath_Click(object sender, RoutedEventArgs e)
@@ -1563,7 +1563,7 @@ namespace AdbTools.FileBrowser
                     .Select(row => row.FullPath).Where(path => !string.IsNullOrEmpty(path)).ToList();
                 if (paths.Count == 0)
                 {
-                    ShowFooterTemp("请先在右侧列表中选择项目");
+                    ShowFooterTemp(L.Get("S1464"));
                     return;
                 }
             }
@@ -1574,11 +1574,11 @@ namespace AdbTools.FileBrowser
             try
             {
                 Clipboard.SetText(string.Join(Environment.NewLine, paths));
-                ShowFooterTemp(_multi ? "已复制 " + paths.Count + " 个路径" : "已复制完整路径");
+                ShowFooterTemp(_multi ? L.Get("S1214") + " " + paths.Count + " " + L.Get("S1465") : L.Get("S1466"));
             }
             catch (Exception ex)
             {
-                ShowFooterTemp("复制失败：" + ex.Message);
+                ShowFooterTemp(L.Get("S1462") + ex.Message);
             }
         }
     }

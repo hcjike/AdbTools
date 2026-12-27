@@ -102,33 +102,33 @@ namespace AdbTools.FileBrowser
         {
             switch (GetCategory(name, false, false, false))
             {
-                case "apk": return "Android 安装包";
-                case "image": return "图片";
-                case "video": return "视频";
-                case "audio": return "音频";
-                case "archive": return "压缩包";
-                case "text": return "文本文件";
-                case "markdown": return "Markdown 文档";
-                case "document": return "文档";
-                case "spreadsheet": return "电子表格";
-                case "presentation": return "演示文稿";
-                case "pdf": return "PDF 文档";
-                case "ebook": return "电子书";
-                case "code": return "源代码";
-                case "web": return "网页文件";
-                case "config": return "配置文件";
-                case "database": return "数据库";
-                case "font": return "字体";
-                case "binary": return "二进制文件";
-                case "script": return "脚本";
-                case "certificate": return "证书或密钥";
-                case "subtitle": return "字幕";
-                case "disc": return "磁盘镜像";
-                case "model": return "3D 模型";
-                case "design": return "设计稿";
-                case "calendar": return "日历";
-                case "contact": return "联系人";
-                default: return "文件";
+                case "apk": return L.Get("S0673");
+                case "image": return L.Get("S0070");
+                case "video": return L.Get("S0071");
+                case "audio": return L.Get("S0072");
+                case "archive": return L.Get("S0075");
+                case "text": return L.Get("S0674");
+                case "markdown": return L.Get("S0675");
+                case "document": return L.Get("S0676");
+                case "spreadsheet": return L.Get("S0677");
+                case "presentation": return L.Get("S0678");
+                case "pdf": return L.Get("S0679");
+                case "ebook": return L.Get("S0680");
+                case "code": return L.Get("S0681");
+                case "web": return L.Get("S0682");
+                case "config": return L.Get("S0683");
+                case "database": return L.Get("S0073");
+                case "font": return L.Get("S0684");
+                case "binary": return L.Get("S0685");
+                case "script": return L.Get("S0686");
+                case "certificate": return L.Get("S0687");
+                case "subtitle": return L.Get("S0688");
+                case "disc": return L.Get("S0689");
+                case "model": return L.Get("S0690");
+                case "design": return L.Get("S0691");
+                case "calendar": return L.Get("S0692");
+                case "contact": return L.Get("S0693");
+                default: return L.Get("S0694");
             }
         }
 

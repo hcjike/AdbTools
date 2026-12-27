@@ -43,53 +43,53 @@ namespace AdbTools.RemoteControl
         {
             new ResolutionPreset
             {
-                Name = "原画",
+                Name = L.Get("S0782"),
                 LongSide = 0,
                 Icon = CreateQualityIcon(4),
-                Tip = "不缩放，直接按设备物理分辨率采集\n"
-                    + "清晰度：最高，文字与细线无缩放锯齿\n"
-                    + "速度：最慢，编解码与画面转换约占 3 个 CPU 核心，带宽约 20 Mbps\n"
-                    + "建议：USB 连接，或需要看清细节、截图取材时使用"
+                Tip = L.Get("S0783")
+                    + L.Get("S0784")
+                    + L.Get("S0785")
+                    + L.Get("S0786")
             },
             new ResolutionPreset
             {
-                Name = "1080P 超清",
+                Name = L.Get("S0787"),
                 LongSide = 1920,
                 Icon = CreateQualityIcon(3),
-                Tip = "长边缩到 1920（约 1080P，短边按设备比例）\n"
-                    + "清晰度：很高，正常视距下与原画差别很小\n"
-                    + "速度：开销约为原画的一半，主流电脑可稳定 30~60 fps\n"
-                    + "建议：USB 或 5G Wi-Fi，兼顾清晰度与流畅度"
+                Tip = L.Get("S0788")
+                    + L.Get("S0789")
+                    + L.Get("S0790")
+                    + L.Get("S0791")
             },
             new ResolutionPreset
             {
-                Name = "720P 高清",
+                Name = L.Get("S0792"),
                 LongSide = 1280,
                 Icon = CreateQualityIcon(2),
-                Tip = "长边缩到 1280（约 720P，短边按设备比例）\n"
-                    + "清晰度：够用，界面与文字清晰可读\n"
-                    + "速度：快，开销约为原画的 1/4，低配电脑也能跑满帧\n"
-                    + "建议：2.4G Wi-Fi、笔记本省电模式，或设备性能较弱时优先选这档"
+                Tip = L.Get("S0793")
+                    + L.Get("S0794")
+                    + L.Get("S2563")
+                    + L.Get("S0795")
             },
             new ResolutionPreset
             {
-                Name = "480P 标清",
+                Name = L.Get("S0796"),
                 LongSide = 854,
                 Icon = CreateQualityIcon(1),
-                Tip = "长边缩到 854（约 480P，短边按设备比例）\n"
-                    + "清晰度：偏糊，小字可能看不清\n"
-                    + "速度：很快，延迟低，省 CPU 与带宽\n"
-                    + "建议：网络较差、只需要点击操作和看大致画面时使用"
+                Tip = L.Get("S0797")
+                    + L.Get("S0798")
+                    + L.Get("S0799")
+                    + L.Get("S0800")
             },
             new ResolutionPreset
             {
-                Name = "360P 流畅",
+                Name = L.Get("S0801"),
                 LongSide = 640,
                 Icon = CreateQualityIcon(0),
-                Tip = "长边缩到 640（约 360P，短边按设备比例）\n"
-                    + "清晰度：很低，只能看清大块内容与图标\n"
-                    + "速度：最快，CPU 与带宽占用最低\n"
-                    + "建议：网络很差、设备性能较弱，或只操作界面时使用"
+                Tip = L.Get("S0802")
+                    + L.Get("S0803")
+                    + L.Get("S0804")
+                    + L.Get("S0805")
             }
         };
 
@@ -543,8 +543,8 @@ namespace AdbTools.RemoteControl
                 string.IsNullOrEmpty(deviceKey) ? serial : deviceKey);
             _deviceName = string.IsNullOrEmpty(deviceName) ? null : deviceName.Trim();
             UpdateWindowTitle();
-            LogToFile("=== 打开远程控制: adb=" + adbPath + " serial=" + serial + " size=" + size
-                + " 设备名=" + (_deviceName ?? "（待查询）") + " ===");
+            LogToFile(L.Get("S0806") + adbPath + " serial=" + serial + " size=" + size
+                + " " + L.Get("S0807") + (_deviceName ?? L.Get("S0808")) + " ===");
 
             // 立即按序列号登记：同一设备只允许一个窗口，后续打开直接激活本窗口
             RegisterOpenWindow();
@@ -557,7 +557,7 @@ namespace AdbTools.RemoteControl
             _captureLimit = RemoteWindowStore.LoadCaptureLimit(_deviceKey);
             if (_captureLimit > 0)
             {
-                LogToFile("已记录该设备可用采集长边 " + _captureLimit + "，启动时直接按它选档");
+                LogToFile(L.Get("S0809") + " " + _captureLimit + L.Get("S0810"));
             }
             // 分辨率查询放到后台线程（见 StartCaptureAsync），这里不做阻塞的 adb 调用
 
@@ -634,7 +634,7 @@ namespace AdbTools.RemoteControl
                 _toast.Visibility = Visibility.Collapsed;
             };
 
-            LogToFile("窗口创建完成，耗时 " + ctorWatch.ElapsedMilliseconds + " ms（取流准备在后台进行）");
+            LogToFile(L.Get("S0811") + " " + ctorWatch.ElapsedMilliseconds + " " + L.Get("S0812"));
         }
 
         /// <summary>
@@ -661,19 +661,19 @@ namespace AdbTools.RemoteControl
         {
             if (_connected || string.IsNullOrEmpty(msg)) return;
             if (msg.StartsWith("取流片段", StringComparison.Ordinal))
-                SetStartupStep("正在等待首帧", "视频通道已建立");
+                SetStartupStep(L.Get("S1482"), L.Get("S1483"));
             else if (msg.StartsWith("已接收", StringComparison.Ordinal))
-                SetStartupStep(null, "正在接收画面数据");
+                SetStartupStep(null, L.Get("S1484"));
             else if (msg.StartsWith("档位不兼容", StringComparison.Ordinal))
-                SetStartupStep("正在匹配分辨率", "当前档位不兼容，自动切换");
+                SetStartupStep(L.Get("S1485"), L.Get("S1486"));
             else if (msg.StartsWith("设备不支持 scrcpy server", StringComparison.Ordinal))
-                SetStartupStep("正在切换取流方式", "已回退兼容模式");
+                SetStartupStep(L.Get("S1487"), L.Get("S1488"));
             else if (msg.StartsWith("取流停滞", StringComparison.Ordinal)
                 || msg.StartsWith("取流失败", StringComparison.Ordinal)
                 || msg.StartsWith("scrcpy 连接失败", StringComparison.Ordinal))
-                SetStartupStep("正在重新连接", "取流中断，正在重试");
+                SetStartupStep(L.Get("S1489"), L.Get("S1490"));
             else if (msg.StartsWith("scrcpy: [server]", StringComparison.Ordinal))
-                SetStartupStep(null, "设备端编码服务启动中");
+                SetStartupStep(null, L.Get("S1491"));
         }
 
         /// <summary>首帧真正上屏后收起启动过程卡片（在 UI 线程调用）。</summary>
@@ -693,8 +693,8 @@ namespace AdbTools.RemoteControl
         {
             if (_paused)
             {
-                SetNoticeText(_startupTitle, "设备已息屏");
-                SetNoticeText(_startupSteps, "亮屏后自动恢复画面\n也可点下方「电源」键唤醒");
+                SetNoticeText(_startupTitle, L.Get("S1492"));
+                SetNoticeText(_startupSteps, L.Get("S1493"));
                 SetNoticeVisibility(_startupPanel, Visibility.Visible);
                 // 画面已清空，隐藏空的机身外框，让提示落在深色背景上
                 SetNoticeVisibility(_phoneFrame, Visibility.Collapsed);
@@ -729,7 +729,7 @@ namespace AdbTools.RemoteControl
                 // 先等它结束再启动新会话，否则新会话刚建立就被旧清理一起清掉。
                 WaitPendingCleanup(_serial);
 
-                SetStartupStep("正在连接设备", "查询分辨率与屏幕方向");
+                SetStartupStep(L.Get("S0187"), L.Get("S1494"));
 
                 if (_deviceWidth <= 0 || _deviceHeight <= 0)
                 {
@@ -745,11 +745,11 @@ namespace AdbTools.RemoteControl
 
                 // 启动时设备可能已经是横屏，按实际方向取尺寸，避免先用竖屏尺寸再纠正
                 bool landscapeAtStart = QueryStartupLandscape();
-                SetStartupStep("正在准备取流", "唤醒设备");
+                SetStartupStep(L.Get("S1495"), L.Get("S1496"));
                 string captureSize = ComputeCaptureSize(landscapeAtStart, size);
                 // 原生分辨率像素多，码率按像素数估算；调用方给的值作为下限
                 int effectiveBitRate = Math.Max(bitRate, SuggestBitRate(captureSize));
-                LogToFile("采集尺寸 " + captureSize + "，码率 " + (effectiveBitRate / 10000 / 100.0) + " Mbps");
+                LogToFile(L.Get("S1497") + " " + captureSize + L.Get("S1498") + " " + (effectiveBitRate / 10000 / 100.0) + " Mbps");
 
                 // 打开窗口时设备可能已锁屏：先判断一次，锁屏时直接挂起，避免一进来就重连
                 CheckDeviceState();
@@ -777,15 +777,15 @@ namespace AdbTools.RemoteControl
 
                 if (missingMedia)
                 {
-                    LogToFile("启动取流失败（缺少媒体组件）：" + ex.Message);
-                    SetStartupStep("系统缺少媒体组件",
-                        "未找到 H.264 解码器（Media Foundation）\r\n"
-                        + "Windows N 版或精简系统需先安装“媒体功能包”");
+                    LogToFile(L.Get("S1499") + ex.Message);
+                    SetStartupStep(L.Get("S1500"),
+                        L.Get("S1501")
+                        + L.Get("S1502"));
                     return;
                 }
 
-                LogToFile("启动取流失败：" + ex.Message);
-                SetStartupStep("启动取流失败", "请检查设备连接后重试");
+                LogToFile(L.Get("S1503") + ex.Message);
+                SetStartupStep(L.Get("S1504"), L.Get("S1505"));
             }
         }
 
@@ -810,7 +810,7 @@ namespace AdbTools.RemoteControl
 
             stream.DeviceClipboard += OnDeviceClipboard;
 
-            SetStartupStep("正在启动设备端编码服务", "建立视频通道");
+            SetStartupStep(L.Get("S1506"), L.Get("S1507"));
             stream.Log += msg =>
             {
                 _lastLog = msg;
@@ -830,7 +830,7 @@ namespace AdbTools.RemoteControl
                     // scrcpy server 报编码器不支持后由自身 downsize 兜底，不会走"取流失败"；
                     // 但降低 max_size 能让它原生编码、画面反而更清晰，这里同样依次向下找兼容档位。
                     // 这个信号来自编码器本身，降级后出画面就把长边记下来，下次打开直接跳过该档位
-                    Dispatcher.BeginInvoke(new Action(() => DowngradeResolution("设备编码器不支持当前档位", true)));
+                    Dispatcher.BeginInvoke(new Action(() => DowngradeResolution(L.Get("S1508"), true)));
                 }
                 if (!string.IsNullOrEmpty(msg) && msg.StartsWith("取流片段", StringComparison.Ordinal))
                 {
@@ -860,21 +860,21 @@ namespace AdbTools.RemoteControl
 
                     if (auSeen++ == 0)
                     {
-                        LogToFile("首个 AU " + au.Length + " 字节，头部 "
-                            + BitConverter.ToString(au, 0, Math.Min(8, au.Length)) + " 关键帧=" + keyFrame);
+                        LogToFile(L.Get("S1509") + " " + au.Length + " " + L.Get("S1510") + " "
+                            + BitConverter.ToString(au, 0, Math.Min(8, au.Length)) + " " + L.Get("S1511") + keyFrame);
                     }
                     decoder.Feed(au, keyFrame);
                     // 约每 10 秒记一次进度即可，避免每秒刷一行把日志撑大
                     if (auSeen % 600 == 0)
                     {
-                        LogToFile("AU=" + auSeen + " 解码=" + decoder.DecodedFrames);
+                        LogToFile("AU=" + auSeen + " " + L.Get("S1512") + decoder.DecodedFrames);
                     }
                 }
                 catch (Exception ex)
                 {
-                    _lastLog = "解码错误：" + ex.Message;
+                    _lastLog = L.Get("S1513") + ex.Message;
                     LogToFile(_lastLog);
-                    SetStartupStep("解码出错", "正在重试…");
+                    SetStartupStep(L.Get("S1514"), L.Get("S1515"));
                 }
             };
 
@@ -903,7 +903,7 @@ namespace AdbTools.RemoteControl
                 }
                 catch (Exception ex)
                 {
-                    LogToFile("取流线程异常退出：" + ex.Message);
+                    LogToFile(L.Get("S1516") + ex.Message);
                 }
             })
             {
@@ -912,7 +912,7 @@ namespace AdbTools.RemoteControl
             };
             _pumpThread = pumpThread;
             pumpThread.Start();
-            SetStartupStep("正在等待首帧", "等待设备端首帧");
+            SetStartupStep(L.Get("S1482"), L.Get("S1517"));
 
             // 查询分辨率、创建输入通道放后台，避免拖慢首帧
             ThreadPool.QueueUserWorkItem(_ =>
@@ -961,7 +961,7 @@ namespace AdbTools.RemoteControl
             {
                 _connected = true;
                 _firstFrameMs = (DateTime.UtcNow - _createdTime).TotalMilliseconds;
-                LogToFile(string.Format("首帧 {0}x{1}（源 {2}x{3}，裁剪 {4},{5}），用时 {6:F0} ms",
+                LogToFile(string.Format(L.Get("S1518"),
                     width, height, sourceWidth, sourceHeight, cropX, cropY, _firstFrameMs));
             }
 
@@ -1223,7 +1223,7 @@ namespace AdbTools.RemoteControl
             else if (_fpsWindowSeconds >= 2.0 && _fpsWindowPresented == 0)
             {
                 // 窗口内一帧都没有：画面本来就没变化（设备不产帧），显示"静止"比"0 fps"直观
-                statusText = "静止";
+                statusText = L.Get("S1519");
             }
             else
             {
@@ -1233,7 +1233,7 @@ namespace AdbTools.RemoteControl
 
             // 悬停只给指标本身：详细解释统一放在 README 的常见问题里，避免提示框长篇大论
             string tooltip = string.Format(
-                "画面 {0} → 设备 {1}\n上屏 {2:F0} fps（3 秒平均）\n解码 {3:F0} fps（3 秒平均）\n最大帧间隔 {4:F0} ms\n上屏延迟 {5}",
+                L.Get("S1520"),
                 size, device,
                 Math.Max(0, _displayFps), Math.Max(0, _decodeFps), maxIntervalMs,
                 _latencyMs >= 0 ? string.Format("{0:F0} ms", _latencyMs) : "-");
@@ -1248,8 +1248,8 @@ namespace AdbTools.RemoteControl
             if ((DateTime.UtcNow - _lastStatusLog).TotalSeconds >= 30)
             {
                 _lastStatusLog = DateTime.UtcNow;
-                LogToFile("状态：" + (_status.Text ?? "-") + "，采集=" + (_stream != null ? _stream.Size : "-")
-                    + "，锁屏=" + _locked + "，暂停=" + _paused);
+                LogToFile(L.Get("S1521") + (_status.Text ?? "-") + L.Get("S1522") + (_stream != null ? _stream.Size : "-")
+                    + L.Get("S1523") + _locked + L.Get("S1524") + _paused);
             }
         }
 
@@ -1420,7 +1420,7 @@ namespace AdbTools.RemoteControl
                 if (!_textFallbackNotified)
                 {
                     _textFallbackNotified = true;
-                    ShowToast("中文请在电脑上复制后按 Ctrl+V 粘贴");
+                    ShowToast(L.Get("S1525"));
                 }
                 return;
             }
@@ -1452,7 +1452,7 @@ namespace AdbTools.RemoteControl
             if (!_textFallbackNotified)
             {
                 _textFallbackNotified = true;
-                ShowToast("当前控制通道不支持中文输入，只能输入英文");
+                ShowToast(L.Get("S1526"));
             }
             return false;
         }
@@ -1527,8 +1527,8 @@ namespace AdbTools.RemoteControl
             Globals.AppSettings.REMOTE_CLIPBOARD_SYNC = enabled;
             UpdateClipboardUi();
             ShowToast(enabled
-                ? "已开启设备剪贴板同步，设备复制文本后自动写入电脑剪贴板"
-                : "已关闭设备剪贴板同步");
+                ? L.Get("S1527")
+                : L.Get("S1528"));
         }
 
         private void ClipboardPopup_Closed(object sender, EventArgs e)
@@ -1546,12 +1546,12 @@ namespace AdbTools.RemoteControl
             if (_clipboardSyncHintText != null)
             {
                 _clipboardSyncHintText.Text = sync
-                    ? "已开启，设备复制文字后自动写入电脑剪贴板"
-                    : "已关闭，仅发送电脑剪贴板到设备";
+                    ? L.Get("S1529")
+                    : L.Get("S1530");
             }
 
-            _clipboardButton.ToolTip = "剪贴板：发送电脑剪贴板，或同步设备剪贴板到电脑\n设备剪贴板同步："
-                + (sync ? "已开启" : "已关闭");
+            _clipboardButton.ToolTip = L.Get("S1531")
+                + (sync ? L.Get("S0852") : L.Get("S1532"));
 
             var scrcpy = _stream as ScrcpyVideoStream;
             bool streamReady = _stream != null;
@@ -1561,7 +1561,7 @@ namespace AdbTools.RemoteControl
                 _clipboardSupportHint.Visibility = streamReady && !controlAvailable
                     ? Visibility.Visible
                     : Visibility.Collapsed;
-                _clipboardSupportHint.Text = "当前为纯视频取流，设备剪贴板同步不可用；发送电脑剪贴板仍可使用";
+                _clipboardSupportHint.Text = L.Get("S1533");
             }
         }
 
@@ -1571,7 +1571,7 @@ namespace AdbTools.RemoteControl
             if (_closing || _closed || string.IsNullOrEmpty(text)) return;
             if (text.Length > MaxClipboardSyncChars)
             {
-                LogToFile("设备剪贴板内容过长，已忽略同步，共 " + text.Length + " 个字符");
+                LogToFile(L.Get("S1534") + " " + text.Length + " " + L.Get("S1535"));
                 return;
             }
 
@@ -1604,18 +1604,18 @@ namespace AdbTools.RemoteControl
 
                     if (!copied)
                     {
-                        LogToFile("同步设备剪贴板到电脑失败：" + (lastError == null ? "未知错误" : lastError.Message));
-                        ShowToast("同步设备剪贴板失败，电脑剪贴板可能正被其他程序占用");
+                        LogToFile(L.Get("S1536") + (lastError == null ? L.Get("S0916") : lastError.Message));
+                        ShowToast(L.Get("S1537"));
                         return;
                     }
 
-                    LogToFile("已同步设备剪贴板到电脑，共 " + text.Length + " 个字符");
-                    ShowToast("已同步设备剪贴板到电脑");
+                    LogToFile(L.Get("S1538") + " " + text.Length + " " + L.Get("S1535"));
+                    ShowToast(L.Get("S1539"));
                 }));
             }
             catch (Exception ex)
             {
-                LogToFile("调度设备剪贴板同步失败：" + ex.Message);
+                LogToFile(L.Get("S1540") + ex.Message);
             }
         }
 
@@ -1634,20 +1634,20 @@ namespace AdbTools.RemoteControl
             }
             catch
             {
-                ShowToast("读取剪贴板失败");
+                ShowToast(L.Get("S1541"));
                 return;
             }
 
             if (string.IsNullOrEmpty(text))
             {
-                ShowToast("剪贴板里没有可粘贴的文本");
+                ShowToast(L.Get("S1542"));
                 return;
             }
 
             bool ascii = IsAsciiText(text);
             if (InjectText(text))
             {
-                ShowToast(ascii ? "已粘贴 " + text.Length + " 个字符" : "已通过设备剪贴板粘贴");
+                ShowToast(ascii ? L.Get("S1543") + " " + text.Length + " " + L.Get("S1535") : L.Get("S1544"));
             }
         }
 
@@ -1689,7 +1689,7 @@ namespace AdbTools.RemoteControl
             if (_liveTouch && !_liveTouchLogged)
             {
                 _liveTouchLogged = true;
-                LogToFile(string.Format("实时触摸已启用：视频坐标系 {0}x{1}，设备 {2}x{3}",
+                LogToFile(string.Format(L.Get("S1545"),
                     _videoWidth, _videoHeight, _deviceWidth, _deviceHeight));
             }
         }
@@ -1776,7 +1776,7 @@ namespace AdbTools.RemoteControl
         {
             if (_injector == null)
             {
-                LogToFile("滚轮忽略：输入通道未建立");
+                LogToFile(L.Get("S1546"));
                 return;
             }
 
@@ -1786,7 +1786,7 @@ namespace AdbTools.RemoteControl
             int x, y, vx, vy;
             if (!TryMapToDevice(e.GetPosition(_image), out x, out y, out vx, out vy))
             {
-                LogToFile("滚轮忽略：坐标不在画面内 image="
+                LogToFile(L.Get("S1547")
                     + _image.ActualWidth.ToString("F0") + "x" + _image.ActualHeight.ToString("F0"));
                 return;
             }
@@ -1932,8 +1932,8 @@ namespace AdbTools.RemoteControl
 
             if (_wheelGestureFrames > 0)
             {
-                LogToFile("滚轮手势 帧=" + _wheelGestureFrames + " 位移=" + (int)_wheelGesturePos
-                    + " 最大帧间隔=" + (_wheelGestureMaxDt * 1000).ToString("F0") + "ms");
+                LogToFile(L.Get("S1548") + _wheelGestureFrames + " " + L.Get("S1549") + (int)_wheelGesturePos
+                    + " " + L.Get("S1550") + (_wheelGestureMaxDt * 1000).ToString("F0") + "ms");
             }
 
             InputInjector injector = _injector;
@@ -2049,7 +2049,7 @@ namespace AdbTools.RemoteControl
         private void UpdateWindowTitle()
         {
             string name = string.IsNullOrEmpty(_deviceName) ? _serial : _deviceName;
-            Title = "远程控制 - " + name;
+            Title = L.Get("S1551") + " " + name;
         }
 
         private string QueryDeviceName()
@@ -2105,8 +2105,8 @@ namespace AdbTools.RemoteControl
                         if (preset.LongSide > nativeLongSide)
                         {
                             _resolutionBox.Items.RemoveAt(i);
-                            LogToFile("隐藏设备达不到的档位：" + preset.Name
-                                + "（设备原始长边 " + nativeLongSide + "）");
+                            LogToFile(L.Get("S1552") + " " + preset.Name
+                                + L.Get("S1553") + nativeLongSide + "）");
                         }
                     }
 
@@ -2143,7 +2143,7 @@ namespace AdbTools.RemoteControl
             // 先同步档位值，避免选中事件把这次应用当成用户切换而多重启一次
             _presetLongSide = target.LongSide;
             _resolutionBox.SelectedIndex = bestIndex;
-            LogToFile("直接使用记录档位 " + target.Name + "，跳过编码器不支持的更高档位");
+            LogToFile(L.Get("S1554") + " " + target.Name + L.Get("S1555"));
         }
 
         /// <summary>档位实际采集长边：原画档等于设备原生长边，其余不超过原生。</summary>
@@ -2172,11 +2172,11 @@ namespace AdbTools.RemoteControl
 
             _captureLimit = limit;
             string key = _deviceKey;
-            LogToFile("记录该设备可用采集长边：" + limit);
+            LogToFile(L.Get("S1556") + limit);
             ThreadPool.QueueUserWorkItem(_ =>
             {
                 try { RemoteWindowStore.SaveCaptureLimit(key, limit); }
-                catch (Exception ex) { LogToFile("保存采集长边记录失败：" + ex.Message); }
+                catch (Exception ex) { LogToFile(L.Get("S1557") + ex.Message); }
             });
         }
 
@@ -2288,8 +2288,8 @@ namespace AdbTools.RemoteControl
                 _userSizePortrait = size;
             }
 
-            LogToFile(string.Format("记录用户调整的窗口尺寸: {0:F0}x{1:F0}（{2}）",
-                size.Width, size.Height, landscape ? "横屏" : "竖屏"));
+            LogToFile(string.Format(L.Get("S1558"),
+                size.Width, size.Height, landscape ? L.Get("S1559") : L.Get("S1560")));
 
             // 持久化到数据库：下次打开该设备沿用，另一个方向不受影响
             RemoteWindowStore.SaveSize(_deviceKey, landscape, size.Width, size.Height);
@@ -2317,7 +2317,7 @@ namespace AdbTools.RemoteControl
             _userResized = _userSizeLandscape.HasValue || _userSizePortrait.HasValue;
             if (_userResized)
             {
-                LogToFile(string.Format("已加载保存的窗口尺寸：横屏 {0}，竖屏 {1}",
+                LogToFile(string.Format(L.Get("S1561"),
                     Describe(_userSizeLandscape), Describe(_userSizePortrait)));
             }
         }
@@ -2326,7 +2326,7 @@ namespace AdbTools.RemoteControl
         {
             return size.HasValue
                 ? string.Format("{0:F0}x{1:F0}", size.Value.Width, size.Value.Height)
-                : "未设置";
+                : L.Get("S1562");
         }
 
         /// <summary>当前画面是否为横屏：优先用已解码的画面，其次用设备分辨率，最后看窗口形状。</summary>
@@ -2382,12 +2382,12 @@ namespace AdbTools.RemoteControl
                 Top = workArea.Top - insetHeight / 2
                     + Math.Max(0, (workArea.Height - contentHeight) / 2);
 
-                LogToFile(string.Format("沿用用户调整的窗口尺寸: {0:F0}x{1:F0}（{2}，已居中，贴屏 {3}）",
-                    Width, Height, landscape ? "横屏" : "竖屏", screenFill));
+                LogToFile(string.Format(L.Get("S1563"),
+                    Width, Height, landscape ? L.Get("S1559") : L.Get("S1560"), screenFill));
             }
             else
             {
-                LogToFile("用户已调整窗口，保持当前尺寸（" + (landscape ? "横屏" : "竖屏") + "）");
+                LogToFile(L.Get("S1564") + (landscape ? L.Get("S1559") : L.Get("S1560")) + "）");
             }
 
             // 窗口尺寸可能没变，仍要让机身按新画面比例铺满，延迟到布局完成再算
@@ -2402,7 +2402,7 @@ namespace AdbTools.RemoteControl
         {
             if (_bitmap == null)
             {
-                ShowToast("画面尚未就绪，请稍候再试");
+                ShowToast(L.Get("S1565"));
                 return;
             }
 
@@ -2532,22 +2532,22 @@ namespace AdbTools.RemoteControl
                 string pixelText = (int)pixelWidth + " × " + (int)pixelHeight;
                 if (Math.Abs(percent - 100) <= 1)
                 {
-                    ShowToast("已按 1:1 像素显示（" + pixelText + "）");
+                    ShowToast(L.Get("S1566") + pixelText + "）");
                 }
                 else if (percent < 100)
                 {
-                    ShowToast("屏幕放不下 " + pixelText + "，已缩小到 " + percent + "% 显示");
+                    ShowToast(L.Get("S1567") + " " + pixelText + L.Get("S1568") + " " + percent + L.Get("S1569"));
                 }
                 else
                 {
-                    ShowToast("窗口已到最小尺寸，画面按 " + percent + "% 显示");
+                    ShowToast(L.Get("S1570") + " " + percent + L.Get("S1569"));
                 }
             }
 
             LogToFile(string.Format(
-                "1:1 调整：画面 {0}x{1}，客户区目标 {2:F1}x{3:F1}，边框 {4:F1}x{5:F1}，"
-                + "阴影留白 {6:F1}x{7:F1}，目标窗口 {8:F1}x{9:F1}，缩放 {10:P0}，"
-                + "最终 {11:F0}x{12:F0}，实际比例 {13}%，贴屏 {14}",
+                L.Get("S1571")
+                + L.Get("S1572")
+                + L.Get("S1573"),
                 (int)pixelWidth, (int)pixelHeight, clientWidth, clientHeight,
                 chromeWidth, chromeHeight, _chromeShadowInsetWidth, _chromeShadowInsetHeight,
                 targetWidth, targetHeight, scale, finalWidth, finalHeight, percent, screenLimited));
@@ -2601,7 +2601,7 @@ namespace AdbTools.RemoteControl
             }
             catch (Exception ex)
             {
-                LogToFile("打开产物目录失败：" + ex.Message);
+                LogToFile(L.Get("S1574") + ex.Message);
             }
 
             _toastTimer.Stop();
@@ -2666,7 +2666,7 @@ namespace AdbTools.RemoteControl
             if (WindowState != WindowState.Normal)
             {
                 _autoFitted = true;
-                LogToFile("窗口已最大化，跳过自适应尺寸");
+                LogToFile(L.Get("S1575"));
                 return;
             }
 
@@ -2718,8 +2718,8 @@ namespace AdbTools.RemoteControl
 
             Width = imageWidth + bezel + outerMargin;
             Height = imageHeight + bezelV + statusHeight + navHeight + outerMargin;
-            LogToFile(string.Format("窗口已按画面比例自适应: {0:F0}x{1:F0}（{2}）",
-                Width, Height, landscape ? "横屏" : "竖屏"));
+            LogToFile(string.Format(L.Get("S1576"),
+                Width, Height, landscape ? L.Get("S1559") : L.Get("S1560")));
 
             // 首帧与每次横竖屏切换后都把窗口重新居中，避免缩放后跑到屏幕角落
             System.Windows.Rect workArea = SystemParameters.WorkArea;
@@ -2817,7 +2817,7 @@ namespace AdbTools.RemoteControl
 
             string newSize = ComputeCaptureSize(landscape);
             int index = IndexOfPreset(_presetLongSide);
-            string name = index >= 0 ? ResolutionPresets[index].Name : "自定义";
+            string name = index >= 0 ? ResolutionPresets[index].Name : L.Get("S1577");
 
             if (string.Equals(stream.Size, newSize, StringComparison.OrdinalIgnoreCase))
             {
@@ -2825,13 +2825,13 @@ namespace AdbTools.RemoteControl
                 // 「原始分辨率」与「1080P 高清」都得到同样的 max_size）。
                 // 仍需重建取流让这一档真正跑一遍：不兼容时 server 会再次报错，
                 // 才能依次向下找兼容；否则降级会卡在这一档，看起来像被越级跳过。
-                LogToFile("分辨率档位切换为 " + name + "（采集尺寸不变），重建取流以验证该档位");
+                LogToFile(L.Get("S1578") + " " + name + L.Get("S1579"));
                 ResetSplitterForRestart();
                 stream.Restart();
                 return;
             }
 
-            LogToFile("分辨率切换为 " + newSize + "（" + name + "）");
+            LogToFile(L.Get("S1580") + " " + newSize + "（" + name + "）");
             stream.BitRate = SuggestBitRate(newSize);
             stream.Size = newSize;
             ResetSplitterForRestart();
@@ -2858,7 +2858,7 @@ namespace AdbTools.RemoteControl
             if (++_stallCount < 2) return;
 
             _stallCount = 0;
-            DowngradeResolution("当前分辨率取不到画面");
+            DowngradeResolution(L.Get("S1581"));
         }
 
         /// <summary>
@@ -2872,12 +2872,12 @@ namespace AdbTools.RemoteControl
 
             if (++_failureCount < 2)
             {
-                LogToFile("取流失败（第 " + _failureCount + " 次），先以当前分辨率重试");
+                LogToFile(L.Get("S1582") + " " + _failureCount + " " + L.Get("S1583"));
                 return;
             }
 
             _failureCount = 0;
-            DowngradeResolution("连续两次取流失败");
+            DowngradeResolution(L.Get("S1584"));
         }
 
         /// <summary>
@@ -2896,7 +2896,7 @@ namespace AdbTools.RemoteControl
             if (current + 1 >= _resolutionBox.Items.Count)
             {
                 var lastPreset = _resolutionBox.Items[_resolutionBox.Items.Count - 1] as ResolutionPreset;
-                LogToFile(reason + "，但已是最低档：" + (lastPreset != null ? lastPreset.Name : "-"));
+                LogToFile(reason + L.Get("S1585") + (lastPreset != null ? lastPreset.Name : "-"));
                 return;
             }
 
@@ -2904,7 +2904,7 @@ namespace AdbTools.RemoteControl
             var nextPreset = _resolutionBox.Items[current + 1] as ResolutionPreset;
             if (nextPreset == null) return;
 
-            LogToFile(reason + "，分辨率降级为 " + nextPreset.Name);
+            LogToFile(reason + L.Get("S1586") + " " + nextPreset.Name);
             if (persistLimit)
             {
                 // 先记下待保存值：只有这一档真的出了画面，才说明编码器支持它
@@ -3033,7 +3033,7 @@ namespace AdbTools.RemoteControl
                 if (!_orientationProbeLogged)
                 {
                     _orientationProbeLogged = true;
-                    LogToFile("方向查询失败（未取到 Viewport INTERNAL）");
+                    LogToFile(L.Get("S1587"));
                 }
                 return;
             }
@@ -3041,7 +3041,7 @@ namespace AdbTools.RemoteControl
             if (!_orientationProbeLogged)
             {
                 _orientationProbeLogged = true;
-                LogToFile("方向查询正常，orientation=" + orientation + "，" + logicalWidth + "x" + logicalHeight);
+                LogToFile(L.Get("S1588") + orientation + "，" + logicalWidth + "x" + logicalHeight);
             }
 
             ApplyOrientation(orientation, logicalWidth, logicalHeight);
@@ -3057,7 +3057,7 @@ namespace AdbTools.RemoteControl
                 _rotation = orientation;
                 _logicalWidth = logicalWidth;
                 _logicalHeight = logicalHeight;
-                LogToFile("初始方向：orientation=" + orientation + "，" + logicalWidth + "x" + logicalHeight);
+                LogToFile(L.Get("S1589") + orientation + "，" + logicalWidth + "x" + logicalHeight);
                 return;
             }
 
@@ -3090,7 +3090,7 @@ namespace AdbTools.RemoteControl
             // 也不能去重建取流，否则会把画面切错比例
             if (_paused)
             {
-                LogToFile("暂停期间方向变化，已记录：" + orientation + " " + logicalWidth + "x" + logicalHeight);
+                LogToFile(L.Get("S1590") + orientation + " " + logicalWidth + "x" + logicalHeight);
                 return;
             }
 
@@ -3099,8 +3099,8 @@ namespace AdbTools.RemoteControl
 
             if (_stream == null || string.Equals(_stream.Size, newSize, StringComparison.OrdinalIgnoreCase)) return;
 
-            LogToFile("屏幕方向变化（orientation=" + orientation + "，" + logicalWidth + "x" + logicalHeight
-                + "），采集尺寸切换为 " + newSize);
+            LogToFile(L.Get("S1591") + " " + orientation + "，" + logicalWidth + "x" + logicalHeight
+                + L.Get("S1592") + newSize);
             _autoFitted = false;
             _stream.Size = newSize;
 
@@ -3108,7 +3108,7 @@ namespace AdbTools.RemoteControl
             {
                 // scrcpy server 自己跟随设备旋转改变输出尺寸，且 max_size 按长边计算、
                 // 横竖屏结果相同；重建只会造成几秒黑屏，还可能触发无谓的档位验证/降档。
-                LogToFile("scrcpy 取流由设备端自行跟随旋转，无需重建");
+                LogToFile(L.Get("S1593"));
             }
             else
             {
@@ -3144,7 +3144,7 @@ namespace AdbTools.RemoteControl
             string newSize = ComputeCaptureSize(width > height);
             if (string.Equals(stream.Size, newSize, StringComparison.OrdinalIgnoreCase)) return;
 
-            LogToFile("恢复取流：采集尺寸切换为 " + newSize);
+            LogToFile(L.Get("S1594") + " " + newSize);
             stream.BitRate = SuggestBitRate(newSize);
             stream.Size = newSize;
         }
@@ -3204,7 +3204,7 @@ namespace AdbTools.RemoteControl
 
             _locked = locked;
             _screenOff = screenOff;
-            LogToFile("设备状态：锁屏=" + locked + "，熄屏=" + screenOff);
+            LogToFile(L.Get("S1595") + locked + L.Get("S1596") + screenOff);
             Dispatcher.BeginInvoke(new Action(UpdateStatus));
         }
 
@@ -3383,19 +3383,19 @@ namespace AdbTools.RemoteControl
             const int keyPower = 26;
             if (_injector == null)
             {
-                LogToFile("按键注入不可用（输入通道未建立）：keyevent 26");
+                LogToFile(L.Get("S1597"));
                 return;
             }
 
             if (heldMs < 500)
             {
-                LogToFile("电源短按 " + heldMs.ToString("F0") + "ms");
+                LogToFile(L.Get("S1598") + " " + heldMs.ToString("F0") + "ms");
                 InjectNavKey(keyPower);
                 return;
             }
 
             // 按住超过 0.5 秒即按长按处理，走系统 --longpress
-            LogToFile("电源长按 " + heldMs.ToString("F0") + "ms");
+            LogToFile(L.Get("S1599") + " " + heldMs.ToString("F0") + "ms");
             InjectNavKey(keyPower, true);
         }
 
@@ -3404,7 +3404,7 @@ namespace AdbTools.RemoteControl
         {
             if (_injector == null)
             {
-                LogToFile("按键注入不可用（输入通道未建立）：keyevent " + keyCode);
+                LogToFile(L.Get("S1600") + " " + keyCode);
                 return;
             }
 
@@ -3412,7 +3412,7 @@ namespace AdbTools.RemoteControl
             if ((DateTime.UtcNow - _lastInjectLog).TotalMilliseconds >= 500)
             {
                 _lastInjectLog = DateTime.UtcNow;
-                LogToFile("注入 keyevent " + keyCode + (longPress ? "（长按）" : ""));
+                LogToFile(L.Get("S1601") + " " + keyCode + (longPress ? L.Get("S1602") : ""));
             }
 
             if (longPress) _injector.KeyEventLongPress(keyCode);
@@ -3592,7 +3592,7 @@ namespace AdbTools.RemoteControl
             }
 
             _shotButton.IsEnabled = false;
-            ShowToast("正在截取设备画面…");
+            ShowToast(L.Get("S1603"));
 
             string adbPath = _adbPath;
             string serial = _serial;
@@ -3646,12 +3646,12 @@ namespace AdbTools.RemoteControl
                         {
                             int width = _bitmap != null ? _bitmap.PixelWidth : 0;
                             int height = _bitmap != null ? _bitmap.PixelHeight : 0;
-                            FinishScreenshot(local, width, height, "当前显示帧");
+                            FinishScreenshot(local, width, height, L.Get("S1604"));
                             return;
                         }
 
                         FinishScreenshot(null, 0, 0,
-                            result != null && !string.IsNullOrEmpty(result.Error) ? result.Error : "设备端截图失败");
+                            result != null && !string.IsNullOrEmpty(result.Error) ? result.Error : L.Get("S1605"));
                     }));
                 }
                 catch
@@ -3672,13 +3672,13 @@ namespace AdbTools.RemoteControl
 
             if (string.IsNullOrEmpty(path))
             {
-                LogToFile("截屏失败：" + source);
-                ShowToast("截屏失败：" + source);
+                LogToFile(L.Get("S1606") + source);
+                ShowToast(L.Get("S1606") + source);
                 return;
             }
 
             // 日志保留来源（设备原始分辨率 / 当前显示帧 / 服务端异常信息），提示里只说结果与路径
-            LogToFile("截屏：" + path + "（" + width + "x" + height
+            LogToFile(L.Get("S1607") + path + "（" + width + "x" + height
                 + (string.IsNullOrEmpty(source) ? string.Empty : "，" + source) + "）");
 
             if (copyToClipboard)
@@ -3686,18 +3686,18 @@ namespace AdbTools.RemoteControl
                 string error;
                 if (ImageClipboard.TryCopyFile(path, out error))
                 {
-                    ShowToast(string.Format("已复制截图到剪贴板 {0}x{1}\n{2}", width, height, path), path);
+                    ShowToast(string.Format(L.Get("S1608"), width, height, path), path);
                 }
                 else
                 {
-                    LogToFile("复制截图失败：" + error);
-                    ShowToast(string.Format("截图已保存，但复制到剪贴板失败\n{0}\n{1}", error, path), path);
+                    LogToFile(L.Get("S1609") + error);
+                    ShowToast(string.Format(L.Get("S1610"), error, path), path);
                 }
                 return;
             }
 
             // 带路径：提示层可点击，直接在资源管理器里定位这张截图
-            ShowToast(string.Format("已保存截图 {0}x{1}\n{2}", width, height, path), path);
+            ShowToast(string.Format(L.Get("S1611"), width, height, path), path);
         }
 
         /// <summary>把当前显示的位图编码成 PNG（设备端截图不可用时的兜底，必须在 UI 线程调用）。</summary>
@@ -3720,7 +3720,7 @@ namespace AdbTools.RemoteControl
             }
             catch (Exception ex)
             {
-                LogToFile("保存当前画面失败：" + ex.Message);
+                LogToFile(L.Get("S1612") + ex.Message);
                 return null;
             }
         }
@@ -3783,7 +3783,7 @@ namespace AdbTools.RemoteControl
                     StartRecording();
                     break;
                 case RecordState.Preparing:
-                    CancelRecording("已取消录制");
+                    CancelRecording(L.Get("S1613"));
                     break;
                 case RecordState.Recording:
                     StopRecording();
@@ -3799,12 +3799,12 @@ namespace AdbTools.RemoteControl
             IVideoStream stream = _stream;
             if (stream == null || _closing)
             {
-                ShowToast("画面尚未就绪，暂不能录制");
+                ShowToast(L.Get("S1614"));
                 return;
             }
             if (_paused)
             {
-                ShowToast("设备已息屏，亮屏后再开始录制");
+                ShowToast(L.Get("S1615"));
                 return;
             }
 
@@ -3826,7 +3826,7 @@ namespace AdbTools.RemoteControl
                 {
                     recorder.Push(item.Data, item.KeyFrame, item.Ticks);
                 }
-                LogToFile("录制预录：补入 " + preroll.Count + " 帧，回带 "
+                LogToFile(L.Get("S1616") + " " + preroll.Count + " " + L.Get("S1617") + " "
                     + ((preroll[preroll.Count - 1].Ticks - preroll[0].Ticks) / 10000) + " ms");
             }
 
@@ -3836,13 +3836,13 @@ namespace AdbTools.RemoteControl
             UpdateRecordButton();
             StartPrepareTimeout();
 
-            LogToFile("开始录制：" + Path.Combine(directory, baseName) + ".mp4，采集尺寸 " + (stream.Size ?? "-"));
+            LogToFile(L.Get("S1618") + Path.Combine(directory, baseName) + L.Get("S1619") + " " + (stream.Size ?? "-"));
 
             if (preroll == null || preroll.Count == 0)
             {
                 // 缓存里没有 2 秒内的关键帧：直接重建取流拿 IDR，不必等自然的 10 秒 GOP
-                ShowToast("正在准备录制…");
-                LogToFile("录制准备：预录缓存为空，立即重建取流以获取关键帧");
+                ShowToast(L.Get("S1620"));
+                LogToFile(L.Get("S1621"));
                 ResetSplitterForRestart();
                 stream.Restart();
             }
@@ -3858,8 +3858,8 @@ namespace AdbTools.RemoteControl
             UpdateRecordButton();
 
             int elapsedMs = (int)(DateTime.UtcNow - _prepareStarted).TotalMilliseconds;
-            LogToFile("录制开始（准备耗时 " + elapsedMs + " ms）");
-            ShowToast("录制已开始");
+            LogToFile(L.Get("S1622") + " " + elapsedMs + " ms）");
+            ShowToast(L.Get("S1623"));
         }
 
         /// <summary>准备阶段的超时保护：一直等不到关键帧就自动取消，避免按钮卡在“准备中”。</summary>
@@ -3874,8 +3874,8 @@ namespace AdbTools.RemoteControl
                 if (_recordState != RecordState.Preparing) return;
 
                 int seconds = (int)PrepareTimeout.TotalSeconds;
-                LogToFile("录制准备超时：" + seconds + " 秒内没有取到关键帧（设备可能已息屏或画面完全静止）");
-                CancelRecording("录制未开始：未取到画面关键帧");
+                LogToFile(L.Get("S1624") + seconds + " " + L.Get("S1625"));
+                CancelRecording(L.Get("S1626"));
             };
             _prepareTimeout.Start();
         }
@@ -3931,7 +3931,7 @@ namespace AdbTools.RemoteControl
             _recordState = RecordState.Saving;
             StopPrepareTimeout();
             UpdateRecordButton();
-            ShowToast("正在保存录像…");
+            ShowToast(L.Get("S1627"));
 
             Task.Run(() =>
             {
@@ -3942,7 +3942,7 @@ namespace AdbTools.RemoteControl
                 }
                 catch (Exception ex)
                 {
-                    LogToFile("停止录制失败：" + ex.Message);
+                    LogToFile(L.Get("S1628") + ex.Message);
                 }
                 finally
                 {
@@ -3970,15 +3970,15 @@ namespace AdbTools.RemoteControl
 
                         if (segments == 0)
                         {
-                            LogToFile("录制结束但没有产生文件（未收到关键帧）");
-                            ShowToast("录制结束：没有采集到画面");
+                            LogToFile(L.Get("S1629"));
+                            ShowToast(L.Get("S1630"));
                             return;
                         }
 
-                        string summary = string.Format("已保存 {0} 段录像，共 {1}，{2:F1} MB{3}",
+                        string summary = string.Format(L.Get("S1631"),
                             segments, content.ToString(@"hh\:mm\:ss"), bytes / 1024.0 / 1024.0,
-                            dropped > 0 ? "（写盘跟不上，丢 " + dropped + " 帧）" : string.Empty);
-                        LogToFile("录制结束：" + summary + "（挂钟 " + wall.ToString(@"hh\:mm\:ss") + "）"
+                            dropped > 0 ? L.Get("S1632") + dropped + L.Get("S1633") + " " : string.Empty);
+                        LogToFile(L.Get("S1634") + summary + L.Get("S1635") + wall.ToString(@"hh\:mm\:ss") + "）"
                             + " | " + string.Join(" | ", files));
                         // 带路径：提示层可点击，直接定位到最后一段录像
                         ShowToast(summary + "\n" + files[files.Count - 1], files[files.Count - 1]);
@@ -4025,24 +4025,24 @@ namespace AdbTools.RemoteControl
             {
                 case RecordState.Preparing:
                     double waited = Math.Max(0, (DateTime.UtcNow - _prepareStarted).TotalSeconds);
-                    tip = string.Format("准备中：等待关键帧（已等待 {0:F1} 秒）\n点击取消", waited);
+                    tip = string.Format(L.Get("S1636"), waited);
                     break;
 
                 case RecordState.Recording:
                     tip = recorder == null
-                        ? "录制中"
-                        : string.Format("录制中 {0} · {1} 段 · {2:F1} MB{3}\n点击停止",
+                        ? L.Get("S1637")
+                        : string.Format(L.Get("S1638"),
                             recorder.RecordedDuration.ToString(@"hh\:mm\:ss"), recorder.SegmentCount,
                             recorder.BytesWritten / 1024.0 / 1024.0,
-                            recorder.DroppedFrames > 0 ? " · 丢 " + recorder.DroppedFrames + " 帧" : string.Empty);
+                            recorder.DroppedFrames > 0 ? " " + L.Get("S1639") + " " + recorder.DroppedFrames + " " + L.Get("S1640") : string.Empty);
                     break;
 
                 case RecordState.Saving:
-                    tip = "正在保存…";
+                    tip = L.Get("S1641");
                     break;
 
                 default:
-                    tip = "录制当前画面（" + frameSize + "）\n点击开始";
+                    tip = L.Get("S1642") + frameSize + L.Get("S1643");
                     break;
             }
 
@@ -4094,12 +4094,12 @@ namespace AdbTools.RemoteControl
                 try { recorder.Stop(); } catch { }
                 if (recorder.SegmentCount > 0)
                 {
-                    LogToFile("窗口关闭：录像已保存 " + recorder.SegmentCount + " 段，"
+                    LogToFile(L.Get("S1644") + " " + recorder.SegmentCount + " " + L.Get("S1645")
                         + (recorder.BytesWritten / 1024) + " KB");
                 }
                 else
                 {
-                    LogToFile("窗口关闭：录像还没写入任何片段（未取到关键帧），无文件产生");
+                    LogToFile(L.Get("S1646"));
                 }
             }
             if (stoppingRecorder != null)
@@ -4108,7 +4108,7 @@ namespace AdbTools.RemoteControl
                 try { stoppingRecorder.Stop(); } catch { }
             }
 
-            LogToFile("窗口关闭：清理转到后台执行");
+            LogToFile(L.Get("S1647"));
             CleanupInBackground(stream, decoder, pump, injector);
         }
 
@@ -4133,7 +4133,7 @@ namespace AdbTools.RemoteControl
                 try { if (injector != null) injector.Dispose(); } catch { }
                 try { RestoreDeviceState(); } catch { }
 
-                LogToFile("后台清理完成");
+                LogToFile(L.Get("S1648"));
             }, TaskCreationOptions.LongRunning);
 
             RegisterPendingCleanup(_serial, task);
@@ -4172,14 +4172,14 @@ namespace AdbTools.RemoteControl
             }
             if (waiting.Count == 0) return;
 
-            LogToFile("等待上一次后台清理结束（" + waiting.Count + " 个任务）");
+            LogToFile(L.Get("S1649") + waiting.Count + " " + L.Get("S1650"));
             try { Task.WaitAll(waiting.ToArray(), 15000); } catch { }
         }
 
         /// <summary>窗口在启动准备期间关闭：自行回收刚建立的取流会话。</summary>
         private void AbandonStream(IVideoStream stream)
         {
-            LogToFile("窗口已关闭，放弃本次取流");
+            LogToFile(L.Get("S1651"));
             try { stream.Stop(); } catch { }
             try { stream.ReleaseDevice(); } catch { }
             try { stream.Dispose(); } catch { }

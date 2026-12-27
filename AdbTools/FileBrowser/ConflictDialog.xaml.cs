@@ -40,25 +40,25 @@ namespace AdbTools.FileBrowser
             bool samePath = info != null && info.SourceEqualsTarget;
 
             titleText.Text = samePath
-                ? "源与目标是同一个项目"
+                ? L.Get("S0659")
                 : targetIsDirectory
-                    ? "目标位置已存在同名文件夹"
-                    : "目标中已存在同名文件";
+                    ? L.Get("S0660")
+                    : L.Get("S0011");
 
             // 明确方向，避免分不清「目标」是电脑还是设备
             if (deviceToDevice)
             {
-                directionText.Text = (info.IsMove ? "移动" : "复制") + "　设备端 → 设备端";
+                directionText.Text = (info.IsMove ? L.Get("S0661") : L.Get("S0112")) + L.Get("S0662");
             }
             else
             {
-                directionText.Text = upload ? "上传　电脑端 → 设备端" : "下载　设备端 → 电脑端";
+                directionText.Text = upload ? L.Get("S0663") : L.Get("S0664");
             }
             subtitleText.Text = samePath
-                ? "不能覆盖自身，可选择跳过或保留两者"
+                ? L.Get("S0665")
                 : targetIsDirectory
-                    ? "类型不一致，不能直接覆盖"
-                    : "目标已有同名文件，请选择处理方式";
+                    ? L.Get("S0666")
+                    : L.Get("S0667");
 
             if (deviceToDevice)
             {
@@ -79,7 +79,7 @@ namespace AdbTools.FileBrowser
             targetName.Text = Path.GetFileName(info != null ? info.TargetPath : string.Empty);
             targetName.ToolTip = info != null ? info.TargetPath : null;
             targetMeta.Text = targetIsDirectory
-                ? "文件夹"
+                ? L.Get("S0069")
                 : FormatMeta(info != null ? info.TargetSize : 0,
                     info != null ? info.TargetModified : DateTime.MinValue);
 
@@ -93,14 +93,14 @@ namespace AdbTools.FileBrowser
         {
             chip.Background = new SolidColorBrush(isDevice ? DeviceChipBackground : PcChipBackground);
             text.Foreground = new SolidColorBrush(isDevice ? DeviceChipForeground : PcChipForeground);
-            text.Text = isDevice ? "设备端" : "电脑端";
+            text.Text = isDevice ? L.Get("S0668") : L.Get("S0669");
         }
 
         private static string FormatMeta(long size, DateTime modified)
         {
             string sizeText = DeviceFileEntry.FormatSize(size);
             string timeText = modified == DateTime.MinValue
-                ? "时间未知"
+                ? L.Get("S0670")
                 : modified.ToString("yyyy-MM-dd HH:mm");
             return sizeText + "  ·  " + timeText;
         }

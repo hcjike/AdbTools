@@ -5,7 +5,7 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:customcontrol="clr-namespace:AdbTools.CustomControl"
         mc:Ignorable="d"
-        Title="开发者选项" FontSize="13" Width="560"
+        Title="{DynamicResource S0351}" FontSize="13" Width="620"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         ResizeMode="NoResize" SizeToContent="Height"
         WindowStartupLocation="CenterScreen" ShowInTaskbar="True"
@@ -207,11 +207,10 @@
                                 <ScrollViewer x:Name="PART_ContentHost" Focusable="False"
                                               HorizontalScrollBarVisibility="Hidden"
                                               VerticalScrollBarVisibility="Hidden"/>
-                                <TextBlock x:Name="hintText" Text="{TemplateBinding Tag}"
+                                <TextBlock TextWrapping="Wrap" x:Name="hintText" Text="{TemplateBinding Tag}"
                                            Foreground="#FFA8B3C2" FontSize="12.5"
                                            Margin="1,0,0,0" VerticalAlignment="Center"
-                                           IsHitTestVisible="False" Visibility="Collapsed"
-                                           TextTrimming="CharacterEllipsis"/>
+                                           IsHitTestVisible="False" Visibility="Collapsed"/>
                             </Grid>
                         </Border>
                         <ControlTemplate.Triggers>
@@ -472,11 +471,11 @@
                         </Grid>
                         <StackPanel Grid.Column="1" Margin="10,0,32,0" VerticalAlignment="Center">
                             <TextBlock x:Name="titleText" Style="{StaticResource TitleBarTextStyle}"
-                                       Text="开发者选项"/>
+                                       Text="{DynamicResource S0351}"/>
                             <TextBlock x:Name="titleDeviceText" Style="{StaticResource TitleBarSubTextStyle}"/>
                         </StackPanel>
                         <Button x:Name="closeButton" Grid.Column="2" Style="{StaticResource WindowCloseButton}"
-                                VerticalAlignment="Center" ToolTip="关闭" Click="closeButton_Click">
+                                VerticalAlignment="Center" ToolTip="{DynamicResource S0023}" Click="closeButton_Click">
                             <Path Style="{StaticResource WindowIconClose}"/>
                         </Button>
                     </Grid>
@@ -505,9 +504,9 @@
                                                   StrokeLineJoin="Round"/>
                                         </Viewbox>
                                     </Border>
-                                    <TextBlock Grid.Column="1" Text="动画缩放" Margin="9,0,0,0"
+                                    <TextBlock Grid.Column="1" Text="{DynamicResource S0352}" Margin="9,0,0,0"
                                                Style="{StaticResource SectionTitleStyle}"/>
-                                    <TextBlock Grid.Column="2" Text="测试时常用关闭或 0.5x" Margin="10,0,0,0"
+                                    <TextBlock Grid.Column="2" Text="{DynamicResource S0353}" Margin="10,0,0,0"
                                                Style="{StaticResource SectionSubtitleStyle}"/>
                                 </Grid>
 
@@ -516,8 +515,8 @@
                                         <ColumnDefinition Width="*"/>
                                         <ColumnDefinition Width="Auto"/>
                                     </Grid.ColumnDefinitions>
-                                    <TextBlock Grid.Column="0" Text="窗口动画缩放" Style="{StaticResource RowLabelStyle}"/>
-                                    <ComboBox x:Name="windowScaleBox" Grid.Column="1" Height="30" Width="142"
+                                    <TextBlock Grid.Column="0" Text="{DynamicResource S0354}" Style="{StaticResource RowLabelStyle}"/>
+                                    <ComboBox x:Name="windowScaleBox" Grid.Column="1" Height="30" Width="190"
                                               HorizontalAlignment="Right" Style="{StaticResource UserComboBox}"
                                               IsEditable="False" SelectionChanged="windowScaleBox_SelectionChanged"/>
                                 </Grid>
@@ -526,8 +525,8 @@
                                         <ColumnDefinition Width="*"/>
                                         <ColumnDefinition Width="Auto"/>
                                     </Grid.ColumnDefinitions>
-                                    <TextBlock Grid.Column="0" Text="过渡动画缩放" Style="{StaticResource RowLabelStyle}"/>
-                                    <ComboBox x:Name="transitionScaleBox" Grid.Column="1" Height="30" Width="142"
+                                    <TextBlock Grid.Column="0" Text="{DynamicResource S0355}" Style="{StaticResource RowLabelStyle}"/>
+                                    <ComboBox x:Name="transitionScaleBox" Grid.Column="1" Height="30" Width="190"
                                               HorizontalAlignment="Right" Style="{StaticResource UserComboBox}"
                                               IsEditable="False" SelectionChanged="transitionScaleBox_SelectionChanged"/>
                                 </Grid>
@@ -536,8 +535,8 @@
                                         <ColumnDefinition Width="*"/>
                                         <ColumnDefinition Width="Auto"/>
                                     </Grid.ColumnDefinitions>
-                                    <TextBlock Grid.Column="0" Text="动画程序时长缩放" Style="{StaticResource RowLabelStyle}"/>
-                                    <ComboBox x:Name="animatorScaleBox" Grid.Column="1" Height="30" Width="142"
+                                    <TextBlock Grid.Column="0" Text="{DynamicResource S0356}" Style="{StaticResource RowLabelStyle}"/>
+                                    <ComboBox x:Name="animatorScaleBox" Grid.Column="1" Height="30" Width="190"
                                               HorizontalAlignment="Right" Style="{StaticResource UserComboBox}"
                                               IsEditable="False" SelectionChanged="animatorScaleBox_SelectionChanged"/>
                                 </Grid>
@@ -546,7 +545,7 @@
                                 <UniformGrid Columns="2">
                                     <Button x:Name="disableAnimationsButton" Margin="0,0,4,0"
                                             Style="{StaticResource QuickPrimaryButtonStyle}"
-                                            ToolTip="把三项动画缩放都设为关闭，方便测试与演示"
+                                            ToolTip="{DynamicResource S0357}"
                                             Click="disableAnimationsButton_Click">
                                         <StackPanel Orientation="Horizontal">
                                             <Path Width="13" Height="13" Stretch="Uniform"
@@ -555,12 +554,12 @@
                                                   StrokeThickness="1.5" Fill="Transparent"
                                                   StrokeStartLineCap="Round" StrokeEndLineCap="Round"
                                                   StrokeLineJoin="Round" VerticalAlignment="Center"/>
-                                            <TextBlock Text="关闭全部动画" Margin="7,0,0,0" VerticalAlignment="Center"/>
+                                            <TextBlock Text="{DynamicResource S0358}" Margin="7,0,0,0" VerticalAlignment="Center"/>
                                         </StackPanel>
                                     </Button>
                                     <Button x:Name="defaultAnimationsButton" Margin="4,0,0,0"
                                             Style="{StaticResource QuickSecondaryButtonStyle}"
-                                            ToolTip="把三项动画缩放都恢复为系统默认的 1x"
+                                            ToolTip="{DynamicResource S0359}"
                                             Click="defaultAnimationsButton_Click">
                                         <StackPanel Orientation="Horizontal">
                                             <Path Width="13" Height="13" Stretch="Uniform"
@@ -569,7 +568,7 @@
                                                   StrokeThickness="1.5" Fill="Transparent"
                                                   StrokeStartLineCap="Round" StrokeEndLineCap="Round"
                                                   StrokeLineJoin="Round" VerticalAlignment="Center"/>
-                                            <TextBlock Text="恢复全部为 1x" Margin="7,0,0,0" VerticalAlignment="Center"/>
+                                            <TextBlock Text="{DynamicResource S0360}" Margin="7,0,0,0" VerticalAlignment="Center"/>
                                         </StackPanel>
                                     </Button>
                                 </UniformGrid>
@@ -593,25 +592,25 @@
                                                   StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
                                         </Viewbox>
                                     </Border>
-                                    <TextBlock Grid.Column="1" Text="显示与调试" Margin="9,0,0,0"
+                                    <TextBlock Grid.Column="1" Text="{DynamicResource S0361}" Margin="9,0,0,0"
                                                Style="{StaticResource SectionTitleStyle}"/>
-                                    <TextBlock Grid.Column="2" Text="排查触摸、布局与页面重建" Margin="10,0,0,0"
+                                    <TextBlock Grid.Column="2" Text="{DynamicResource S0362}" Margin="10,0,0,0"
                                                Style="{StaticResource SectionSubtitleStyle}"/>
                                 </Grid>
 
                                 <CheckBox x:Name="showTouchesCheck" Margin="0,8,0,0"
                                           Style="{StaticResource DeveloperOptionRowStyle}"
                                           Click="showTouchesCheck_Click"
-                                          ToolTip="对应 system 设置 show_touches，演示与排查触摸问题时可临时开启">
+                                          ToolTip="{DynamicResource S0363}">
                                     <Grid>
                                         <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="96"/>
+                                            <ColumnDefinition Width="155"/>
                                             <ColumnDefinition Width="*"/>
                                         </Grid.ColumnDefinitions>
-                                        <TextBlock Grid.Column="0" Text="显示点按操作" FontSize="12.5"
+                                        <TextBlock Grid.Column="0" Text="{DynamicResource S0364}" FontSize="12.5"
                                                    FontWeight="Medium" Foreground="#FF1F2937"
                                                    VerticalAlignment="Center"/>
-                                        <TextBlock Grid.Column="1" Text="操作时显示触摸圆点与滑动轨迹" Margin="0,1,0,0"
+                                        <TextBlock Grid.Column="1" Text="{DynamicResource S0365}" Margin="0,1,0,0"
                                                    FontSize="11.5" Foreground="#FF64748B"
                                                    TextWrapping="Wrap" VerticalAlignment="Center"/>
                                     </Grid>
@@ -619,16 +618,16 @@
                                 <CheckBox x:Name="pointerLocationCheck" Margin="0,4,0,0"
                                           Style="{StaticResource DeveloperOptionRowStyle}"
                                           Click="pointerLocationCheck_Click"
-                                          ToolTip="对应 system 设置 pointer_location，在屏幕顶部显示实时坐标与轨迹">
+                                          ToolTip="{DynamicResource S0366}">
                                     <Grid>
                                         <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="96"/>
+                                            <ColumnDefinition Width="155"/>
                                             <ColumnDefinition Width="*"/>
                                         </Grid.ColumnDefinitions>
-                                        <TextBlock Grid.Column="0" Text="指针位置" FontSize="12.5"
+                                        <TextBlock Grid.Column="0" Text="{DynamicResource S0367}" FontSize="12.5"
                                                    FontWeight="Medium" Foreground="#FF1F2937"
                                                    VerticalAlignment="Center"/>
-                                        <TextBlock Grid.Column="1" Text="顶部显示实时坐标与触摸轨迹" Margin="0,1,0,0"
+                                        <TextBlock Grid.Column="1" Text="{DynamicResource S0368}" Margin="0,1,0,0"
                                                    FontSize="11.5" Foreground="#FF64748B"
                                                    TextWrapping="Wrap" VerticalAlignment="Center"/>
                                     </Grid>
@@ -636,16 +635,16 @@
                                 <CheckBox x:Name="showLayoutBoundsCheck" Margin="0,4,0,0"
                                           Style="{StaticResource DeveloperOptionRowStyle}"
                                           Click="showLayoutBoundsCheck_Click"
-                                          ToolTip="对应 global 设置 debug.layout，给所有视图描边显示边距与裁切">
+                                          ToolTip="{DynamicResource S0369}">
                                     <Grid>
                                         <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="96"/>
+                                            <ColumnDefinition Width="155"/>
                                             <ColumnDefinition Width="*"/>
                                         </Grid.ColumnDefinitions>
-                                        <TextBlock Grid.Column="0" Text="显示布局边界" FontSize="12.5"
+                                        <TextBlock Grid.Column="0" Text="{DynamicResource S0370}" FontSize="12.5"
                                                    FontWeight="Medium" Foreground="#FF1F2937"
                                                    VerticalAlignment="Center"/>
-                                        <TextBlock Grid.Column="1" Text="给视图描边，检查边距、内边距与裁切" Margin="0,1,0,0"
+                                        <TextBlock Grid.Column="1" Text="{DynamicResource S0371}" Margin="0,1,0,0"
                                                    FontSize="11.5" Foreground="#FF64748B"
                                                    TextWrapping="Wrap" VerticalAlignment="Center"/>
                                     </Grid>
@@ -653,16 +652,16 @@
                                 <CheckBox x:Name="alwaysFinishCheck" Margin="0,4,0,0"
                                           Style="{StaticResource DeveloperOptionRowStyle}"
                                           Click="alwaysFinishCheck_Click"
-                                          ToolTip="对应 global 设置 always_finish_activities，离开界面即销毁 Activity">
+                                          ToolTip="{DynamicResource S0372}">
                                     <Grid>
                                         <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="96"/>
+                                            <ColumnDefinition Width="155"/>
                                             <ColumnDefinition Width="*"/>
                                         </Grid.ColumnDefinitions>
-                                        <TextBlock Grid.Column="0" Text="不保留活动" FontSize="12.5"
+                                        <TextBlock Grid.Column="0" Text="{DynamicResource S0373}" FontSize="12.5"
                                                    FontWeight="Medium" Foreground="#FF1F2937"
                                                    VerticalAlignment="Center"/>
-                                        <TextBlock Grid.Column="1" Text="离开界面立即销毁 Activity，用于测试页面重建" Margin="0,1,0,0"
+                                        <TextBlock Grid.Column="1" Text="{DynamicResource S0374}" Margin="0,1,0,0"
                                                    FontSize="11.5" Foreground="#FF64748B"
                                                    TextWrapping="Wrap" VerticalAlignment="Center"/>
                                     </Grid>
@@ -683,7 +682,7 @@
                                         </Border>
                                         <TextBlock Grid.Column="1" FontSize="11.5" Foreground="#FF8A5A00"
                                                    TextWrapping="Wrap" LineHeight="18"
-                                                   Text="不保留活动会影响日常使用体验，通常只在排查页面重建问题时临时开启。"/>
+                                                   Text="{DynamicResource S0375}"/>
                                     </Grid>
                                 </Border>
                             </StackPanel>
@@ -707,25 +706,25 @@
                                                   StrokeLineJoin="Round"/>
                                         </Viewbox>
                                     </Border>
-                                    <TextBlock Grid.Column="1" Text="方向与主题" Margin="9,0,0,0"
+                                    <TextBlock Grid.Column="1" Text="{DynamicResource S0376}" Margin="9,0,0,0"
                                                Style="{StaticResource SectionTitleStyle}"/>
-                                    <TextBlock Grid.Column="2" Text="检查 RTL 适配与深色界面" Margin="10,0,0,0"
+                                    <TextBlock Grid.Column="2" Text="{DynamicResource S0377}" Margin="10,0,0,0"
                                                Style="{StaticResource SectionSubtitleStyle}"/>
                                 </Grid>
 
                                 <CheckBox x:Name="forceRtlCheck" Margin="0,8,0,0"
                                           Style="{StaticResource DeveloperOptionRowStyle}"
                                           Click="forceRtlCheck_Click"
-                                          ToolTip="对应 global 设置 debug.force_rtl 与同名属性，写入后回读确认是否生效">
+                                          ToolTip="{DynamicResource S0378}">
                                     <Grid>
                                         <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="96"/>
+                                            <ColumnDefinition Width="155"/>
                                             <ColumnDefinition Width="*"/>
                                         </Grid.ColumnDefinitions>
-                                        <TextBlock Grid.Column="0" Text="强制 RTL 布局" FontSize="12.5"
+                                        <TextBlock Grid.Column="0" Text="{DynamicResource S0379}" FontSize="12.5"
                                                    FontWeight="Medium" Foreground="#FF1F2937"
                                                    VerticalAlignment="Center"/>
-                                        <TextBlock Grid.Column="1" Text="界面按从右到左排布，写入后会回读确认是否生效" Margin="0,1,0,0"
+                                        <TextBlock Grid.Column="1" Text="{DynamicResource S0380}" Margin="0,1,0,0"
                                                    FontSize="11.5" Foreground="#FF64748B"
                                                    TextWrapping="Wrap" VerticalAlignment="Center"/>
                                     </Grid>
@@ -735,14 +734,14 @@
                                         <ColumnDefinition Width="Auto"/>
                                         <ColumnDefinition Width="*"/>
                                     </Grid.ColumnDefinitions>
-                                    <TextBlock Grid.Column="0" Text="夜间模式" FontSize="12.5" FontWeight="Medium"
+                                    <TextBlock Grid.Column="0" Text="{DynamicResource S0381}" FontSize="12.5" FontWeight="Medium"
                                                Foreground="#FF1F2937" VerticalAlignment="Center"/>
-                                    <UniformGrid Grid.Column="1" Columns="3" Width="168"
+                                    <UniformGrid Grid.Column="1" Columns="3" Width="220"
                                                  HorizontalAlignment="Right">
                                         <RadioButton x:Name="nightAutoOption" Style="{StaticResource IconOptionStyle}"
                                                      Margin="0,0,5,0" GroupName="NightMode" Tag="auto"
                                                      Checked="nightModeOption_Checked"
-                                                     ToolTip="自动：跟随系统与时间切换">
+                                                     ToolTip="{DynamicResource S0382}">
                                             <Viewbox Width="15" Height="15">
                                                 <Grid Width="16" Height="16">
                                                     <Ellipse Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type RadioButton}}}"
@@ -755,7 +754,7 @@
                                         <RadioButton x:Name="nightNoOption" Style="{StaticResource IconOptionStyle}"
                                                      Margin="5,0,5,0" GroupName="NightMode" Tag="no"
                                                      Checked="nightModeOption_Checked"
-                                                     ToolTip="始终浅色：不启用夜间模式，界面保持明亮">
+                                                     ToolTip="{DynamicResource S0383}">
                                             <Viewbox Width="15" Height="15">
                                                 <Grid Width="16" Height="16">
                                                     <Path Data="M8,1.4 V3.4 M8,12.6 V14.6 M1.4,8 H3.4 M12.6,8 H14.6 M3.3,3.3 L4.7,4.7 M11.3,11.3 L12.7,12.7 M12.7,3.3 L11.3,4.7 M4.7,11.3 L3.3,12.7"
@@ -771,7 +770,7 @@
                                         <RadioButton x:Name="nightYesOption" Style="{StaticResource IconOptionStyle}"
                                                      Margin="5,0,0,0" GroupName="NightMode" Tag="yes"
                                                      Checked="nightModeOption_Checked"
-                                                     ToolTip="始终深色：启用夜间模式，界面使用深色主题">
+                                                     ToolTip="{DynamicResource S0384}">
                                             <Viewbox Width="15" Height="15">
                                                 <Grid Width="16" Height="16">
                                                     <Path Data="M12.8,10 A5.6,5.6 0 1 1 6,3.2 A4.4,4.4 0 0 0 12.8,10 Z"
@@ -805,9 +804,9 @@
                                                   StrokeLineJoin="Round"/>
                                         </Viewbox>
                                     </Border>
-                                    <TextBlock Grid.Column="1" Text="调试应用" Margin="9,0,0,0"
+                                    <TextBlock Grid.Column="1" Text="{DynamicResource S0385}" Margin="9,0,0,0"
                                                Style="{StaticResource SectionTitleStyle}"/>
-                                    <TextBlock Grid.Column="2" Text="联调时指定调试目标" Margin="10,0,0,0"
+                                    <TextBlock Grid.Column="2" Text="{DynamicResource S0386}" Margin="10,0,0,0"
                                                Style="{StaticResource SectionSubtitleStyle}"/>
                                 </Grid>
 
@@ -816,12 +815,12 @@
                                         <ColumnDefinition Width="Auto"/>
                                         <ColumnDefinition Width="*"/>
                                     </Grid.ColumnDefinitions>
-                                    <TextBlock Grid.Column="0" Text="调试应用" FontSize="12.5" FontWeight="Medium"
+                                    <TextBlock Grid.Column="0" Text="{DynamicResource S0385}" FontSize="12.5" FontWeight="Medium"
                                                Foreground="#FF1F2937" VerticalAlignment="Center"/>
                                     <Border x:Name="debugAppField" Grid.Column="1" Height="42" Margin="10,0,0,0"
                                             CornerRadius="8" BorderThickness="1" Cursor="Hand"
                                             MouseLeftButtonDown="debugAppField_MouseLeftButtonDown"
-                                            ToolTip="对应 global 设置 debug_app，决定调试器附加到哪个应用">
+                                            ToolTip="{DynamicResource S0387}">
                                         <Border.Style>
                                             <Style TargetType="{x:Type Border}">
                                                 <Setter Property="Background" Value="White"/>
@@ -858,12 +857,12 @@
                                                     <RowDefinition Height="Auto"/>
                                                     <RowDefinition Height="Auto"/>
                                                 </Grid.RowDefinitions>
-                                                <TextBlock x:Name="debugAppFieldName" Grid.Row="0" FontSize="12.5" FontWeight="SemiBold"
-                                                           Foreground="#FF1F2937" TextTrimming="CharacterEllipsis"
-                                                           Text="不设置"/>
-                                                <TextBlock x:Name="debugAppFieldSubtitle" Grid.Row="1" FontSize="10.5" Foreground="#FF94A3B8"
-                                                           Margin="0,1,0,0" TextTrimming="CharacterEllipsis"
-                                                           Text="不使用任何应用"/>
+                                                <TextBlock TextWrapping="Wrap" x:Name="debugAppFieldName" Grid.Row="0" FontSize="12.5" FontWeight="SemiBold"
+                                                           Foreground="#FF1F2937"
+                                                           Text="{DynamicResource S0388}"/>
+                                                <TextBlock TextWrapping="Wrap" x:Name="debugAppFieldSubtitle" Grid.Row="1" FontSize="10.5" Foreground="#FF94A3B8"
+                                                           Margin="0,1,0,0"
+                                                           Text="{DynamicResource S0389}"/>
                                             </Grid>
                                             <Path Grid.Column="2" Data="M2,4 L6,8 L2,12"
                                                   Width="12" Height="12" Stretch="Uniform"
@@ -876,16 +875,16 @@
                                 <CheckBox x:Name="waitForDebuggerCheck" Margin="0,4,0,0"
                                           Style="{StaticResource DeveloperOptionRowStyle}"
                                           Click="waitForDebuggerCheck_Click"
-                                          ToolTip="对应 global 设置 wait_for_debugger，需要先选择调试应用">
+                                          ToolTip="{DynamicResource S0390}">
                                     <Grid>
                                         <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="96"/>
+                                            <ColumnDefinition Width="155"/>
                                             <ColumnDefinition Width="*"/>
                                         </Grid.ColumnDefinitions>
-                                        <TextBlock Grid.Column="0" Text="等待调试器" FontSize="12.5"
+                                        <TextBlock Grid.Column="0" Text="{DynamicResource S0391}" FontSize="12.5"
                                                    FontWeight="Medium" Foreground="#FF1F2937"
                                                    VerticalAlignment="Center"/>
-                                        <TextBlock Grid.Column="1" Text="应用启动时挂起，等调试器附加后再继续" Margin="0,1,0,0"
+                                        <TextBlock Grid.Column="1" Text="{DynamicResource S0392}" Margin="0,1,0,0"
                                                    FontSize="11.5" Foreground="#FF64748B"
                                                    TextWrapping="Wrap" VerticalAlignment="Center"/>
                                     </Grid>
@@ -911,9 +910,9 @@
                                                   StrokeLineJoin="Round"/>
                                         </Viewbox>
                                     </Border>
-                                    <TextBlock Grid.Column="1" Text="模拟位置应用" Margin="9,0,0,0"
+                                    <TextBlock Grid.Column="1" Text="{DynamicResource S0393}" Margin="9,0,0,0"
                                                Style="{StaticResource SectionTitleStyle}"/>
-                                    <TextBlock Grid.Column="2" Text="提供测试定位的应用" Margin="10,0,0,0"
+                                    <TextBlock Grid.Column="2" Text="{DynamicResource S0394}" Margin="10,0,0,0"
                                                Style="{StaticResource SectionSubtitleStyle}"/>
                                 </Grid>
 
@@ -922,12 +921,12 @@
                                         <ColumnDefinition Width="Auto"/>
                                         <ColumnDefinition Width="*"/>
                                     </Grid.ColumnDefinitions>
-                                    <TextBlock Grid.Column="0" Text="模拟位置应用" FontSize="12.5" FontWeight="Medium"
+                                    <TextBlock Grid.Column="0" Text="{DynamicResource S0393}" FontSize="12.5" FontWeight="Medium"
                                                Foreground="#FF1F2937" VerticalAlignment="Center"/>
                                     <Border x:Name="mockLocationField" Grid.Column="1" Height="42" Margin="10,0,0,0"
                                             CornerRadius="8" BorderThickness="1" Cursor="Hand"
                                             MouseLeftButtonDown="mockLocationField_MouseLeftButtonDown"
-                                            ToolTip="对应 appops 的 android:mock_location，切换时自动收回上一个应用">
+                                            ToolTip="{DynamicResource S0395}">
                                         <Border.Style>
                                             <Style TargetType="{x:Type Border}">
                                                 <Setter Property="Background" Value="White"/>
@@ -964,12 +963,12 @@
                                                     <RowDefinition Height="Auto"/>
                                                     <RowDefinition Height="Auto"/>
                                                 </Grid.RowDefinitions>
-                                                <TextBlock x:Name="mockLocationFieldName" Grid.Row="0" FontSize="12.5" FontWeight="SemiBold"
-                                                           Foreground="#FF1F2937" TextTrimming="CharacterEllipsis"
-                                                           Text="不设置"/>
-                                                <TextBlock x:Name="mockLocationFieldSubtitle" Grid.Row="1" FontSize="10.5" Foreground="#FF94A3B8"
-                                                           Margin="0,1,0,0" TextTrimming="CharacterEllipsis"
-                                                           Text="不使用任何应用"/>
+                                                <TextBlock TextWrapping="Wrap" x:Name="mockLocationFieldName" Grid.Row="0" FontSize="12.5" FontWeight="SemiBold"
+                                                           Foreground="#FF1F2937"
+                                                           Text="{DynamicResource S0388}"/>
+                                                <TextBlock TextWrapping="Wrap" x:Name="mockLocationFieldSubtitle" Grid.Row="1" FontSize="10.5" Foreground="#FF94A3B8"
+                                                           Margin="0,1,0,0"
+                                                           Text="{DynamicResource S0389}"/>
                                             </Grid>
                                             <Path Grid.Column="2" Data="M2,4 L6,8 L2,12"
                                                   Width="12" Height="12" Stretch="Uniform"
@@ -981,7 +980,7 @@
                                 </Grid>
                                 <TextBlock Margin="9,8,9,0" FontSize="11.5" Foreground="#FF64748B"
                                            TextWrapping="Wrap" LineHeight="18"
-                                           Text="点击上面的应用卡片打开列表，可按应用名或包名筛选；选择后同时写入 appops 授权与 secure 设置项 mock_location，切换时会把上一个应用的权限收回。"/>
+                                           Text="{DynamicResource S0396}"/>
                             </StackPanel>
                         </Border>
 
@@ -1003,9 +1002,9 @@
                                                   StrokeLineJoin="Round"/>
                                         </Viewbox>
                                     </Border>
-                                    <TextBlock Grid.Column="1" Text="日志与安装" Margin="9,0,0,0"
+                                    <TextBlock Grid.Column="1" Text="{DynamicResource S0397}" Margin="9,0,0,0"
                                                Style="{StaticResource SectionTitleStyle}"/>
-                                    <TextBlock Grid.Column="2" Text="日志缓冲与 adb 安装校验" Margin="10,0,0,0"
+                                    <TextBlock Grid.Column="2" Text="{DynamicResource S0398}" Margin="10,0,0,0"
                                                Style="{StaticResource SectionSubtitleStyle}"/>
                                 </Grid>
 
@@ -1014,18 +1013,18 @@
                                         <ColumnDefinition Width="Auto"/>
                                         <ColumnDefinition Width="*"/>
                                     </Grid.ColumnDefinitions>
-                                    <TextBlock Grid.Column="0" Text="日志缓冲区大小" FontSize="12.5" FontWeight="Medium"
+                                    <TextBlock Grid.Column="0" Text="{DynamicResource S0399}" FontSize="12.5" FontWeight="Medium"
                                                Foreground="#FF1F2937" VerticalAlignment="Center"/>
-                                    <ComboBox x:Name="logBufferSizeBox" Grid.Column="1" Height="30" Width="132"
+                                    <ComboBox x:Name="logBufferSizeBox" Grid.Column="1" Height="30" Width="180"
                                               HorizontalAlignment="Right" Style="{StaticResource UserComboBox}"
                                               IsEditable="False" SelectionChanged="logBufferSizeBox_SelectionChanged"
-                                              ToolTip="对应 logcat 环形缓冲区大小，写入后回读确认是否生效"/>
+                                              ToolTip="{DynamicResource S0400}"/>
                                 </Grid>
 
                                 <UniformGrid Columns="2" Margin="0,9,0,0">
                                     <Button x:Name="clearLogButton" Margin="0,0,4,0"
                                             Style="{StaticResource QuickPrimaryButtonStyle}"
-                                            ToolTip="执行 logcat -c，清空设备当前日志缓冲区"
+                                            ToolTip="{DynamicResource S0401}"
                                             Click="clearLogBufferButton_Click">
                                         <StackPanel Orientation="Horizontal">
                                             <Path Width="13" Height="13" Stretch="Uniform"
@@ -1034,12 +1033,12 @@
                                                   StrokeThickness="1.5" Fill="Transparent"
                                                   StrokeStartLineCap="Round" StrokeEndLineCap="Round"
                                                   StrokeLineJoin="Round" VerticalAlignment="Center"/>
-                                            <TextBlock Text="清空日志缓冲" Margin="7,0,0,0" VerticalAlignment="Center"/>
+                                            <TextBlock Text="{DynamicResource S0402}" Margin="7,0,0,0" VerticalAlignment="Center"/>
                                         </StackPanel>
                                     </Button>
                                     <Button x:Name="openLogButton" Margin="4,0,0,0"
                                             Style="{StaticResource QuickSecondaryButtonStyle}"
-                                            ToolTip="打开当前设备的实时日志窗口"
+                                            ToolTip="{DynamicResource S0403}"
                                             Click="openRealtimeLogButton_Click">
                                         <StackPanel Orientation="Horizontal">
                                             <Path Width="13" Height="13" Stretch="Uniform"
@@ -1048,7 +1047,7 @@
                                                   StrokeThickness="1.5" Fill="Transparent"
                                                   StrokeStartLineCap="Round" StrokeEndLineCap="Round"
                                                   StrokeLineJoin="Round" VerticalAlignment="Center"/>
-                                            <TextBlock Text="实时日志" Margin="7,0,0,0" VerticalAlignment="Center"/>
+                                            <TextBlock Text="{DynamicResource S0404}" Margin="7,0,0,0" VerticalAlignment="Center"/>
                                         </StackPanel>
                                     </Button>
                                 </UniformGrid>
@@ -1056,16 +1055,16 @@
                                 <CheckBox x:Name="verifyUsbInstallsCheck" Margin="0,7,0,0"
                                           Style="{StaticResource DeveloperOptionRowStyle}"
                                           Click="verifyUsbInstallsCheck_Click"
-                                          ToolTip="对应 global 设置 verifier_verify_adb_installs，关闭后通过 adb 安装时不再做应用校验">
+                                          ToolTip="{DynamicResource S0405}">
                                     <Grid>
                                         <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="96"/>
+                                            <ColumnDefinition Width="155"/>
                                             <ColumnDefinition Width="*"/>
                                         </Grid.ColumnDefinitions>
-                                        <TextBlock Grid.Column="0" Text="USB 安装校验" FontSize="12.5"
+                                        <TextBlock Grid.Column="0" Text="{DynamicResource S0406}" FontSize="12.5"
                                                    FontWeight="Medium" Foreground="#FF1F2937"
                                                    VerticalAlignment="Center"/>
-                                        <TextBlock Grid.Column="1" Text="通过 adb 安装时由系统校验应用" Margin="0,1,0,0"
+                                        <TextBlock Grid.Column="1" Text="{DynamicResource S0407}" Margin="0,1,0,0"
                                                    FontSize="11.5" Foreground="#FF64748B"
                                                    TextWrapping="Wrap" VerticalAlignment="Center"/>
                                     </Grid>
@@ -1087,7 +1086,7 @@
                         </Grid.ColumnDefinitions>
                         <Button x:Name="resetButton" Grid.Column="0"
                                 Style="{StaticResource FooterResetButtonStyle}"
-                                ToolTip="把窗口内所有设置恢复为设备默认值，包括动画缩放、显示开关、调试应用、强制 RTL、夜间模式、布局边界、模拟位置应用与 USB 安装校验"
+                                ToolTip="{DynamicResource S0408}"
                                 Click="resetButton_Click">
                             <StackPanel Orientation="Horizontal">
                                 <Path Width="13" Height="13" Stretch="Uniform"
@@ -1096,14 +1095,14 @@
                                       StrokeThickness="1.5" Fill="Transparent"
                                       StrokeStartLineCap="Round" StrokeEndLineCap="Round"
                                       StrokeLineJoin="Round" VerticalAlignment="Center"/>
-                                <TextBlock Text="恢复默认" Margin="7,0,0,0" VerticalAlignment="Center"/>
+                                <TextBlock Text="{DynamicResource S0409}" Margin="7,0,0,0" VerticalAlignment="Center"/>
                             </StackPanel>
                         </Button>
                         <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                            <TextBlock Text="按 Esc 关闭" FontSize="11.5" Foreground="#FF94A3B8"
+                            <TextBlock Text="{DynamicResource S0410}" FontSize="11.5" Foreground="#FF94A3B8"
                                        VerticalAlignment="Center" Margin="0,0,12,0"/>
                             <Button x:Name="closeButtonFooter" Style="{StaticResource FooterPrimaryButtonStyle}"
-                                    Content="关闭" Click="closeButton_Click"/>
+                                    Content="{DynamicResource S0023}" Click="closeButton_Click"/>
                         </StackPanel>
                     </Grid>
                 </Border>
@@ -1141,13 +1140,13 @@
                                 <ColumnDefinition Width="*"/>
                                 <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
-                            <TextBlock x:Name="pickerTitleText" Grid.Column="0" Text="选择应用"
+                            <TextBlock x:Name="pickerTitleText" Grid.Column="0" Text="{DynamicResource S0411}"
                                        FontSize="12.5" FontWeight="SemiBold"
                                        Foreground="#FF1F2937" VerticalAlignment="Center"/>
                             <Button x:Name="pickerCloseButton" Grid.Column="1"
                                     Style="{StaticResource PickerCloseButtonStyle}"
                                     Click="pickerCloseButton_Click"
-                                    ToolTip="关闭选择面板">
+                                    ToolTip="{DynamicResource S0412}">
                                 <Path Data="M2,2 L10,10 M10,2 L2,10" Width="10" Height="10"
                                       Stretch="Uniform"
                                       Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
@@ -1157,11 +1156,11 @@
                     </Border>
                     <TextBox x:Name="pickerSearchBox" Grid.Row="1" Height="30" Margin="10,9,10,6"
                              Style="{StaticResource PickerSearchBox}"
-                             Tag="搜索应用名或包名"
+                             Tag="{DynamicResource S0252}"
                              VerticalContentAlignment="Center"
                              TextChanged="pickerSearchBox_TextChanged"
                              PreviewKeyDown="pickerSearchBox_PreviewKeyDown"
-                             ToolTip="按应用名或包名筛选，回车选第一项，Esc 关闭"/>
+                             ToolTip="{DynamicResource S0413}"/>
                     <ListBox x:Name="pickerList" Grid.Row="2" MaxHeight="280" Margin="4,0,4,6"
                              BorderThickness="0" Background="Transparent"
                              HorizontalContentAlignment="Stretch"

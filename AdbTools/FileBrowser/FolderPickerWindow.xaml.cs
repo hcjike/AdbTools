@@ -55,7 +55,7 @@ namespace AdbTools.FileBrowser
             InitializeComponent();
             DeviceBadge = device;
             deviceText.Text = string.IsNullOrEmpty(deviceName) ? serial : deviceName;
-            _sourceDeviceName = string.IsNullOrEmpty(sourceDeviceName) ? "当前设备" : sourceDeviceName;
+            _sourceDeviceName = string.IsNullOrEmpty(sourceDeviceName) ? L.Get("S0706") : sourceDeviceName;
             _itemCount = itemCount;
             _service = new DeviceFileService(adbPath, serial);
         }
@@ -118,13 +118,13 @@ namespace AdbTools.FileBrowser
             DeviceFileEntry entry = dirsList.SelectedItem as DeviceFileEntry;
             if (entry == null || string.IsNullOrEmpty(entry.FullPath))
             {
-                SetStatus("请先在文件夹列表里选定一个子文件夹", WarningStatusBrush);
+                SetStatus(L.Get("S0707"), WarningStatusBrush);
                 return;
             }
 
             string path = entry.FullPath;
             int gen = _generation;
-            SetBusy(true, "正在检查目标文件夹…");
+            SetBusy(true, L.Get("S0708"));
             StartBackground(() =>
             {
                 string probeError;
@@ -138,7 +138,7 @@ namespace AdbTools.FileBrowser
                     SetBusy(false, null);
                     if (probed && !probeResult)
                     {
-                        SetStatus("该文件夹只读，无法作为目标文件夹", WarningStatusBrush);
+                        SetStatus(L.Get("S0709"), WarningStatusBrush);
                         return;
                     }
                     if (!ConfirmSendDestination(path)) return;
@@ -152,19 +152,19 @@ namespace AdbTools.FileBrowser
         /// <summary>发送前的二次确认：选择器保持打开，只有确认通过才返回 true 并关闭执行。</summary>
         private bool ConfirmSendDestination(string targetFolder)
         {
-            string targetName = string.IsNullOrEmpty(deviceText.Text) ? "目标设备" : deviceText.Text;
-            string plainText = "即将把 " + _itemCount + " 个项目从【" + _sourceDeviceName + "】发送到【"
-                + targetName + "】的文件夹：\r\n" + targetFolder + "\r\n\r\n确定开始发送吗？";
+            string targetName = string.IsNullOrEmpty(deviceText.Text) ? L.Get("S0710") : deviceText.Text;
+            string plainText = L.Get("S0711") + " " + _itemCount + " " + L.Get("S0712") + _sourceDeviceName + L.Get("S0713")
+                + targetName + L.Get("S0714") + targetFolder + L.Get("S0715");
 
             return Dialogs.Confirm(inlines =>
             {
-                inlines.Add(DialogText.Normal("即将把 "));
-                inlines.Add(DialogText.Strong(_itemCount + " 个项目"));
-                inlines.Add(DialogText.Normal(" 从【"));
+                inlines.Add(DialogText.Normal(" " + L.Get("S0711")));
+                inlines.Add(DialogText.Strong(_itemCount + L.Get("S0716")));
+                inlines.Add(DialogText.Normal(L.Get("S0717")));
                 inlines.Add(DialogText.Strong(_sourceDeviceName));
-                inlines.Add(DialogText.Normal("】发送到【"));
+                inlines.Add(DialogText.Normal(L.Get("S0713")));
                 inlines.Add(DialogText.Strong(targetName));
-                inlines.Add(DialogText.Normal("】的文件夹："));
+                inlines.Add(DialogText.Normal(L.Get("S0714")));
                 inlines.Add(DialogText.Line());
                 inlines.Add(DialogText.Line());
                 inlines.Add(new Run(targetFolder)
@@ -174,8 +174,8 @@ namespace AdbTools.FileBrowser
                 });
                 inlines.Add(DialogText.Line());
                 inlines.Add(DialogText.Line());
-                inlines.Add(DialogText.Muted("文件先经电脑中转，再上传到该文件夹；遇到同名文件会询问覆盖、跳过或重命名。"));
-            }, plainText, "确认发送目标", this, "开始发送", icon: MessageBoxImage.Question);
+                inlines.Add(DialogText.Muted(L.Get("S0718")));
+            }, plainText, L.Get("S0719"), this, L.Get("S0720"), icon: MessageBoxImage.Question);
         }
 
         private void locationButton_Click(object sender, RoutedEventArgs e)
@@ -215,7 +215,7 @@ namespace AdbTools.FileBrowser
         private void LoadRoots()
         {
             int gen = Interlocked.Increment(ref _generation);
-            SetBusy(true, "正在读取存储位置…");
+            SetBusy(true, L.Get("S0721"));
 
             StartBackground(() =>
             {
@@ -231,7 +231,7 @@ namespace AdbTools.FileBrowser
                     {
                         Kind = StorageRootKind.Internal,
                         Path = "/sdcard",
-                        DisplayName = "内部存储",
+                        DisplayName = L.Get("S0722"),
                         Detail = "/sdcard"
                     });
                 }
@@ -250,7 +250,7 @@ namespace AdbTools.FileBrowser
                     _rootWritable = rootWritable;
                     BuildRootsMenu();
                     if (!string.IsNullOrEmpty(loadError))
-                        SetStatus("部分外置卷读取失败：" + loadError, WarningStatusBrush);
+                        SetStatus(L.Get("S0723") + loadError, WarningStatusBrush);
                     NavigateTo(roots[0].Path);
                 }));
             });
@@ -360,7 +360,7 @@ namespace AdbTools.FileBrowser
                     Margin = new Thickness(6, 0, 0, 0),
                     Child = new TextBlock
                     {
-                        Text = canWrite ? "读写" : "只读",
+                        Text = canWrite ? L.Get("S0724") : L.Get("S0725"),
                         FontSize = 10.5,
                         Foreground = canWrite ? LocationWritableTextBrush : LocationReadOnlyTextBrush
                     }
@@ -396,7 +396,7 @@ namespace AdbTools.FileBrowser
         private void LoadDirectory(string path)
         {
             int gen = Interlocked.Increment(ref _generation);
-            SetBusy(true, "正在读取目录…");
+            SetBusy(true, L.Get("S0726"));
 
             StartBackground(() =>
             {
@@ -422,20 +422,20 @@ namespace AdbTools.FileBrowser
                     bool hasError = !string.IsNullOrEmpty(listError) && dirs.Count == 0;
                     // 目录为空或读取失败时在列表区域中央给出醒目空提示
                     emptyHint.Visibility = dirs.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-                    emptyHintText.Text = hasError ? "读取目录失败" : "此文件夹下没有子文件夹";
+                    emptyHintText.Text = hasError ? L.Get("S0671") : L.Get("S0170");
                     emptyHintText.Foreground = hasError ? ErrorStatusBrush : new SolidColorBrush(Color.FromRgb(0x9C, 0xA3, 0xAF));
 
                     if (hasError)
                     {
-                        SetStatus("读取目录失败：" + listError, ErrorStatusBrush);
+                        SetStatus(L.Get("S0727") + listError, ErrorStatusBrush);
                     }
                     else if (!_currentWritable)
                     {
-                        SetStatus("该目录只读，无法作为目标文件夹", WarningStatusBrush);
+                        SetStatus(L.Get("S0728"), WarningStatusBrush);
                     }
                     else
                     {
-                        SetStatus(dirs.Count > 0 ? "共 " + dirs.Count + " 个子文件夹" : "当前目录下没有子文件夹",
+                        SetStatus(dirs.Count > 0 ? L.Get("S0729") + " " + dirs.Count + " " + L.Get("S0730") : L.Get("S0731"),
                             NormalStatusBrush);
                     }
                 }));
@@ -465,7 +465,7 @@ namespace AdbTools.FileBrowser
             DeviceFileEntry chosen = dirsList.SelectedItem as DeviceFileEntry;
             chosenTargetText.Text = chosen != null && !string.IsNullOrEmpty(chosen.FullPath)
                 ? chosen.FullPath
-                : "（在列表里选定子文件夹后显示）";
+                : L.Get("S0732");
         }
 
         private void SetStatus(string text, Brush brush)
@@ -519,7 +519,7 @@ namespace AdbTools.FileBrowser
                     {
                         if (_closed) return;
                         SetBusy(false, null);
-                        SetStatus("读取失败：" + ex.Message, ErrorStatusBrush);
+                        SetStatus(L.Get("S1481") + ex.Message, ErrorStatusBrush);
                     }));
                 }
             })

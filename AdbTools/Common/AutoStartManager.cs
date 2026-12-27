@@ -81,7 +81,7 @@ namespace AdbTools.Common
                 {
                     if (key == null)
                     {
-                        error = "无法打开当前用户的启动项注册表键";
+                        error = L.Get("S1008");
                         return false;
                     }
 

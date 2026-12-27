@@ -21,7 +21,7 @@ namespace AdbTools.Windows
             this.releasePageUrl = releasePageUrl;
 
             string version = (tagName ?? string.Empty).Trim().TrimStart('v', 'V');
-            titleText.Text = "发现新版本 V" + version;
+            titleText.Text = L.Get("S0945") + version;
 
             // 没有发布页地址时隐藏链接，只保留纯说明文字
             releaseLink.IsEnabled = !string.IsNullOrEmpty(releasePageUrl);

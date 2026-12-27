@@ -22,6 +22,7 @@
     <Copyright>Copyright © 宏尘 (www.hcjike.com)</Copyright>
   </PropertyGroup>
   <ItemGroup>
+    <Reference Include="System.Configuration" />
     <Reference Include="System.IO.Compression" />
     <Reference Include="System.IO.Compression.FileSystem" />
     <Reference Include="Microsoft.CSharp" />
@@ -29,10 +30,14 @@
   <ItemGroup>
     <ApplicationDefinition Include="..\AdbToolsInstaller\App.xaml"><Link>App.xaml</Link></ApplicationDefinition>
     <Page Include="..\AdbToolsInstaller\MainWindow.xaml"><Link>MainWindow.xaml</Link></Page>
+    <Page Include="..\AdbToolsInstaller\resource\Lang\Strings.zh-CN.xaml"><Link>resource\Lang\Strings.zh-CN.xaml</Link></Page>
+    <Page Include="..\AdbToolsInstaller\resource\Lang\Strings.zh-TW.xaml"><Link>resource\Lang\Strings.zh-TW.xaml</Link></Page>
+    <Page Include="..\AdbToolsInstaller\resource\Lang\Strings.en-US.xaml"><Link>resource\Lang\Strings.en-US.xaml</Link></Page>
     <Compile Include="..\AdbToolsInstaller\App.xaml.cs"><Link>App.xaml.cs</Link></Compile>
     <Compile Include="..\AdbToolsInstaller\MainWindow.xaml.cs"><Link>MainWindow.xaml.cs</Link></Compile>
     <Compile Include="..\AdbToolsInstaller\InstallEngine.cs"><Link>InstallEngine.cs</Link></Compile>
     <Compile Include="..\AdbToolsInstaller\StandardLaunch.cs"><Link>StandardLaunch.cs</Link></Compile>
+    <Compile Include="..\AdbToolsInstaller\Localization\InstallerLocalization.cs"><Link>Localization\InstallerLocalization.cs</Link></Compile>
   </ItemGroup>
   <ItemGroup>
     <Resource Include="..\AdbToolsInstaller\appicon.ico"><Link>appicon.ico</Link></Resource>

@@ -26,39 +26,39 @@ namespace AdbTools.Common
         private static readonly Dictionary<string, string> InstallErrorMessages =
             new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
             {
-                { "INSTALL_FAILED_ALREADY_EXISTS", "应用已存在，当前未启用覆盖安装，请先卸载后再安装" },
-                { "INSTALL_FAILED_DUPLICATE_PACKAGE", "设备已存在相同包名的应用" },
-                { "INSTALL_FAILED_INVALID_APK", "APK 文件无效或已损坏" },
-                { "INSTALL_FAILED_INVALID_URI", "APK 路径无效，无法读取安装包" },
-                { "INSTALL_FAILED_INSUFFICIENT_STORAGE", "设备存储空间不足" },
-                { "INSTALL_FAILED_NO_MATCHING_ABIS", "设备 CPU 架构不支持该 APK" },
-                { "INSTALL_FAILED_CPU_ABI_INCOMPATIBLE", "设备 CPU 架构不支持该 APK" },
-                { "INSTALL_FAILED_UPDATE_INCOMPATIBLE", "同包名应用签名不一致，请先卸载原应用再安装" },
-                { "INSTALL_FAILED_SHARED_USER_INCOMPATIBLE", "共享用户签名不匹配，无法安装" },
-                { "INSTALL_FAILED_PERMISSION_MODEL_DOWNGRADE", "应用权限模型降级，无法覆盖安装，请先卸载原应用" },
-                { "INSTALL_FAILED_VERSION_DOWNGRADE", "安装版本低于设备已有版本，无法覆盖安装" },
-                { "INSTALL_FAILED_OLDER_SDK", "设备系统版本过低，不支持该应用" },
-                { "INSTALL_FAILED_NEWER_SDK", "应用与当前系统版本不兼容" },
-                { "INSTALL_FAILED_TEST_ONLY", "这是测试包，需要以测试模式安装或使用正式签名包" },
-                { "INSTALL_FAILED_ABORTED", "安装被设备或用户取消" },
-                { "INSTALL_FAILED_USER_RESTRICTED", "设备限制了安装，请在设备设置中允许通过 USB / 网络调试安装应用" },
-                { "INSTALL_FAILED_VERIFICATION_FAILURE", "设备应用验证失败，请检查设备安全设置或安装包来源" },
-                { "INSTALL_FAILED_VERIFICATION_TIMEOUT", "设备验证安装超时，请检查设备状态后重试" },
-                { "INSTALL_FAILED_MISSING_SHARED_LIBRARY", "应用依赖的共享库缺失" },
-                { "INSTALL_FAILED_MISSING_FEATURE", "设备缺少应用要求的功能" },
-                { "INSTALL_FAILED_CONFLICTING_PROVIDER", "应用声明的 Provider 与设备已有应用冲突" },
-                { "INSTALL_FAILED_PACKAGE_CHANGED", "应用包名与设备已有版本不一致" },
-                { "INSTALL_FAILED_UID_CHANGED", "同包名应用 UID 变化，请先卸载原应用" },
-                { "INSTALL_FAILED_DEXOPT", "设备优化应用失败，通常是空间不足或系统异常" },
-                { "INSTALL_FAILED_CONTAINER_ERROR", "设备无法写入应用存储位置" },
-                { "INSTALL_FAILED_INVALID_INSTALL_LOCATION", "安装位置无效" },
-                { "INSTALL_FAILED_MEDIA_UNAVAILABLE", "安装存储不可用" },
-                { "INSTALL_FAILED_INTERNAL_ERROR", "设备内部错误导致安装失败" },
-                { "INSTALL_FAILED_NO_SIGNATURE", "APK 未签名或签名信息无效" },
-                { "INSTALL_PARSE_FAILED_NO_CERTIFICATES", "APK 未签名或签名信息无效" },
-                { "INSTALL_PARSE_FAILED_INCONSISTENT_CERTIFICATES", "APK 签名与设备已有应用不一致" },
-                { "INSTALL_PARSE_FAILED_MANIFEST_MALFORMED", "APK 的 AndroidManifest 格式异常" },
-                { "INSTALL_PARSE_FAILED_NOT_APK", "文件不是有效的 APK" }
+                { "INSTALL_FAILED_ALREADY_EXISTS", L.Get("S1010") },
+                { "INSTALL_FAILED_DUPLICATE_PACKAGE", L.Get("S1011") },
+                { "INSTALL_FAILED_INVALID_APK", L.Get("S1012") },
+                { "INSTALL_FAILED_INVALID_URI", L.Get("S1013") },
+                { "INSTALL_FAILED_INSUFFICIENT_STORAGE", L.Get("S1014") },
+                { "INSTALL_FAILED_NO_MATCHING_ABIS", L.Get("S1015") },
+                { "INSTALL_FAILED_CPU_ABI_INCOMPATIBLE", L.Get("S1015") },
+                { "INSTALL_FAILED_UPDATE_INCOMPATIBLE", L.Get("S1016") },
+                { "INSTALL_FAILED_SHARED_USER_INCOMPATIBLE", L.Get("S1017") },
+                { "INSTALL_FAILED_PERMISSION_MODEL_DOWNGRADE", L.Get("S1018") },
+                { "INSTALL_FAILED_VERSION_DOWNGRADE", L.Get("S1019") },
+                { "INSTALL_FAILED_OLDER_SDK", L.Get("S1020") },
+                { "INSTALL_FAILED_NEWER_SDK", L.Get("S1021") },
+                { "INSTALL_FAILED_TEST_ONLY", L.Get("S1022") },
+                { "INSTALL_FAILED_ABORTED", L.Get("S1023") },
+                { "INSTALL_FAILED_USER_RESTRICTED", L.Get("S2548") },
+                { "INSTALL_FAILED_VERIFICATION_FAILURE", L.Get("S1024") },
+                { "INSTALL_FAILED_VERIFICATION_TIMEOUT", L.Get("S1025") },
+                { "INSTALL_FAILED_MISSING_SHARED_LIBRARY", L.Get("S1026") },
+                { "INSTALL_FAILED_MISSING_FEATURE", L.Get("S1027") },
+                { "INSTALL_FAILED_CONFLICTING_PROVIDER", L.Get("S1028") },
+                { "INSTALL_FAILED_PACKAGE_CHANGED", L.Get("S1029") },
+                { "INSTALL_FAILED_UID_CHANGED", L.Get("S1030") },
+                { "INSTALL_FAILED_DEXOPT", L.Get("S1031") },
+                { "INSTALL_FAILED_CONTAINER_ERROR", L.Get("S1032") },
+                { "INSTALL_FAILED_INVALID_INSTALL_LOCATION", L.Get("S1033") },
+                { "INSTALL_FAILED_MEDIA_UNAVAILABLE", L.Get("S1034") },
+                { "INSTALL_FAILED_INTERNAL_ERROR", L.Get("S1035") },
+                { "INSTALL_FAILED_NO_SIGNATURE", L.Get("S1036") },
+                { "INSTALL_PARSE_FAILED_NO_CERTIFICATES", L.Get("S1036") },
+                { "INSTALL_PARSE_FAILED_INCONSISTENT_CERTIFICATES", L.Get("S1037") },
+                { "INSTALL_PARSE_FAILED_MANIFEST_MALFORMED", L.Get("S1038") },
+                { "INSTALL_PARSE_FAILED_NOT_APK", L.Get("S1039") }
             };
 
         /// <summary>
@@ -66,21 +66,21 @@ namespace AdbTools.Common
         /// </summary>
         public static string DescribeInstallError(string error)
         {
-            if (string.IsNullOrWhiteSpace(error)) return "未知错误";
+            if (string.IsNullOrWhiteSpace(error)) return L.Get("S0916");
 
             string upper = error.ToUpperInvariant();
 
             if (upper.Contains("DEVICE OFFLINE") || upper.Contains("ERROR: CLOSED"))
             {
-                return "设备已断开或未响应，请重新连接后重试";
+                return L.Get("S1040");
             }
             if (upper.Contains("命令执行超时"))
             {
-                return "安装命令超时，设备端可能仍在处理，请稍后检查应用列表";
+                return L.Get("S1041");
             }
             if (upper.Contains("PERMISSION DENIED"))
             {
-                return "设备拒绝访问，请检查 USB / WiFi 调试授权或应用安装限制";
+                return L.Get("S2549");
             }
 
             string code = ExtractInstallErrorCode(error);
@@ -121,10 +121,10 @@ namespace AdbTools.Common
 
         private static string FirstLine(string text)
         {
-            if (string.IsNullOrWhiteSpace(text)) return "未知错误";
+            if (string.IsNullOrWhiteSpace(text)) return L.Get("S0916");
 
             string[] lines = text.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
-            return lines.Length == 0 ? "未知错误" : lines[0].Trim();
+            return lines.Length == 0 ? L.Get("S0916") : lines[0].Trim();
         }
 
         /// <summary>
@@ -321,6 +321,7 @@ namespace AdbTools.Common
             private static string _WINDOW_TOPMOST;
             private static string _COMMAND_TIMEOUT_SECONDS;
             private static string _APP_CACHE_RETENTION_DAYS;
+            private static string _LANGUAGE;
 
             /// <summary>配置读取失败只记一次日志，避免每次取值都刷同一条。</summary>
             private static bool _readErrorLogged;
@@ -581,6 +582,15 @@ namespace AdbTools.Common
                 }
                 set => SetValue("APP_CACHE_RETENTION_DAYS", value.ToString(),
                     v => _APP_CACHE_RETENTION_DAYS = v);
+            }
+
+            /// <summary>
+            /// 界面语言：auto（跟随系统，默认）/ zh-CN / zh-TW / en-US，下次启动沿用。
+            /// </summary>
+            public static string LANGUAGE
+            {
+                get => GetString(ref _LANGUAGE, "LANGUAGE", "auto");
+                set => SetValue("LANGUAGE", value, v => _LANGUAGE = v);
             }
 
             /// <summary>合法的缓存保留期限档位（天）</summary>

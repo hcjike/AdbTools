@@ -2,7 +2,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:customcontrol="clr-namespace:AdbTools.CustomControl"
-        Title="命令台" Width="840" Height="680" MinWidth="840" MinHeight="680"
+        Title="{DynamicResource S0314}" Width="840" Height="680" MinWidth="840" MinHeight="680"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         ResizeMode="CanResize" WindowStartupLocation="CenterScreen"
         FontSize="13" UseLayoutRounding="True"
@@ -158,6 +158,42 @@
             内容可用宽度随控件宽度增长；其余外观仍沿用全局样式与下拉卡片。
         -->
         <Style x:Key="CommandComboBox" TargetType="ComboBox" BasedOn="{StaticResource UserComboBox}">
+            <!-- deviceBox 等有自定义项模板（换行 + 完整 ToolTip），下拉项沿用各自的 ContentTemplate -->
+            <Setter Property="ItemContainerStyle">
+                <Setter.Value>
+                    <Style TargetType="ComboBoxItem">
+                        <Setter Property="Cursor" Value="Hand"/>
+                        <Setter Property="Height" Value="auto"/>
+                        <Setter Property="MinHeight" Value="25"/>
+                        <Setter Property="Template">
+                            <Setter.Value>
+                                <ControlTemplate TargetType="ComboBoxItem">
+                                    <Grid>
+                                        <Border x:Name="_borderbg" Background="Transparent" CornerRadius="4" Margin="2" IsHitTestVisible="False"/>
+                                        <ContentPresenter Margin="12,6,12,6" HorizontalAlignment="Stretch" VerticalAlignment="Center"
+                                                          Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"/>
+                                        <Border x:Name="_border" Background="White" Opacity="0" IsHitTestVisible="False"/>
+                                    </Grid>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsSelected" Value="true">
+                                            <Setter TargetName="_borderbg" Property="Background" Value="#FFEFF6FF"/>
+                                            <Setter Property="Foreground" Value="#FF2A9FFF"/>
+                                        </Trigger>
+                                        <MultiTrigger>
+                                            <MultiTrigger.Conditions>
+                                                <Condition Property="IsSelected" Value="false"/>
+                                                <Condition Property="IsMouseOver" Value="true"/>
+                                            </MultiTrigger.Conditions>
+                                            <Setter TargetName="_borderbg" Property="Background" Value="#FFEFF6FF"/>
+                                            <Setter Property="Foreground" Value="#FF2A9FFF"/>
+                                        </MultiTrigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
+                    </Style>
+                </Setter.Value>
+            </Setter>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ComboBox">
@@ -274,21 +310,21 @@
                             </Border>
                         </Grid>
                         <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="10,0,32,0">
-                            <TextBlock Style="{StaticResource TitleBarTextStyle}" Text="命令台"/>
+                            <TextBlock Style="{StaticResource TitleBarTextStyle}" Text="{DynamicResource S0314}"/>
                             <TextBlock x:Name="subtitleText" Style="{StaticResource TitleBarSubTextStyle}"/>
                         </StackPanel>
                         <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                            <Button x:Name="windowMinButton" Style="{StaticResource WindowMinButton}" ToolTip="最小化">
+                            <Button x:Name="windowMinButton" Style="{StaticResource WindowMinButton}" ToolTip="{DynamicResource S0021}">
                                 <Path Style="{StaticResource WindowIconMinimize}"/>
                             </Button>
-                            <Button x:Name="windowMaxButton" Style="{StaticResource WindowMaxButton}" Margin="2,0,0,0" ToolTip="最大化">
+                            <Button x:Name="windowMaxButton" Style="{StaticResource WindowMaxButton}" Margin="2,0,0,0" ToolTip="{DynamicResource S0022}">
                                 <Grid Width="12" Height="12">
                                     <Path x:Name="maximizeIcon" Style="{StaticResource WindowIconMaximize}"/>
                                     <Path x:Name="restoreIcon" Style="{StaticResource WindowIconRestore}" Visibility="Collapsed"/>
                                 </Grid>
                             </Button>
                             <Button x:Name="windowCloseButton" Style="{StaticResource WindowCloseButton}"
-                                    Margin="2,0,0,0" ToolTip="关闭">
+                                    Margin="2,0,0,0" ToolTip="{DynamicResource S0023}">
                                 <Path Style="{StaticResource WindowIconClose}"/>
                             </Button>
                         </StackPanel>
@@ -318,22 +354,22 @@
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
 
-                        <TextBlock Grid.Column="0" Text="方式" FontSize="12" Foreground="#FF374151"
+                        <TextBlock Grid.Column="0" Text="{DynamicResource S0315}" FontSize="12" Foreground="#FF374151"
                                    VerticalAlignment="Center" Margin="0,0,8,0"/>
                         <ComboBox x:Name="modeBox" Grid.Column="1" Height="30"
                                   Style="{StaticResource CommandComboBox}" IsEditable="False"
-                                  ToolTip="设备 shell：按选中的设备补 -s 与 shell；adb 命令：自动加 -s，命令本身自己写；纯 adb 指令：只补 adb 路径、不加 -s，命令原样执行"
+                                  ToolTip="{DynamicResource S0316}"
                                   SelectionChanged="Mode_SelectionChanged">
-                            <ComboBoxItem Content="设备 shell" Tag="shell"/>
-                            <ComboBoxItem Content="adb 命令" Tag="adb"/>
-                            <ComboBoxItem Content="纯 adb 指令" Tag="raw"/>
+                            <ComboBoxItem Content="{DynamicResource S0317}" Tag="shell"/>
+                            <ComboBoxItem Content="{DynamicResource S0318}" Tag="adb"/>
+                            <ComboBoxItem Content="{DynamicResource S0319}" Tag="raw"/>
                         </ComboBox>
 
-                        <TextBlock x:Name="deviceLabel" Grid.Column="2" Text="设备" FontSize="12"
+                        <TextBlock x:Name="deviceLabel" Grid.Column="2" Text="{DynamicResource S0320}" FontSize="12"
                                    Foreground="#FF374151" VerticalAlignment="Center" Margin="14,0,8,0"/>
                         <ComboBox x:Name="deviceBox" Grid.Column="3" Height="30"
                                   Style="{StaticResource CommandComboBox}" IsEditable="False"
-                                  ToolTip="设备 shell 与 adb 命令会用它补 -s；默认是打开窗口时的当前设备，纯 adb 指令不参与">
+                                  ToolTip="{DynamicResource S0321}">
                             <ComboBox.ItemTemplate>
                                 <!-- 展开列表里完整显示：一行放不下自动换行，选中态由下拉框模板统一省略 -->
                                 <DataTemplate>
@@ -346,17 +382,17 @@
 
                         <StackPanel Grid.Column="4" Orientation="Horizontal" VerticalAlignment="Center"
                                     Margin="14,0,0,0">
-                            <TextBlock Text="超时" FontSize="12" Foreground="#FF374151"
+                            <TextBlock Text="{DynamicResource S0322}" FontSize="12" Foreground="#FF374151"
                                        VerticalAlignment="Center" Margin="0,0,8,0"/>
-                            <ComboBox x:Name="timeoutBox" Width="110" Height="30"
+                            <ComboBox x:Name="timeoutBox" Width="150" Height="30"
                                       Style="{StaticResource CommandComboBox}" IsEditable="False"
-                                      ToolTip="命令最长执行时间，超时后进程会被结束；选择会保存到全局配置，下次打开沿用"
+                                      ToolTip="{DynamicResource S0323}"
                                       SelectionChanged="Timeout_SelectionChanged">
-                                <ComboBoxItem Content="10 秒" Tag="10"/>
-                                <ComboBoxItem Content="30 秒" Tag="30"/>
-                                <ComboBoxItem Content="60 秒" Tag="60" IsSelected="True"/>
-                                <ComboBoxItem Content="120 秒" Tag="120"/>
-                                <ComboBoxItem Content="300 秒" Tag="300"/>
+                                <ComboBoxItem Content="{DynamicResource S0324}" Tag="10"/>
+                                <ComboBoxItem Content="{DynamicResource S0325}" Tag="30"/>
+                                <ComboBoxItem Content="{DynamicResource S0326}" Tag="60" IsSelected="True"/>
+                                <ComboBoxItem Content="{DynamicResource S0327}" Tag="120"/>
+                                <ComboBoxItem Content="{DynamicResource S0328}" Tag="300"/>
                             </ComboBox>
                         </StackPanel>
                     </Grid>
@@ -372,17 +408,17 @@
                         </Grid.RowDefinitions>
 
                         <Grid Grid.Row="0" Margin="0,0,0,6">
-                            <TextBlock Text="命令" FontSize="12" Foreground="#FF374151"
+                            <TextBlock Text="{DynamicResource S0329}" FontSize="12" Foreground="#FF374151"
                                        VerticalAlignment="Center"/>
                             <Button x:Name="presetButton" HorizontalAlignment="Right" Height="26"
                                     Style="{StaticResource UserButtonStyle}"
                                     Background="#FFE3EDFF" Foreground="#FF1D4ED8" Padding="9,0,7,0"
-                                    ToolTip="常用命令：展开后选一条填进输入框，填完仍可改参数"
+                                    ToolTip="{DynamicResource S0330}"
                                     Click="PresetButton_Click">
                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                     <Path Style="{StaticResource MenuIconInlinePath}" Data="{StaticResource IconCode}"
                                           Margin="0,0,6,0" VerticalAlignment="Center"/>
-                                    <TextBlock Text="常用命令" VerticalAlignment="Center"/>
+                                    <TextBlock Text="{DynamicResource S0331}" VerticalAlignment="Center"/>
                                     <Path Data="M0,2 L4,6 L8,2" Stroke="#FF1D4ED8" StrokeThickness="1.4"
                                           StrokeStartLineCap="Round" StrokeEndLineCap="Round"
                                           Margin="6,1,0,0" VerticalAlignment="Center"/>
@@ -392,7 +428,7 @@
 
                         <TextBox x:Name="inputBox" Grid.Row="1" Height="76"
                                  Style="{StaticResource CommandInputBox}"
-                                 ToolTip="Ctrl+Enter 执行；Alt+↑ / Alt+↓ 切换历史；多条命令每行一条，按顺序执行"/>
+                                 ToolTip="{DynamicResource S0332}"/>
                     </Grid>
 
                     <!-- 常用命令弹层：竖向列表，条目多时滚动；每条都标注执行方式 -->
@@ -412,9 +448,9 @@
                                         <Border Width="3" Height="18" CornerRadius="1.5"
                                                 Background="#FF2A9FFF" VerticalAlignment="Center"/>
                                         <StackPanel Grid.Column="1" Margin="9,0,0,0">
-                                            <TextBlock Text="常用命令" FontSize="13.5" FontWeight="SemiBold"
+                                            <TextBlock Text="{DynamicResource S0331}" FontSize="13.5" FontWeight="SemiBold"
                                                        Foreground="#FF111827"/>
-                                            <TextBlock Text="选中后填进输入框，可继续改参数再执行"
+                                            <TextBlock Text="{DynamicResource S0333}"
                                                        FontSize="11.5" Foreground="#FF4B5563" Margin="0,2,0,0"/>
                                         </StackPanel>
                                     </Grid>
@@ -429,13 +465,13 @@
                                         <Rectangle Height="1" Fill="#FFD6DEE8" Margin="8,2,8,0"/>
                                         <Button x:Name="presetAddButton" Margin="10,6,10,8" Height="28"
                                                 Style="{StaticResource PresetAddButtonStyle}"
-                                                ToolTip="自定义命令保存在全局配置里，重启程序、换设备都还在"
+                                                ToolTip="{DynamicResource S0334}"
                                                 Click="PresetAdd_Click">
                                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                                 <Path Style="{StaticResource MenuIconInlinePath}"
                                                       Data="{StaticResource IconPlusInline}"
                                                       Margin="0,0,5,0" VerticalAlignment="Center"/>
-                                                <TextBlock Text="新建自定义指令" VerticalAlignment="Center"/>
+                                                <TextBlock Text="{DynamicResource S0335}" VerticalAlignment="Center"/>
                                             </StackPanel>
                                         </Button>
                                     </StackPanel>
@@ -452,13 +488,13 @@
                                             <Button x:Name="presetBackButton" HorizontalAlignment="Left"
                                                     Height="24" Padding="7,0,9,0"
                                                     Style="{StaticResource PresetBackButtonStyle}"
-                                                    ToolTip="回到常用命令分组" Click="PresetBack_Click">
+                                                    ToolTip="{DynamicResource S0336}" Click="PresetBack_Click">
                                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                                     <Path Data="M7,2 L3,6 L7,10" Stroke="#FF1D4ED8"
                                                           StrokeThickness="1.6" StrokeStartLineCap="Round"
                                                           StrokeEndLineCap="Round" Margin="0,0,4,0"
                                                           VerticalAlignment="Center"/>
-                                                    <TextBlock Text="返回" FontSize="11.5" FontWeight="SemiBold"
+                                                    <TextBlock Text="{DynamicResource S0337}" FontSize="11.5" FontWeight="SemiBold"
                                                                VerticalAlignment="Center"/>
                                                 </StackPanel>
                                             </Button>
@@ -478,12 +514,12 @@
                                                     HorizontalAlignment="Right" Height="24" Padding="8,0"
                                                     Style="{StaticResource PresetAddButtonStyle}"
                                                     Visibility="Collapsed"
-                                                    ToolTip="新增一条自定义指令" Click="PresetAdd_Click">
+                                                    ToolTip="{DynamicResource S0338}" Click="PresetAdd_Click">
                                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                                     <Path Style="{StaticResource MenuIconInlinePath}"
                                                           Data="{StaticResource IconPlusInline}"
                                                           Margin="0,0,4,0" VerticalAlignment="Center"/>
-                                                    <TextBlock Text="新建" FontSize="11.5"
+                                                    <TextBlock Text="{DynamicResource S0339}" FontSize="11.5"
                                                                VerticalAlignment="Center"/>
                                                 </StackPanel>
                                             </Button>
@@ -501,33 +537,33 @@
                                     <!-- 编辑视图：新建与修改共用，藏在同一个弹层里，不再另开窗口 -->
                                     <StackPanel x:Name="presetEditorView" Visibility="Collapsed"
                                                 Margin="10,6,10,8">
-                                        <TextBlock x:Name="presetEditorTitle" Text="新建自定义指令"
+                                        <TextBlock x:Name="presetEditorTitle" Text="{DynamicResource S0335}"
                                                    FontSize="13" FontWeight="SemiBold" Foreground="#FF1F2937"/>
-                                        <TextBlock Text="名称" FontSize="11.5" Foreground="#FF4B5563"
+                                        <TextBlock Text="{DynamicResource S0064}" FontSize="11.5" Foreground="#FF4B5563"
                                                    Margin="0,8,0,4"/>
                                         <TextBox x:Name="presetNameBox" Height="30" MaxLength="24"
                                                  Style="{StaticResource PresetFieldBox}" AcceptsReturn="False"
-                                                 ToolTip="留空时自动取命令首行"/>
-                                        <TextBlock Text="命令" FontSize="11.5" Foreground="#FF4B5563"
+                                                 ToolTip="{DynamicResource S0340}"/>
+                                        <TextBlock Text="{DynamicResource S0329}" FontSize="11.5" Foreground="#FF4B5563"
                                                    Margin="0,8,0,4"/>
                                         <TextBox x:Name="presetCommandBox" Height="76" Padding="9,5"
                                                  Style="{StaticResource CommandInputBox}"
-                                                 ToolTip="一条命令一行；选中后整段填进输入框，执行前还可以改"/>
-                                        <TextBlock Text="方式" FontSize="11.5" Foreground="#FF4B5563"
+                                                 ToolTip="{DynamicResource S0341}"/>
+                                        <TextBlock Text="{DynamicResource S0315}" FontSize="11.5" Foreground="#FF4B5563"
                                                    Margin="0,8,0,4"/>
                                         <ComboBox x:Name="presetModeBox" Height="30" IsEditable="False"
                                                   Style="{StaticResource CommandComboBox}"
-                                                  ToolTip="决定这条命令怎么拼：设备 shell / adb 命令（自动补 -s）/ 纯 adb 指令（只补 adb 路径、不加 -s）">
-                                            <ComboBoxItem Content="设备 shell" Tag="shell"/>
-                                            <ComboBoxItem Content="adb 命令" Tag="adb"/>
-                                            <ComboBoxItem Content="纯 adb 指令" Tag="raw"/>
+                                                  ToolTip="{DynamicResource S0342}">
+                                            <ComboBoxItem Content="{DynamicResource S0317}" Tag="shell"/>
+                                            <ComboBoxItem Content="{DynamicResource S0318}" Tag="adb"/>
+                                            <ComboBoxItem Content="{DynamicResource S0319}" Tag="raw"/>
                                         </ComboBox>
                                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right"
                                                     Margin="0,10,0,0">
-                                            <Button Content="取消" Height="26" Padding="12,0"
+                                            <Button Content="{DynamicResource S0009}" Height="26" Padding="12,0"
                                                     Style="{StaticResource UserSecondaryButtonStyle}"
                                                     Click="PresetCancel_Click"/>
-                                            <Button Content="保存" Height="26" Padding="14,0" Margin="8,0,0,0"
+                                            <Button Content="{DynamicResource S0343}" Height="26" Padding="14,0" Margin="8,0,0,0"
                                                     Style="{StaticResource UserButtonStyle}"
                                                     Background="#FF10B981" Foreground="White"
                                                     Click="PresetSave_Click"/>
@@ -548,31 +584,31 @@
                                 <StackPanel Orientation="Horizontal">
                                     <Path Style="{StaticResource MenuIconInlinePath}" Data="{StaticResource IconPlay}"
                                           Margin="0,0,6,0" VerticalAlignment="Center"/>
-                                    <TextBlock Text="执行" VerticalAlignment="Center"/>
+                                    <TextBlock Text="{DynamicResource S0344}" VerticalAlignment="Center"/>
                                 </StackPanel>
                             </Button>
                             <Button x:Name="stopButton" Height="32" Padding="18,0" Margin="8,0,0,0"
                                     Style="{StaticResource UserButtonStyle}"
                                     Background="#FFDC2626" Foreground="White"
                                     IsEnabled="False" Click="Stop_Click"
-                                    ToolTip="结束当前命令并终止进程">
+                                    ToolTip="{DynamicResource S0345}">
                                 <StackPanel Orientation="Horizontal">
                                     <Path Style="{StaticResource MenuIconInlinePath}" Data="{StaticResource IconStop}"
                                           Margin="0,0,6,0" VerticalAlignment="Center"/>
-                                    <TextBlock Text="停止" VerticalAlignment="Center"/>
+                                    <TextBlock Text="{DynamicResource S0346}" VerticalAlignment="Center"/>
                                 </StackPanel>
                             </Button>
                         </StackPanel>
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                             <Button Height="32"
                                     Style="{StaticResource ClearOutputButtonStyle}"
-                                    ToolTip="清空下方输出，不影响设备" Click="ClearOutput_Click">
-                                <TextBlock Text="清空输出" VerticalAlignment="Center"/>
+                                    ToolTip="{DynamicResource S0347}" Click="ClearOutput_Click">
+                                <TextBlock Text="{DynamicResource S0348}" VerticalAlignment="Center"/>
                             </Button>
                             <Button Height="32" Margin="8,0,0,0"
                                     Style="{StaticResource CopyOutputButtonStyle}"
-                                    ToolTip="复制当前输出到剪贴板" Click="CopyOutput_Click">
-                                <TextBlock Text="复制输出" VerticalAlignment="Center"/>
+                                    ToolTip="{DynamicResource S0349}" Click="CopyOutput_Click">
+                                <TextBlock Text="{DynamicResource S0350}" VerticalAlignment="Center"/>
                             </Button>
                         </StackPanel>
                     </Grid>
@@ -590,8 +626,7 @@
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
-                        <TextBlock x:Name="statusText" Grid.Column="0" FontSize="12" Foreground="#FF6B7280"
-                                   TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                        <TextBlock TextWrapping="Wrap" x:Name="statusText" Grid.Column="0" FontSize="12" Foreground="#FF6B7280" VerticalAlignment="Center"/>
                         <TextBlock x:Name="elapsedText" Grid.Column="1" FontSize="12" Foreground="#FF6B7280"
                                    VerticalAlignment="Center" Margin="10,0,0,0"/>
                     </Grid>

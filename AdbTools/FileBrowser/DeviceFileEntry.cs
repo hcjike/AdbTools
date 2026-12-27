@@ -139,8 +139,8 @@ namespace AdbTools.FileBrowser
             get
             {
                 if (TypeTextOverride != null) return TypeTextOverride;
-                if (IsLink) return "链接";
-                return IsDirectory ? "文件夹" : "文件";
+                if (IsLink) return L.Get("S1046");
+                return IsDirectory ? L.Get("S0069") : L.Get("S0694");
             }
         }
 

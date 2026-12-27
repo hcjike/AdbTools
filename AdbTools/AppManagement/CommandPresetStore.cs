@@ -111,7 +111,7 @@ namespace AdbTools
                 if (trimmed.Length == 0) continue;
                 return trimmed.Length > 20 ? trimmed.Substring(0, 20) : trimmed;
             }
-            return "自定义命令";
+            return L.Get("S0995");
         }
     }
 }

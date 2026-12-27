@@ -36,7 +36,7 @@ namespace AdbTools.Windows
         /// <summary>访问方向：连接从哪一侧进入，最终转到哪一侧的服务。</summary>
         public string DirectionText
         {
-            get { return IsReverse ? "设备访问电脑" : "电脑访问设备"; }
+            get { return IsReverse ? L.Get("S0926") : L.Get("S0927"); }
         }
 
         /// <summary>访问方向箭头：正向左到右，反向右到左；建立连接后通信本身是双向的。</summary>
@@ -48,12 +48,12 @@ namespace AdbTools.Windows
         /// <summary>两端角色：监听入口由 adb 占用，目标服务是已经启动的应用。</summary>
         public string HostRoleText
         {
-            get { return IsReverse ? "电脑端 · 目标服务" : "电脑端 · 访问入口"; }
+            get { return IsReverse ? L.Get("S0928") : L.Get("S0929"); }
         }
 
         public string DeviceRoleText
         {
-            get { return IsReverse ? "设备端 · 访问入口" : "设备端 · 目标服务"; }
+            get { return IsReverse ? L.Get("S0930") : L.Get("S0931"); }
         }
 
         public Brush HostChipBackground { get { return IsReverse ? TargetChipBrush : SourceChipBrush; } }
@@ -112,12 +112,12 @@ namespace AdbTools.Windows
 
             string name = string.IsNullOrWhiteSpace(deviceName) ? serial : deviceName;
             subtitleText.Text = name;
-            Title = "端口转发 - " + name;
+            Title = L.Get("S0932") + " " + name;
 
             forwardList.ItemsSource = _entries;
 
-            directionBox.Items.Add(new ComboBoxItem { Content = "正向 forward：电脑访问入口 → 设备目标服务", Tag = false });
-            directionBox.Items.Add(new ComboBoxItem { Content = "反向 reverse：设备访问入口 → 电脑目标服务", Tag = true });
+            directionBox.Items.Add(new ComboBoxItem { Content = L.Get("S0933"), Tag = false });
+            directionBox.Items.Add(new ComboBoxItem { Content = L.Get("S0934"), Tag = true });
             BuildDeviceModes();
             directionBox.SelectedIndex = 0;
             UpdateFormatHint();
@@ -201,7 +201,7 @@ namespace AdbTools.Windows
             if (_busy) return;
             _busy = true;
             refreshButton.IsEnabled = false;
-            SetStatus("正在读取转发列表…", NormalBrush);
+            SetStatus(L.Get("S0935"), NormalBrush);
 
             CmdExecutor.ExecuteCommandAndReturnAsync(Command("forward --list"),
                 forwardResult =>
@@ -216,7 +216,7 @@ namespace AdbTools.Windows
                             refreshButton.IsEnabled = true;
 
                             Render(entries);
-                            SetStatus(entries.Count == 0 ? "暂无端口转发" : "共 " + entries.Count + " 条转发", NormalBrush);
+                            SetStatus(entries.Count == 0 ? L.Get("S0589") : L.Get("S0729") + " " + entries.Count + " " + L.Get("S0936"), NormalBrush);
                         },
                         err =>
                         {
@@ -224,7 +224,7 @@ namespace AdbTools.Windows
                             _busy = false;
                             refreshButton.IsEnabled = true;
                             Render(entries);
-                            SetStatus("读取反向转发失败：" + FirstLine(err), ErrorBrush);
+                            SetStatus(L.Get("S0937") + FirstLine(err), ErrorBrush);
                             return true;
                         });
                 },
@@ -232,7 +232,7 @@ namespace AdbTools.Windows
                 {
                     _busy = false;
                     refreshButton.IsEnabled = true;
-                    SetStatus("读取转发列表失败：" + FirstLine(err), ErrorBrush);
+                    SetStatus(L.Get("S0938") + FirstLine(err), ErrorBrush);
                     return true;
                 });
         }
@@ -247,7 +247,7 @@ namespace AdbTools.Windows
 
             emptyHint.Visibility = _entries.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
             clearAllButton.IsEnabled = _entries.Count > 0;
-            listCountText.Text = _entries.Count + " 条";
+            listCountText.Text = _entries.Count + " " + L.Get("S0939");
         }
 
         /// <summary>
@@ -293,8 +293,8 @@ namespace AdbTools.Windows
             }
             deviceModeBox.IsEnabled = !isReverse;
             deviceModeBox.ToolTip = isReverse
-                ? "反向转发只支持 tcp: 端口"
-                : "设备端类型：展开后把鼠标停在选项上可以看每种类型的说明";
+                ? L.Get("S2484")
+                : L.Get("S2485");
 
             UpdateDeviceInputMode();
         }
@@ -308,36 +308,36 @@ namespace AdbTools.Windows
             {
                 Content = "tcp:",
                 Tag = ModeTcp,
-                ToolTip = "最常用：右侧填设备上服务监听的端口号（1 ~ 65535），例如 9000。\r\n"
-                    + "对应 adb forward tcp:8080 tcp:9000。"
+                ToolTip = L.Get("S2486")
+                    + L.Get("S2487")
             });
             deviceModeBox.Items.Add(new ComboBoxItem
             {
                 Content = "localabstract:",
                 Tag = "localabstract",
-                ToolTip = "应用内的抽象 Unix 套接字：右侧填名称，例如某个 App 自己监听的 socket 名。\r\n"
-                    + "不含路径，也不需要写前缀。"
+                ToolTip = L.Get("S2488")
+                    + L.Get("S2489")
             });
             deviceModeBox.Items.Add(new ComboBoxItem
             {
                 Content = "localreserved:",
                 Tag = "localreserved",
-                ToolTip = "保留的 Unix 套接字名称，主要在系统组件调试里用到：右侧填名称。\r\n"
-                    + "不确定时优先用 tcp: 或 localabstract:。"
+                ToolTip = L.Get("S2490")
+                    + L.Get("S2491")
             });
             deviceModeBox.Items.Add(new ComboBoxItem
             {
                 Content = "localfilesystem:",
                 Tag = "localfilesystem",
-                ToolTip = "文件系统里的 Unix 套接字：右侧填套接字名称（不是完整路径）。\r\n"
-                    + "常见于 /dev/socket 下由系统创建的服务。"
+                ToolTip = L.Get("S2492")
+                    + L.Get("S2581")
             });
             deviceModeBox.Items.Add(new ComboBoxItem
             {
                 Content = "dev:",
                 Tag = "dev",
-                ToolTip = "直接指定设备节点路径：右侧填 /dev/ 下的路径，例如 /dev/socket/xxx。\r\n"
-                    + "较少使用，需要确认设备上确实存在该节点。"
+                ToolTip = L.Get("S2582")
+                    + L.Get("S2493")
             });
             deviceModeBox.SelectedIndex = 0;
         }
@@ -369,8 +369,8 @@ namespace AdbTools.Windows
             bool tcp = IsReverseSelected() || IsTcpMode();
             deviceTargetInput.MaxLength = tcp ? 5 : 64;
             deviceTargetInput.ToolTip = tcp
-                ? "只填端口号（1 ~ 65535），不用写 tcp: 前缀"
-                : "填名称或路径，不用写前缀；类型由左侧下拉决定";
+                ? L.Get("S2494")
+                : L.Get("S2495");
 
             if (tcp)
             {
@@ -396,14 +396,14 @@ namespace AdbTools.Windows
             if (formatHint == null) return;
 
             bool isReverse = IsReverseSelected();
-            hostPortLabel.Text = isReverse ? "电脑端目标端口" : "电脑端监听端口";
-            deviceTargetLabel.Text = isReverse ? "设备端监听端口" : "设备端目标端口";
+            hostPortLabel.Text = isReverse ? L.Get("S2496") : L.Get("S0593");
+            deviceTargetLabel.Text = isReverse ? L.Get("S2497") : L.Get("S0594");
             formatHint.Text = isReverse
-                ? "设备端填空闲端口（adb 在设备上监听），电脑端填已启动服务的端口。\r\n"
-                  + "访问方向：设备 9000 → 电脑 8080；adb reverse tcp:9000 tcp:8080\r\n"
-                  + "设备端填已占用端口会报 Address already in use。"
-                : "电脑端填空闲端口（adb 在电脑上监听），设备端填已启动服务的端口。\r\n"
-                  + "访问方向：电脑 8080 → 设备 9000；adb forward tcp:8080 tcp:9000";
+                ? L.Get("S2498")
+                  + L.Get("S2499")
+                  + L.Get("S2500")
+                : L.Get("S2501")
+                  + L.Get("S2502");
         }
 
         private bool IsReverseSelected()
@@ -419,7 +419,7 @@ namespace AdbTools.Windows
             int hostPort;
             bool hostOk = FormField.Check(hostPortInput,
                 int.TryParse((hostPortInput.Text ?? string.Empty).Trim(), out hostPort) && hostPort > 0 && hostPort <= 65535,
-                "端口必须是 1 ~ 65535 之间的整数");
+                L.Get("S2503"));
 
             string deviceValue = (deviceTargetInput.Text ?? string.Empty).Trim();
             bool isReverse = IsReverseSelected();
@@ -434,14 +434,14 @@ namespace AdbTools.Windows
                     && int.TryParse(deviceValue, out devicePort)
                     && devicePort > 0 && devicePort <= 65535;
                 deviceSpec = "tcp:" + deviceValue;
-                FormField.Check(deviceTargetInput, deviceOk, "端口必须是 1 ~ 65535 之间的整数");
+                FormField.Check(deviceTargetInput, deviceOk, L.Get("S2503"));
             }
             else
             {
                 // local* / dev 只填名称或路径，前缀由下拉拼上去
                 deviceOk = deviceValue.Length > 0 && deviceValue.IndexOf(':') < 0;
                 deviceSpec = mode + ":" + deviceValue;
-                FormField.Check(deviceTargetInput, deviceOk, "名称或路径不能为空，也不要带 “:” 前缀");
+                FormField.Check(deviceTargetInput, deviceOk, L.Get("S2504"));
             }
 
             if (!hostOk || !deviceOk)
@@ -456,7 +456,7 @@ namespace AdbTools.Windows
 
             _busy = true;
             addButton.IsEnabled = false;
-            SetStatus("正在添加转发…", NormalBrush);
+            SetStatus(L.Get("S2505"), NormalBrush);
 
             CmdExecutor.ExecuteCommandAndReturnAsync(command,
                 result =>
@@ -467,18 +467,18 @@ namespace AdbTools.Windows
                     if (result.IndexOf("error", StringComparison.OrdinalIgnoreCase) >= 0
                         || result.IndexOf("cannot", StringComparison.OrdinalIgnoreCase) >= 0)
                     {
-                        SetStatus("添加失败：" + FirstLine(result), ErrorBrush);
+                        SetStatus(L.Get("S2506") + FirstLine(result), ErrorBrush);
                         return;
                     }
 
-                    SetStatus("已添加转发", OkBrush);
+                    SetStatus(L.Get("S2507"), OkBrush);
                     LoadAsync();
                 },
                 err =>
                 {
                     _busy = false;
                     addButton.IsEnabled = true;
-                    SetStatus("添加失败：" + FirstLine(err), ErrorBrush);
+                    SetStatus(L.Get("S2506") + FirstLine(err), ErrorBrush);
                     return true;
                 });
         }
@@ -554,7 +554,7 @@ namespace AdbTools.Windows
         {
             _busy = true;
             clearAllButton.IsEnabled = false;
-            SetStatus("正在删除转发…", NormalBrush);
+            SetStatus(L.Get("S2508"), NormalBrush);
 
             string command = Command((entry.IsReverse ? "reverse --remove " : "forward --remove ") + entry.RemoveKey);
             CmdExecutor.ExecuteCommandAndReturnAsync(command,
@@ -566,18 +566,18 @@ namespace AdbTools.Windows
                     if (result.IndexOf("error", StringComparison.OrdinalIgnoreCase) >= 0
                         || result.IndexOf("cannot", StringComparison.OrdinalIgnoreCase) >= 0)
                     {
-                        SetStatus("删除失败：" + FirstLine(result), ErrorBrush);
+                        SetStatus(L.Get("S2509") + FirstLine(result), ErrorBrush);
                         return;
                     }
 
-                    SetStatus("已删除转发", OkBrush);
+                    SetStatus(L.Get("S2510"), OkBrush);
                     LoadAsync();
                 },
                 err =>
                 {
                     _busy = false;
                     clearAllButton.IsEnabled = true;
-                    SetStatus("删除失败：" + FirstLine(err), ErrorBrush);
+                    SetStatus(L.Get("S2509") + FirstLine(err), ErrorBrush);
                     return true;
                 });
         }
@@ -586,8 +586,8 @@ namespace AdbTools.Windows
         {
             if (_busy || _entries.Count == 0) return;
 
-            if (!Dialogs.Confirm("确定要删除该设备的全部 " + _entries.Count + " 条端口转发吗？",
-                "提示", this, "全部清除", icon: MessageBoxImage.Warning))
+            if (!Dialogs.Confirm(L.Get("S2511") + " " + _entries.Count + " " + L.Get("S2512"),
+                L.Get("S0007"), this, L.Get("S0598"), icon: MessageBoxImage.Warning))
             {
                 return;
             }
@@ -600,20 +600,20 @@ namespace AdbTools.Windows
 
             _busy = true;
             clearAllButton.IsEnabled = false;
-            SetStatus("正在删除全部转发…", NormalBrush);
+            SetStatus(L.Get("S2513"), NormalBrush);
 
             CmdExecutor.ExecuteCommandAndReturnAsync(list.ToArray(),
                 result =>
                 {
                     _busy = false;
-                    SetStatus("已清除全部转发", OkBrush);
+                    SetStatus(L.Get("S2514"), OkBrush);
                     LoadAsync();
                 },
                 err =>
                 {
                     _busy = false;
                     clearAllButton.IsEnabled = true;
-                    SetStatus("清除失败：" + FirstLine(err), ErrorBrush);
+                    SetStatus(L.Get("S2515") + FirstLine(err), ErrorBrush);
                     return true;
                 });
         }
@@ -631,7 +631,7 @@ namespace AdbTools.Windows
 
         private static string FirstLine(string text)
         {
-            if (string.IsNullOrWhiteSpace(text)) return "未知错误";
+            if (string.IsNullOrWhiteSpace(text)) return L.Get("S0916");
 
             foreach (string raw in text.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
             {

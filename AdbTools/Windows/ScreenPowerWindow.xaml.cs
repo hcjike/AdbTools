@@ -204,7 +204,7 @@ namespace AdbTools.Windows
                 _toastTimer.Stop();
             };
 
-            string baseTitle = "屏幕与电源";
+            string baseTitle = L.Get("S0470");
             Title = string.IsNullOrEmpty(deviceName) ? baseTitle : baseTitle + " - " + deviceName;
         }
 
@@ -280,7 +280,7 @@ namespace AdbTools.Windows
 
         private void Window_Loaded(object sender, RoutedEventArgs e)
         {
-            titleText.Text = "屏幕与电源";
+            titleText.Text = L.Get("S0470");
             ApplyData(_state);
         }
 
@@ -373,17 +373,17 @@ namespace AdbTools.Windows
         {
             if (milliseconds >= ScreenPowerState.NeverTimeout)
             {
-                return "永不熄屏";
+                return L.Get("S2072");
             }
             if (milliseconds < 60000)
             {
-                return (milliseconds / 1000) + " 秒";
+                return (milliseconds / 1000) + " " + L.Get("S0654");
             }
             if (milliseconds < 3600000)
             {
-                return (milliseconds / 60000) + " 分钟";
+                return (milliseconds / 60000) + " " + L.Get("S1738");
             }
-            return (milliseconds / 3600000) + " 小时";
+            return (milliseconds / 3600000) + " " + L.Get("S2073");
         }
 
         private string DescribeBrightness(double value)
@@ -498,15 +498,15 @@ namespace AdbTools.Windows
 
             Enqueue(new ScreenCommand
             {
-                ActionName = "调整亮度",
+                ActionName = L.Get("S2516"),
                 CoalesceKey = "brightness",
                 Commands = new[]
                 {
                     ShellCommand("settings put system screen_brightness "
                         + value.ToString(CultureInfo.InvariantCulture))
                 },
-                SuccessText = "亮度已设为 " + DescribeBrightness(value),
-                FailTip = "检查设备是否已离线，或该设置是否被设备策略限制。"
+                SuccessText = L.Get("S2517") + " " + DescribeBrightness(value),
+                FailTip = L.Get("S2518")
             });
         }
 
@@ -540,7 +540,7 @@ namespace AdbTools.Windows
                 _state.Brightness = value;
                 Enqueue(new ScreenCommand
                 {
-                    ActionName = "关闭自动亮度",
+                    ActionName = L.Get("S2519"),
                     CoalesceKey = "autoBrightness",
                     Commands = new[]
                     {
@@ -548,22 +548,22 @@ namespace AdbTools.Windows
                             + "settings put system screen_brightness "
                             + value.ToString(CultureInfo.InvariantCulture))
                     },
-                    SuccessText = "已关闭自动调节亮度，亮度恢复到 " + DescribeBrightness(value),
-                    FailTip = "检查设备是否已离线，或该设置是否被设备策略限制。"
+                    SuccessText = L.Get("S2520") + " " + DescribeBrightness(value),
+                    FailTip = L.Get("S2518")
                 });
                 return;
             }
 
             Enqueue(new ScreenCommand
             {
-                ActionName = "开启自动亮度",
+                ActionName = L.Get("S2521"),
                 CoalesceKey = "autoBrightness",
                 Commands = new[]
                 {
                     ShellCommand("settings put system screen_brightness_mode 1")
                 },
-                SuccessText = "已开启自动调节亮度",
-                FailTip = "检查设备是否已离线，或该设置是否被设备策略限制。"
+                SuccessText = L.Get("S2522"),
+                FailTip = L.Get("S2518")
             });
         }
 
@@ -592,15 +592,15 @@ namespace AdbTools.Windows
             _state.TimeoutMs = timeout;
             Enqueue(new ScreenCommand
             {
-                ActionName = "设置休眠时间",
+                ActionName = L.Get("S2523"),
                 CoalesceKey = "timeout",
                 Commands = new[]
                 {
                     ShellCommand("settings put system screen_off_timeout "
                         + timeout.ToString(CultureInfo.InvariantCulture))
                 },
-                SuccessText = "休眠时间已设为 " + DescribeTimeout(timeout),
-                FailTip = "检查设备是否已离线，或该设置是否被设备策略限制。"
+                SuccessText = L.Get("S2524") + " " + DescribeTimeout(timeout),
+                FailTip = L.Get("S2518")
             });
         }
 
@@ -638,7 +638,7 @@ namespace AdbTools.Windows
 
             Enqueue(new ScreenCommand
             {
-                ActionName = enabled ? "开启自动旋转" : "关闭自动旋转",
+                ActionName = enabled ? L.Get("S2525") : L.Get("S2526"),
                 CoalesceKey = "autoRotate",
                 Commands = new[]
                 {
@@ -646,8 +646,8 @@ namespace AdbTools.Windows
                         ? "settings put system user_rotation 0; settings put system accelerometer_rotation 1"
                         : "settings put system accelerometer_rotation 0")
                 },
-                SuccessText = enabled ? "已开启自动旋转" : "已关闭自动旋转，当前方向已锁定",
-                FailTip = "检查设备是否已离线，或该设置是否被设备策略限制。"
+                SuccessText = enabled ? L.Get("S2527") : L.Get("S2528"),
+                FailTip = L.Get("S2518")
             });
         }
 
@@ -678,15 +678,15 @@ namespace AdbTools.Windows
             EnqueueFixedRotation(_fixedRotation, !_fixedRotation);
             Enqueue(new ScreenCommand
             {
-                ActionName = "锁定旋转角度",
+                ActionName = L.Get("S2529"),
                 CoalesceKey = "rotation",
                 Commands = new[]
                 {
                     ShellCommand("settings put system accelerometer_rotation 0; settings put system user_rotation "
                         + index.ToString(CultureInfo.InvariantCulture))
                 },
-                SuccessText = "已锁定为 " + (index * 90) + "°",
-                FailTip = "检查设备是否已离线，或该设置是否被设备策略限制。"
+                SuccessText = L.Get("S2530") + " " + (index * 90) + "°",
+                FailTip = L.Get("S2518")
             });
         }
 
@@ -711,15 +711,15 @@ namespace AdbTools.Windows
                 autoRotateCheck.IsChecked = false;
                 Enqueue(new ScreenCommand
                 {
-                    ActionName = "锁定旋转角度",
+                    ActionName = L.Get("S2529"),
                     CoalesceKey = "rotation",
                     Commands = new[]
                     {
                         ShellCommand("settings put system accelerometer_rotation 0; settings put system user_rotation "
                             + _state.UserRotation.ToString(CultureInfo.InvariantCulture))
                     },
-                    SuccessText = "已锁定为 " + (_state.UserRotation * 90) + "°",
-                    FailTip = "检查设备是否已离线，或该设置是否被设备策略限制。"
+                    SuccessText = L.Get("S2530") + " " + (_state.UserRotation * 90) + "°",
+                    FailTip = L.Get("S2518")
                 });
             }
 
@@ -735,14 +735,14 @@ namespace AdbTools.Windows
         {
             Enqueue(new ScreenCommand
             {
-                ActionName = enabled ? "开启强制固定" : "解除强制固定",
+                ActionName = enabled ? L.Get("S2531") : L.Get("S2532"),
                 CoalesceKey = "fixedRotation",
                 Commands = new[]
                 {
                     ShellCommand("wm fixed-to-user-rotation " + (enabled ? "enabled" : "disabled"))
                 },
-                SuccessText = enabled ? "已开启强制固定" : null,
-                FailTip = "当前设备可能不支持该命令，保持关闭只锁定系统旋转偏好即可。",
+                SuccessText = enabled ? L.Get("S2533") : null,
+                FailTip = L.Get("S2534"),
                 IgnoreError = ignoreError
             });
         }
@@ -763,14 +763,14 @@ namespace AdbTools.Windows
             _state.StayOn = enabled;
             Enqueue(new ScreenCommand
             {
-                ActionName = enabled ? "开启屏幕常亮" : "关闭屏幕常亮",
+                ActionName = enabled ? L.Get("S2535") : L.Get("S2536"),
                 CoalesceKey = "stayOn",
                 Commands = new[]
                 {
                     ShellCommand("svc power stayon " + (enabled ? "true" : "false"))
                 },
-                SuccessText = enabled ? "已开启保持常亮，充电时屏幕不会自动熄灭" : "已关闭保持常亮",
-                FailTip = "检查设备是否已离线。"
+                SuccessText = enabled ? L.Get("S2537") : L.Get("S2538"),
+                FailTip = L.Get("S2403")
             });
         }
 
@@ -780,10 +780,10 @@ namespace AdbTools.Windows
 
             Enqueue(new ScreenCommand
             {
-                ActionName = "一键息屏",
+                ActionName = L.Get("S0623"),
                 Commands = new[] { ShellCommand("input keyevent 223") },
-                SuccessText = "已发送息屏指令",
-                FailTip = "检查设备是否已离线。"
+                SuccessText = L.Get("S2539"),
+                FailTip = L.Get("S2403")
             });
         }
 
@@ -793,10 +793,10 @@ namespace AdbTools.Windows
 
             Enqueue(new ScreenCommand
             {
-                ActionName = "一键唤醒",
+                ActionName = L.Get("S0625"),
                 Commands = new[] { ShellCommand("input keyevent 224") },
-                SuccessText = "已发送唤醒指令",
-                FailTip = "检查设备是否已离线。"
+                SuccessText = L.Get("S2540"),
+                FailTip = L.Get("S2403")
             });
         }
 
@@ -804,8 +804,8 @@ namespace AdbTools.Windows
 
         private void resetButton_Click(object sender, RoutedEventArgs e)
         {
-            if (!Dialogs.Confirm("确定要恢复屏幕与电源的默认设置吗？亮度、自动亮度、休眠时间、自动旋转、固定方向与保持常亮都会删除系统覆盖值。",
-                "提示", this, "恢复默认", icon: MessageBoxImage.Question))
+            if (!Dialogs.Confirm(L.Get("S2541"),
+                L.Get("S0007"), this, L.Get("S0409"), icon: MessageBoxImage.Question))
             {
                 return;
             }
@@ -814,7 +814,7 @@ namespace AdbTools.Windows
             _pendingBrightness = null;
             contentPanel.IsEnabled = false;
             resetButton.IsEnabled = false;
-            ShowToast("正在恢复默认设置…");
+            ShowToast(L.Get("S2015"));
 
             _fixedRotation = false;
             fixedRotationCheck.IsChecked = false;
@@ -823,7 +823,7 @@ namespace AdbTools.Windows
             // 前一条 adb 还在执行就可能吞掉后续行，曾导致恢复默认只执行一部分。
             Enqueue(new ScreenCommand
             {
-                ActionName = "恢复默认设置",
+                ActionName = L.Get("S2016"),
                 Commands = new[]
                 {
                     ShellCommand("settings delete system screen_brightness; "
@@ -833,10 +833,10 @@ namespace AdbTools.Windows
                         + "settings delete system user_rotation; "
                         + "settings delete global stay_on_while_plugged_in")
                 },
-                FailTip = "检查设备是否已离线。",
+                FailTip = L.Get("S2403"),
                 OnSuccess = () =>
                 {
-                    ShowToast("已恢复默认设置，正在重新读取…");
+                    ShowToast(L.Get("S2017"));
                     ReloadStateAfterReset();
                 },
                 OnFailure = () =>
@@ -860,14 +860,14 @@ namespace AdbTools.Windows
                     ApplyData(ScreenPowerState.Parse(result));
                     contentPanel.IsEnabled = true;
                     resetButton.IsEnabled = true;
-                    ShowToast("已恢复默认设置");
+                    ShowToast(L.Get("S2019"));
                 },
                 err =>
                 {
                     if (_closed) return true;
                     contentPanel.IsEnabled = true;
                     resetButton.IsEnabled = true;
-                    ShowToast("恢复默认后读取状态失败：" + FirstLine(err), true, err);
+                    ShowToast(L.Get("S2020") + FirstLine(err), true, err);
                     return true;
                 });
         }
@@ -941,7 +941,7 @@ namespace AdbTools.Windows
                     }
                     else if (!item.IgnoreError)
                     {
-                        ShowToast(item.ActionName + "失败：" + FirstLine(err), true, err);
+                        ShowToast(item.ActionName + L.Get("S1196") + FirstLine(err), true, err);
                     }
                     RunNextCommand();
                     return true;
@@ -984,7 +984,7 @@ namespace AdbTools.Windows
 
         private static string FirstLine(string text)
         {
-            if (string.IsNullOrWhiteSpace(text)) return "未知错误";
+            if (string.IsNullOrWhiteSpace(text)) return L.Get("S0916");
 
             foreach (string raw in text.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
             {

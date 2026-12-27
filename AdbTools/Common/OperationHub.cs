@@ -34,9 +34,9 @@ namespace AdbTools.Common
                 int seconds = (int)(DateTime.Now - StartedAt).TotalSeconds;
                 if (seconds < 60)
                 {
-                    return seconds + " 秒";
+                    return seconds + " " + L.Get("S0654");
                 }
-                return (seconds / 60) + " 分 " + (seconds % 60) + " 秒";
+                return (seconds / 60) + " " + L.Get("S0655") + " " + (seconds % 60) + " " + L.Get("S0654");
             }
         }
     }
@@ -238,13 +238,13 @@ namespace AdbTools.Common
 
         internal static void RecordFailure(string title, string detail, string error, string fullError = null)
         {
-            string normalizedTitle = string.IsNullOrEmpty(title) ? "操作失败" : title;
+            string normalizedTitle = string.IsNullOrEmpty(title) ? L.Get("S0656") : title;
 
             // 完整输出仅在复制时使用，限制长度避免异常命令把大量输出留在内存里
             const int maxFullErrorChars = 64 * 1024;
             if (!string.IsNullOrEmpty(fullError) && fullError.Length > maxFullErrorChars)
             {
-                fullError = fullError.Substring(0, maxFullErrorChars) + "\r\n...（输出过长，已截断）";
+                fullError = fullError.Substring(0, maxFullErrorChars) + L.Get("S0657");
             }
 
             // 同一条操作（同一标题 + 同一对象）反复失败只保留最新一条：

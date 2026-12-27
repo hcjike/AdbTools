@@ -4,7 +4,7 @@
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         mc:Ignorable="d"
-        Title="发现设备" Width="400" Height="430" FontSize="14"
+        Title="{DynamicResource S0439}" Width="450" Height="430" FontSize="14"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         ResizeMode="NoResize" WindowStartupLocation="CenterScreen"
         Loaded="Window_Loaded" Closing="Window_Closing" PreviewKeyDown="Window_PreviewKeyDown">
@@ -81,12 +81,12 @@
                             </Viewbox>
                         </Border>
                         <StackPanel Grid.Column="1" Margin="10,0,32,0" VerticalAlignment="Center">
-                            <TextBlock x:Name="titleText" Text="发现设备" Style="{StaticResource TitleBarTextStyle}"/>
+                            <TextBlock x:Name="titleText" Text="{DynamicResource S0439}" Style="{StaticResource TitleBarTextStyle}"/>
                             <TextBlock Style="{StaticResource TitleBarSubTextStyle}"
-                                       Text="扫描局域网中的无线调试设备"/>
+                                       Text="{DynamicResource S0440}"/>
                         </StackPanel>
                         <Button x:Name="closeButton" Grid.Column="2" Style="{StaticResource WindowCloseButton}"
-                                VerticalAlignment="Center" ToolTip="关闭" Click="closeButton_Click">
+                                VerticalAlignment="Center" ToolTip="{DynamicResource S0023}" Click="closeButton_Click">
                             <Path Style="{StaticResource WindowIconClose}"/>
                         </Button>
                     </Grid>
@@ -96,7 +96,7 @@
                 <StackPanel Grid.Row="1" Margin="14,12,14,0">
                     <Border Background="#FFF6F1FF" CornerRadius="8" Padding="10,8">
                         <!-- 文字用深灰黑而不是紫：浅紫底上的紫字对比度不够，看久了发虚 -->
-                        <TextBlock x:Name="hintText" Text="扫描局域网内已开启「无线调试」的设备，选中后点「填入」写入地址框。"
+                        <TextBlock x:Name="hintText" Text="{DynamicResource S0441}"
                                    TextWrapping="Wrap" TextAlignment="Center"
                                    Foreground="#FF1F2937" FontWeight="Bold" FontSize="13"/>
                     </Border>
@@ -189,7 +189,7 @@
                         </ListBox>
 
                         <!-- 空状态 / 扫描中：盖在列表上，不参与命中测试 -->
-                        <TextBlock x:Name="emptyText" Text="正在扫描…" FontSize="12.5"
+                        <TextBlock x:Name="emptyText" Text="{DynamicResource S0442}" FontSize="12.5"
                                    Foreground="#FF9CA3AF" TextAlignment="Center" TextWrapping="Wrap"
                                    HorizontalAlignment="Center" VerticalAlignment="Center"
                                    Margin="22,0" IsHitTestVisible="False"/>
@@ -203,18 +203,18 @@
                     <Grid Margin="14,10,14,10">
                         <Button x:Name="rescanButton" Height="32" Padding="12,0"
                                 Style="{StaticResource DiscoverSecondaryButton}"
-                                HorizontalAlignment="Left" ToolTip="重新执行 adb mdns services"
+                                HorizontalAlignment="Left" ToolTip="{DynamicResource S0443}"
                                 Click="rescanButton_Click">
                             <StackPanel Orientation="Horizontal">
                                 <Path Style="{StaticResource MenuIconInlinePath}"
                                       Data="{StaticResource IconRefresh}"
                                       Margin="0,0,6,0" VerticalAlignment="Center"/>
-                                <TextBlock Text="重新扫描" VerticalAlignment="Center"/>
+                                <TextBlock Text="{DynamicResource S0444}" VerticalAlignment="Center"/>
                             </StackPanel>
                         </Button>
-                        <Button x:Name="fillButton" Content="填入" Height="32" Padding="16,0"
+                        <Button x:Name="fillButton" Content="{DynamicResource S0445}" Height="32" Padding="16,0"
                                 HorizontalAlignment="Right" Foreground="White" FontWeight="SemiBold"
-                                Background="#FF7C3AED" ToolTip="把选中的地址填入主窗口地址框（快捷键 Enter）"
+                                Background="#FF7C3AED" ToolTip="{DynamicResource S0446}"
                                 Click="fillButton_Click"/>
                     </Grid>
                 </Border>

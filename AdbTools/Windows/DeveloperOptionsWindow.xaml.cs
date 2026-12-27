@@ -487,7 +487,7 @@ namespace AdbTools.Windows
                 }), DispatcherPriority.Input);
             };
 
-            string baseTitle = "开发者选项";
+            string baseTitle = L.Get("S0351");
             Title = string.IsNullOrEmpty(deviceName) ? baseTitle : baseTitle + " - " + deviceName;
         }
 
@@ -562,7 +562,7 @@ namespace AdbTools.Windows
 
         private void Window_Loaded(object sender, RoutedEventArgs e)
         {
-            titleText.Text = "开发者选项";
+            titleText.Text = L.Get("S0351");
             FitContentHeight();
             ApplyData(_state);
             LoadPackages();
@@ -666,7 +666,7 @@ namespace AdbTools.Windows
             }
             else
             {
-                titleDeviceText.Text = "未知设备";
+                titleDeviceText.Text = L.Get("S1729");
             }
         }
 
@@ -700,7 +700,7 @@ namespace AdbTools.Windows
                     Dictionary<string, string> apkPaths = ParsePackageList(result, out packages);
                     if (packages.Count == 0)
                     {
-                        ShowToast("读取应用列表失败，重新打开列表可重试", true);
+                        ShowToast(L.Get("S1948"), true);
                         return;
                     }
 
@@ -709,10 +709,10 @@ namespace AdbTools.Windows
                     _packages = packages;
                     _appItems.Clear();
                     _appItemsByPackage.Clear();
-                    _appItems.Add(new DeveloperAppItem(string.Empty, "不设置", "不使用任何应用", true));
+                    _appItems.Add(new DeveloperAppItem(string.Empty, L.Get("S0388"), L.Get("S0389"), true));
                     foreach (string package in packages)
                     {
-                        var item = new DeveloperAppItem(package, package, "正在读取应用信息…", false)
+                        var item = new DeveloperAppItem(package, package, L.Get("S1949"), false)
                         {
                             Icon = fallbackIcon
                         };
@@ -734,7 +734,7 @@ namespace AdbTools.Windows
                     _packagesLoading = false;
                     if (_closed) return true;
 
-                    ShowToast("读取应用列表失败：" + FirstLine(err), true, err);
+                    ShowToast(L.Get("S0872") + FirstLine(err), true, err);
                     return true;
                 });
         }
@@ -813,7 +813,7 @@ namespace AdbTools.Windows
                             && labels.TryGetValue(package, out label)
                             && !string.IsNullOrEmpty(label);
                         if (hasLabel) item.ApplyLabel(label);
-                        else item.Subtitle = "应用包名";
+                        else item.Subtitle = L.Get("S1950");
 
                         ImageSource icon = null;
                         bool hasIcon = icons != null
@@ -833,7 +833,7 @@ namespace AdbTools.Windows
                         if (apkPaths != null) apkPaths.TryGetValue(package, out apkPath);
                         if (string.IsNullOrEmpty(apkPath)) continue;
 
-                        if (!hasLabel) item.Subtitle = "正在读取应用信息…";
+                        if (!hasLabel) item.Subtitle = L.Get("S1949");
                         pending.Add(new AppInfo { PackageName = package, ApkPath = apkPath });
                     }
 
@@ -862,7 +862,7 @@ namespace AdbTools.Windows
                 if (!_appItemsByPackage.TryGetValue(app.PackageName, out item)) return;
 
                 if (!string.IsNullOrEmpty(label)) item.ApplyLabel(label);
-                else item.Subtitle = "应用包名";
+                else item.Subtitle = L.Get("S1950");
 
                 UpdateAppFields();
                 if (_pickerOpen) RefreshPickerList();
@@ -888,7 +888,7 @@ namespace AdbTools.Windows
                 {
                     if (!item.IsNone && item.Subtitle == "正在读取应用信息…")
                     {
-                        item.Subtitle = "应用包名";
+                        item.Subtitle = L.Get("S1950");
                     }
                 }
                 UpdateAppFields();
@@ -922,7 +922,7 @@ namespace AdbTools.Windows
 
             _pickerForMockLocation = mockLocation;
             _pickerOpen = true;
-            pickerTitleText.Text = mockLocation ? "选择模拟位置应用" : "选择调试应用";
+            pickerTitleText.Text = mockLocation ? L.Get("S1951") : L.Get("S1952");
             pickerSearchBox.Text = string.Empty;
             RefreshPickerList();
             ShowPickerAt(mockLocation ? (FrameworkElement)mockLocationField : debugAppField);
@@ -1137,8 +1137,8 @@ namespace AdbTools.Windows
             {
                 if (icon != null) icon.Source = null;
                 if (noneIcon != null) noneIcon.Visibility = Visibility.Visible;
-                if (nameText != null) nameText.Text = "不设置";
-                if (subtitleText != null) subtitleText.Text = "不使用任何应用";
+                if (nameText != null) nameText.Text = L.Get("S0388");
+                if (subtitleText != null) subtitleText.Text = L.Get("S0389");
                 return;
             }
 
@@ -1157,13 +1157,13 @@ namespace AdbTools.Windows
             if (nameText != null) nameText.Text = key;
             if (subtitleText != null)
             {
-                subtitleText.Text = _packagesLoaded ? "设备上未找到该应用" : "正在读取应用列表…";
+                subtitleText.Text = _packagesLoaded ? L.Get("S1953") : L.Get("S0309");
             }
         }
 
         private string DescribePackage(string package)
         {
-            if (string.IsNullOrEmpty(package)) return "不设置";
+            if (string.IsNullOrEmpty(package)) return L.Get("S0388");
 
             DeveloperAppItem item;
             if (_appItemsByPackage.TryGetValue(package, out item)
@@ -1281,8 +1281,8 @@ namespace AdbTools.Windows
 
         private static string DescribeScale(double value)
         {
-            if (value < ScaleEpsilon) return "关闭动画";
-            if (Math.Abs(value - 1) < ScaleEpsilon) return "1x 默认";
+            if (value < ScaleEpsilon) return L.Get("S1954");
+            if (Math.Abs(value - 1) < ScaleEpsilon) return L.Get("S1955");
             return FormatScale(value) + "x";
         }
 
@@ -1313,9 +1313,9 @@ namespace AdbTools.Windows
                 || Math.Abs(value - _state.WindowAnimationScale) < ScaleEpsilon) return;
 
             _state.WindowAnimationScale = value;
-            EnqueueSetting("scale:window_animation_scale", "设置窗口动画缩放",
+            EnqueueSetting("scale:window_animation_scale", L.Get("S1956"),
                 "global window_animation_scale", FormatScale(value),
-                "窗口动画缩放已设为 " + DescribeScale(value));
+                L.Get("S1957") + " " + DescribeScale(value));
         }
 
         private void transitionScaleBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -1327,9 +1327,9 @@ namespace AdbTools.Windows
                 || Math.Abs(value - _state.TransitionAnimationScale) < ScaleEpsilon) return;
 
             _state.TransitionAnimationScale = value;
-            EnqueueSetting("scale:transition_animation_scale", "设置过渡动画缩放",
+            EnqueueSetting("scale:transition_animation_scale", L.Get("S1958"),
                 "global transition_animation_scale", FormatScale(value),
-                "过渡动画缩放已设为 " + DescribeScale(value));
+                L.Get("S1959") + " " + DescribeScale(value));
         }
 
         private void animatorScaleBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -1341,19 +1341,19 @@ namespace AdbTools.Windows
                 || Math.Abs(value - _state.AnimatorDurationScale) < ScaleEpsilon) return;
 
             _state.AnimatorDurationScale = value;
-            EnqueueSetting("scale:animator_duration_scale", "设置动画程序时长缩放",
+            EnqueueSetting("scale:animator_duration_scale", L.Get("S1960"),
                 "global animator_duration_scale", FormatScale(value),
-                "动画程序时长缩放已设为 " + DescribeScale(value));
+                L.Get("S1961") + " " + DescribeScale(value));
         }
 
         private void disableAnimationsButton_Click(object sender, RoutedEventArgs e)
         {
-            ApplyScalePreset(0, 0, 0, "已关闭全部动画");
+            ApplyScalePreset(0, 0, 0, L.Get("S1962"));
         }
 
         private void defaultAnimationsButton_Click(object sender, RoutedEventArgs e)
         {
-            ApplyScalePreset(1, 1, 1, "已恢复全部动画为 1x");
+            ApplyScalePreset(1, 1, 1, L.Get("S1963"));
         }
 
         private void ApplyScalePreset(double window, double transition, double animator, string successText)
@@ -1370,7 +1370,7 @@ namespace AdbTools.Windows
                 + "; settings put global animator_duration_scale " + FormatScale(animator);
             Enqueue(new DeveloperCommand
             {
-                ActionName = "设置动画缩放",
+                ActionName = L.Get("S1964"),
                 CoalesceKey = "scale:all",
                 Commands = new[] { ShellCommand(script) },
                 SuccessText = successText
@@ -1388,9 +1388,9 @@ namespace AdbTools.Windows
 
             _state.ShowTouches = enabled;
             EnqueueSetting("toggle:show_touches",
-                enabled ? "开启显示点按操作" : "关闭显示点按操作",
+                enabled ? L.Get("S1965") : L.Get("S1966"),
                 "system show_touches", enabled ? "1" : "0",
-                enabled ? "已开启显示点按操作" : "已关闭显示点按操作");
+                enabled ? L.Get("S1967") : L.Get("S1968"));
         }
 
         private void pointerLocationCheck_Click(object sender, RoutedEventArgs e)
@@ -1402,9 +1402,9 @@ namespace AdbTools.Windows
 
             _state.PointerLocation = enabled;
             EnqueueSetting("toggle:pointer_location",
-                enabled ? "开启指针位置" : "关闭指针位置",
+                enabled ? L.Get("S1969") : L.Get("S1970"),
                 "system pointer_location", enabled ? "1" : "0",
-                enabled ? "已开启指针位置" : "已关闭指针位置");
+                enabled ? L.Get("S1971") : L.Get("S1972"));
         }
 
         private void alwaysFinishCheck_Click(object sender, RoutedEventArgs e)
@@ -1416,9 +1416,9 @@ namespace AdbTools.Windows
 
             _state.AlwaysFinishActivities = enabled;
             EnqueueSetting("toggle:always_finish_activities",
-                enabled ? "开启不保留活动" : "关闭不保留活动",
+                enabled ? L.Get("S1973") : L.Get("S1974"),
                 "global always_finish_activities", enabled ? "1" : "0",
-                enabled ? "已开启不保留活动" : "已关闭不保留活动");
+                enabled ? L.Get("S1975") : L.Get("S1976"));
         }
 
         // ---------- 显示布局边界、强制 RTL 与夜间模式 ----------
@@ -1434,14 +1434,14 @@ namespace AdbTools.Windows
             string value = enabled ? "1" : "0";
             Enqueue(new DeveloperCommand
             {
-                ActionName = enabled ? "开启显示布局边界" : "关闭显示布局边界",
+                ActionName = enabled ? L.Get("S1977") : L.Get("S1978"),
                 CoalesceKey = "toggle:layout_bounds",
                 Commands = new[]
                 {
                     ShellCommand("settings put global debug.layout " + value
                         + "; setprop debug.layout " + (enabled ? "true" : "false"))
                 },
-                SuccessText = enabled ? "已开启显示布局边界" : "已关闭显示布局边界"
+                SuccessText = enabled ? L.Get("S1979") : L.Get("S1980")
             });
         }
 
@@ -1456,7 +1456,7 @@ namespace AdbTools.Windows
             string value = enabled ? "1" : "0";
             Enqueue(new DeveloperCommand
             {
-                ActionName = enabled ? "开启强制 RTL 布局方向" : "关闭强制 RTL 布局方向",
+                ActionName = enabled ? L.Get("S1981") : L.Get("S1982"),
                 CoalesceKey = "toggle:force_rtl",
                 Commands = new[]
                 {
@@ -1470,7 +1470,7 @@ namespace AdbTools.Windows
                     if (_closed) return;
                     _state.ForceRtl = !enabled;
                     SetForceRtlChecked(!enabled);
-                    ShowToast("设置强制 RTL 布局方向失败：" + FirstLine(err), true, err);
+                    ShowToast(L.Get("S1983") + FirstLine(err), true, err);
                 }
             });
         }
@@ -1504,18 +1504,18 @@ namespace AdbTools.Windows
                     bool actual = ParseForceRtl(result);
                     if (actual == expected)
                     {
-                        ShowToast(expected ? "已开启强制 RTL 布局方向" : "已关闭强制 RTL 布局方向");
+                        ShowToast(expected ? L.Get("S1984") : L.Get("S1985"));
                         return;
                     }
 
                     _state.ForceRtl = actual;
                     SetForceRtlChecked(actual);
-                    ShowToast("强制 RTL 未生效，设备当前仍为" + (actual ? "开启" : "关闭"), true);
+                    ShowToast(L.Get("S1986") + (actual ? L.Get("S0856") : L.Get("S0023")), true);
                 },
                 err =>
                 {
                     if (_closed) return true;
-                    ShowToast("回读强制 RTL 状态失败：" + FirstLine(err), true, err);
+                    ShowToast(L.Get("S1987") + FirstLine(err), true, err);
                     return true;
                 });
         }
@@ -1554,11 +1554,11 @@ namespace AdbTools.Windows
             _state.NightMode = mode;
             string number = mode == DeveloperOptionsState.NightYes ? "2"
                 : mode == DeveloperOptionsState.NightNo ? "1" : "0";
-            string success = mode == DeveloperOptionsState.NightYes ? "夜间模式已开启"
-                : mode == DeveloperOptionsState.NightNo ? "夜间模式已关闭" : "夜间模式已设为自动";
+            string success = mode == DeveloperOptionsState.NightYes ? L.Get("S1988")
+                : mode == DeveloperOptionsState.NightNo ? L.Get("S1989") : L.Get("S1990");
             Enqueue(new DeveloperCommand
             {
-                ActionName = "设置夜间模式",
+                ActionName = L.Get("S1991"),
                 CoalesceKey = "setting:night_mode",
                 Commands = new[]
                 {
@@ -1590,7 +1590,7 @@ namespace AdbTools.Windows
             if (string.IsNullOrEmpty(_state.DebugApp))
             {
                 UpdateDerivedControls();
-                ShowToast("请先选择调试应用，再开启等待调试器");
+                ShowToast(L.Get("S1992"));
                 return;
             }
 
@@ -1608,14 +1608,14 @@ namespace AdbTools.Windows
             {
                 Enqueue(new DeveloperCommand
                 {
-                    ActionName = "取消调试应用",
+                    ActionName = L.Get("S1993"),
                     CoalesceKey = "debug:app",
                     Commands = new[]
                     {
                         ShellCommand("am clear-debug-app; settings delete global debug_app; "
                             + "settings delete global wait_for_debugger")
                     },
-                    SuccessText = "已取消调试应用"
+                    SuccessText = L.Get("S1994")
                 });
                 return;
             }
@@ -1623,15 +1623,15 @@ namespace AdbTools.Windows
             bool wait = _state.WaitForDebugger;
             Enqueue(new DeveloperCommand
             {
-                ActionName = "设置调试应用",
+                ActionName = L.Get("S1995"),
                 CoalesceKey = "debug:app",
                 Commands = new[]
                 {
                     ShellCommand("am set-debug-app " + (wait ? "-w " : "") + package)
                 },
                 SuccessText = wait
-                    ? "已设为调试应用：" + DescribePackage(package) + "，启动时等待调试器"
-                    : "已设为调试应用：" + DescribePackage(package)
+                    ? L.Get("S1996") + DescribePackage(package) + L.Get("S1997")
+                    : L.Get("S1996") + DescribePackage(package)
             });
         }
 
@@ -1664,12 +1664,12 @@ namespace AdbTools.Windows
 
             Enqueue(new DeveloperCommand
             {
-                ActionName = target.Length > 0 ? "设置模拟位置应用" : "取消模拟位置应用",
+                ActionName = target.Length > 0 ? L.Get("S1998") : L.Get("S1999"),
                 CoalesceKey = "setting:mock_location",
                 Commands = new[] { ShellCommand(string.Join("; ", steps)) },
                 SuccessText = target.Length > 0
-                    ? "已设为模拟位置应用：" + DescribePackage(target)
-                    : "已取消模拟位置应用"
+                    ? L.Get("S2000") + DescribePackage(target)
+                    : L.Get("S2001")
             });
         }
 
@@ -1681,10 +1681,10 @@ namespace AdbTools.Windows
 
             Enqueue(new DeveloperCommand
             {
-                ActionName = "清空日志缓冲",
+                ActionName = L.Get("S0402"),
                 CoalesceKey = "action:clear_log",
                 Commands = new[] { ShellCommand("logcat -c") },
-                SuccessText = "已清空设备日志缓冲"
+                SuccessText = L.Get("S2002")
             });
         }
 
@@ -1692,7 +1692,7 @@ namespace AdbTools.Windows
         {
             if (string.IsNullOrWhiteSpace(_serial))
             {
-                ShowToast("未找到设备序列号，无法打开实时日志", true);
+                ShowToast(L.Get("S2003"), true);
                 return;
             }
 
@@ -1702,7 +1702,7 @@ namespace AdbTools.Windows
             }
             catch (Exception ex)
             {
-                ShowToast("打开实时日志失败：" + FirstLine(ex.Message), true, ex.Message);
+                ShowToast(L.Get("S2004") + FirstLine(ex.Message), true, ex.Message);
             }
         }
 
@@ -1718,7 +1718,7 @@ namespace AdbTools.Windows
             _state.LogBufferSize = size;
             Enqueue(new DeveloperCommand
             {
-                ActionName = "设置日志缓冲区大小",
+                ActionName = L.Get("S2005"),
                 CoalesceKey = "setting:log_buffer_size",
                 Commands = new[] { ShellCommand("logcat -G " + size) },
                 OnSuccess = () => VerifyLogBufferSize(size),
@@ -1727,7 +1727,7 @@ namespace AdbTools.Windows
                     if (_closed) return;
                     _state.LogBufferSize = previousSize;
                     RestoreLogBufferSizeSelection();
-                    ShowToast("设置日志缓冲区大小失败：" + FirstLine(err), true, err);
+                    ShowToast(L.Get("S2006") + FirstLine(err), true, err);
                 }
             });
         }
@@ -1760,18 +1760,18 @@ namespace AdbTools.Windows
                     string actual = DeveloperOptionsState.ParseLogBufferSize(result);
                     if (string.Equals(actual, expected, StringComparison.OrdinalIgnoreCase))
                     {
-                        ShowToast("日志缓冲区大小已设为 " + expected);
+                        ShowToast(L.Get("S2007") + " " + expected);
                         return;
                     }
 
                     _state.LogBufferSize = actual;
                     RestoreLogBufferSizeSelection();
-                    ShowToast("日志缓冲区大小未生效，设备当前仍为 " + actual, true);
+                    ShowToast(L.Get("S2008") + " " + actual, true);
                 },
                 err =>
                 {
                     if (_closed) return true;
-                    ShowToast("回读日志缓冲区大小失败：" + FirstLine(err), true, err);
+                    ShowToast(L.Get("S2009") + FirstLine(err), true, err);
                     return true;
                 });
         }
@@ -1786,13 +1786,13 @@ namespace AdbTools.Windows
             _state.VerifyUsbInstalls = enabled;
             Enqueue(new DeveloperCommand
             {
-                ActionName = enabled ? "开启 USB 安装校验" : "关闭 USB 安装校验",
+                ActionName = enabled ? L.Get("S2010") : L.Get("S2011"),
                 CoalesceKey = "toggle:verify_usb_installs",
                 Commands = new[]
                 {
                     ShellCommand("settings put global verifier_verify_adb_installs " + (enabled ? "1" : "0"))
                 },
-                SuccessText = enabled ? "已开启 USB 安装校验" : "已关闭 USB 安装校验"
+                SuccessText = enabled ? L.Get("S2012") : L.Get("S2013")
             });
         }
 
@@ -1812,15 +1812,15 @@ namespace AdbTools.Windows
 
         private void resetButton_Click(object sender, RoutedEventArgs e)
         {
-            if (!Dialogs.Confirm("确定要恢复开发者选项的默认设置吗？动画缩放、显示与调试开关、调试应用、强制 RTL、夜间模式、布局边界、模拟位置应用、日志缓冲区与 USB 安装校验都会恢复为设备默认值。",
-                "提示", this, "恢复默认", icon: MessageBoxImage.Question))
+            if (!Dialogs.Confirm(L.Get("S2014"),
+                L.Get("S0007"), this, L.Get("S0409"), icon: MessageBoxImage.Question))
             {
                 return;
             }
 
             contentPanel.IsEnabled = false;
             resetButton.IsEnabled = false;
-            ShowToast("正在恢复默认设置…");
+            ShowToast(L.Get("S2015"));
 
             string script = "settings delete global window_animation_scale; "
                 + "settings delete global transition_animation_scale; "
@@ -1843,12 +1843,12 @@ namespace AdbTools.Windows
 
             Enqueue(new DeveloperCommand
             {
-                ActionName = "恢复默认设置",
+                ActionName = L.Get("S2016"),
                 CoalesceKey = "reset",
                 Commands = new[] { ShellCommand(script) },
                 OnSuccess = () =>
                 {
-                    ShowToast("已恢复默认设置，正在重新读取…");
+                    ShowToast(L.Get("S2017"));
                     ReloadStateAfterReset();
                 },
                 OnFailure = err =>
@@ -1856,7 +1856,7 @@ namespace AdbTools.Windows
                     if (_closed) return;
                     contentPanel.IsEnabled = true;
                     resetButton.IsEnabled = true;
-                    ShowToast("恢复默认设置失败：" + FirstLine(err), true, err);
+                    ShowToast(L.Get("S2018") + FirstLine(err), true, err);
                 }
             });
         }
@@ -1871,14 +1871,14 @@ namespace AdbTools.Windows
                     ApplyData(DeveloperOptionsState.Parse(result));
                     contentPanel.IsEnabled = true;
                     resetButton.IsEnabled = true;
-                    ShowToast("已恢复默认设置");
+                    ShowToast(L.Get("S2019"));
                 },
                 err =>
                 {
                     if (_closed) return true;
                     contentPanel.IsEnabled = true;
                     resetButton.IsEnabled = true;
-                    ShowToast("恢复默认后读取状态失败：" + FirstLine(err), true, err);
+                    ShowToast(L.Get("S2020") + FirstLine(err), true, err);
                     return true;
                 });
         }
@@ -1943,7 +1943,7 @@ namespace AdbTools.Windows
                     }
                     else
                     {
-                        ShowToast(item.ActionName + "失败：" + FirstLine(err), true, err);
+                        ShowToast(item.ActionName + L.Get("S1196") + FirstLine(err), true, err);
                     }
                     RunNextCommand();
                     return true;
@@ -1979,7 +1979,7 @@ namespace AdbTools.Windows
 
         private static string FirstLine(string text)
         {
-            if (string.IsNullOrWhiteSpace(text)) return "未知错误";
+            if (string.IsNullOrWhiteSpace(text)) return L.Get("S0916");
 
             foreach (string raw in text.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
             {

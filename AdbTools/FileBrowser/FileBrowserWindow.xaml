@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:common="clr-namespace:AdbTools.Common"
         xmlns:customcontrol="clr-namespace:AdbTools.CustomControl"
-        Title="文件管理" Height="780" Width="1080" MinHeight="680" MinWidth="1000"
+        Title="{DynamicResource S0020}" Height="780" Width="1080" MinHeight="680" MinWidth="1000"
         WindowStartupLocation="CenterScreen" Background="Transparent" FontSize="13"
         WindowStyle="None" AllowsTransparency="True" ResizeMode="CanResize"
         Loaded="Window_Loaded" Closing="Window_Closing" Closed="Window_Closed"
@@ -221,23 +221,23 @@
                         </Border>
                     </Grid>
                     <StackPanel Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center">
-                        <TextBlock Style="{StaticResource TitleBarTextStyle}" Text="文件管理"/>
+                        <TextBlock Style="{StaticResource TitleBarTextStyle}" Text="{DynamicResource S0020}"/>
                         <TextBlock x:Name="deviceText" Style="{StaticResource TitleBarSubTextStyle}"
                                    ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
                     </StackPanel>
                 </Grid>
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Button x:Name="windowMinButton" Style="{StaticResource WindowMinButton}" ToolTip="最小化">
+                    <Button x:Name="windowMinButton" Style="{StaticResource WindowMinButton}" ToolTip="{DynamicResource S0021}">
                         <Path Style="{StaticResource WindowIconMinimize}"/>
                     </Button>
-                    <Button x:Name="windowMaxButton" Style="{StaticResource WindowMaxButton}" Margin="2,0,0,0" ToolTip="最大化">
+                    <Button x:Name="windowMaxButton" Style="{StaticResource WindowMaxButton}" Margin="2,0,0,0" ToolTip="{DynamicResource S0022}">
                         <Grid Width="12" Height="12">
                             <Path x:Name="maximizeIcon" Style="{StaticResource WindowIconMaximize}"/>
                             <Path x:Name="restoreIcon" Style="{StaticResource WindowIconRestore}" Visibility="Collapsed"/>
                         </Grid>
                     </Button>
                     <Button x:Name="windowCloseButton" Style="{StaticResource WindowCloseButton}"
-                            Margin="2,0,0,0" ToolTip="关闭">
+                            Margin="2,0,0,0" ToolTip="{DynamicResource S0023}">
                         <Path Style="{StaticResource WindowIconClose}"/>
                     </Button>
                 </StackPanel>
@@ -270,7 +270,7 @@
             <!-- 导航 -->
             <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
                 <Button x:Name="upButton" Style="{StaticResource IconButtonStyle}" Click="up_Click"
-                        ToolTip="返回上一级目录">
+                        ToolTip="{DynamicResource S0024}">
                     <!-- 向上箭头：表示目录上溯，避免与浏览器的“后退”混淆 -->
                     <Viewbox Width="24" Height="24">
                         <Canvas Width="24" Height="24">
@@ -284,7 +284,7 @@
                 <!-- 位置切换：根目录、存储位置、临时目录与应用私有数据合并为一个下拉，
                      四个图标统一为 24×24 描边风格，下拉角标单独排在图标右侧，不与图标轮廓重叠 -->
                 <Button x:Name="locationButton" Style="{StaticResource IconButtonStyle}" Width="44"
-                        Click="location_Click" ToolTip="切换位置：根目录、存储位置、临时目录与应用私有数据">
+                        Click="location_Click" ToolTip="{DynamicResource S0025}">
                     <Grid HorizontalAlignment="Center" VerticalAlignment="Center">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto"/>
@@ -313,7 +313,7 @@
                 <!-- 收藏夹：按设备保存的收藏位置列表，点击展开 -->
                 <Button x:Name="favoritesButton" Style="{StaticResource IconButtonStyle}" Width="44"
                         Background="#FFF59E0B"                         Click="favorites_Click"
-                        ToolTip="收藏夹：展开或收起当前设备已收藏的文件夹或文件位置">
+                        ToolTip="{DynamicResource S0026}">
                     <Grid HorizontalAlignment="Center" VerticalAlignment="Center">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto"/>
@@ -348,7 +348,7 @@
                        Closed="favoritesPopup_Closed">
                     <Grid Margin="12,8,16,16">
                         <customcontrol:MenuCard>
-                            <StackPanel Width="372" Margin="10,10,10,12">
+                            <StackPanel Width="420" Margin="10,10,10,12">
                                 <!-- 标题区 -->
                                 <Grid>
                                     <Grid.ColumnDefinitions>
@@ -365,16 +365,16 @@
                                                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                         </Border>
                                         <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
-                                            <TextBlock Text="收藏夹" FontSize="14" FontWeight="SemiBold"
+                                            <TextBlock Text="{DynamicResource S0027}" FontSize="14" FontWeight="SemiBold"
                                                        Foreground="#FF111827"/>
-                                            <TextBlock Text="当前设备 · 点击快速打开收藏的位置"
+                                            <TextBlock Text="{DynamicResource S0028}"
                                                        FontSize="11" Foreground="#FF6B7280"
                                                        Margin="0,2,0,0"/>
                                         </StackPanel>
                                     </StackPanel>
                                     <Border Grid.Column="1" CornerRadius="6" Background="#FFFFFBEB"
                                             Padding="8,3" VerticalAlignment="Top">
-                                        <TextBlock Text="按设备保存" FontSize="10.5"
+                                        <TextBlock Text="{DynamicResource S0029}" FontSize="10.5"
                                                    Foreground="#FFB45309"/>
                                     </Border>
                                 </Grid>
@@ -398,8 +398,8 @@
                                                  Padding="0,0,10,0" VerticalContentAlignment="Center"
                                                  FontSize="12.5"
                                                  TextChanged="favoritesSearchBox_TextChanged"
-                                                 ToolTip="按名称或路径搜索收藏"/>
-                                        <TextBlock Grid.Column="1" Text="搜索收藏的名称或路径"
+                                                 ToolTip="{DynamicResource S0030}"/>
+                                        <TextBlock Grid.Column="1" Text="{DynamicResource S0031}"
                                                    FontSize="12.5" Foreground="#FF9CA3AF"
                                                    IsHitTestVisible="False"
                                                    VerticalAlignment="Center" Margin="1,0,0,0">
@@ -418,7 +418,7 @@
                                     </Grid>
                                 </Border>
 
-                                <TextBlock x:Name="favoritesCountText" Text="共 0 项" FontSize="10.5"
+                                <TextBlock x:Name="favoritesCountText" Text="{DynamicResource S0032}" FontSize="10.5"
                                            Foreground="#FF94A3B8" Margin="2,8,0,4"/>
 
                                 <!-- 收藏列表 -->
@@ -440,12 +440,12 @@
                                               StrokeLineJoin="Round"
                                               HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                     </Border>
-                                    <TextBlock x:Name="favoritesEmptyTitle" Text="还没有收藏"
+                                    <TextBlock x:Name="favoritesEmptyTitle" Text="{DynamicResource S0033}"
                                                FontSize="12.5" FontWeight="SemiBold"
                                                Foreground="#FF475569" HorizontalAlignment="Center"
                                                Margin="0,10,0,0"/>
                                     <TextBlock x:Name="favoritesEmptyHint"
-                                               Text="在文件或文件夹上右键选择「收藏」即可添加"
+                                               Text="{DynamicResource S0034}"
                                                FontSize="11" Foreground="#FF94A3B8"
                                                HorizontalAlignment="Center" Margin="0,4,0,0"/>
                                 </StackPanel>
@@ -461,7 +461,7 @@
                        AllowsTransparency="True" PopupAnimation="Fade">
                     <Grid Margin="12,8,16,16">
                         <customcontrol:MenuCard>
-                            <StackPanel Width="430" Margin="12,10,12,12">
+                            <StackPanel Width="480" Margin="12,10,12,12">
                                 <!-- 标题区：图标与说明 -->
                                 <Grid>
                                     <Grid.ColumnDefinitions>
@@ -476,9 +476,9 @@
                                                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                         </Border>
                                         <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
-                                            <TextBlock Text="按包名定位目录" FontSize="14"
+                                            <TextBlock Text="{DynamicResource S0035}" FontSize="14"
                                                        FontWeight="SemiBold" Foreground="#FF111827"/>
-                                            <TextBlock Text="选择应用后打开对应目录，弹窗保持打开可继续切换"
+                                            <TextBlock Text="{DynamicResource S0036}"
                                                        FontSize="11" Foreground="#FF6B7280"
                                                        Margin="0,2,0,0"/>
                                         </StackPanel>
@@ -502,8 +502,8 @@
                                                  BorderThickness="0" Background="Transparent"
                                                  Padding="0,0,8,0" VerticalContentAlignment="Center"
                                                  FontSize="12.5" TextChanged="locateSearchBox_TextChanged"
-                                                 ToolTip="输入包名或应用名筛选"/>
-                                        <TextBlock Grid.Column="1" Text="搜索包名或应用名"
+                                                 ToolTip="{DynamicResource S0037}"/>
+                                        <TextBlock Grid.Column="1" Text="{DynamicResource S0038}"
                                                    FontSize="12.5" Foreground="#FF9CA3AF"
                                                    IsHitTestVisible="False"
                                                    VerticalAlignment="Center" Margin="1,0,0,0">
@@ -612,7 +612,7 @@
                                     <TextBlock x:Name="locateStatusText" FontSize="11"
                                                Foreground="#FF6B7280" TextWrapping="Wrap"
                                                VerticalAlignment="Center"/>
-                                    <TextBlock Grid.Column="1" Text="点击外部区域可关闭"
+                                    <TextBlock Grid.Column="1" Text="{DynamicResource S0039}"
                                                FontSize="11" Foreground="#FF9CA3AF"
                                                Margin="10,0,0,0" VerticalAlignment="Center"/>
                                 </Grid>
@@ -624,14 +624,14 @@
                                             Background="#FF2A9FFF" Foreground="White"
                                             Click="locateTarget_Click" Tag="private"
                                             Height="30" Margin="0,0,4,0" Padding="4,0"
-                                            IsEnabled="False" ToolTip="打开 /data/data/包名 私有数据目录">
+                                            IsEnabled="False" ToolTip="{DynamicResource S0040}">
                                         <StackPanel Orientation="Horizontal"
                                                     HorizontalAlignment="Center" VerticalAlignment="Center">
                                             <Path Data="{StaticResource IconKey}" Width="12" Height="12"
                                                   Stretch="Uniform" Stroke="White" StrokeThickness="1.9"
                                                   StrokeStartLineCap="Round" StrokeEndLineCap="Round"
                                                   Margin="0,0,4,0"/>
-                                            <TextBlock Text="私有数据" FontSize="11.5"
+                                            <TextBlock Text="{DynamicResource S0041}" FontSize="11.5"
                                                        FontWeight="SemiBold"/>
                                         </StackPanel>
                                     </Button>
@@ -640,7 +640,7 @@
                                             Background="#FF10B981" Foreground="White"
                                             Click="locateTarget_Click" Tag="external"
                                             Height="30" Margin="4,0,4,0" Padding="4,0"
-                                            IsEnabled="False" ToolTip="打开 /sdcard/Android/data/包名">
+                                            IsEnabled="False" ToolTip="{DynamicResource S0042}">
                                         <StackPanel Orientation="Horizontal"
                                                     HorizontalAlignment="Center" VerticalAlignment="Center">
                                             <Path Data="{StaticResource IconNavAppExternal}"
@@ -648,7 +648,7 @@
                                                   Stroke="White" StrokeThickness="1.9"
                                                   StrokeStartLineCap="Round" StrokeEndLineCap="Round"
                                                   Margin="0,0,4,0"/>
-                                            <TextBlock Text="外部数据" FontSize="11.5"
+                                            <TextBlock Text="{DynamicResource S0043}" FontSize="11.5"
                                                        FontWeight="SemiBold"/>
                                         </StackPanel>
                                     </Button>
@@ -657,14 +657,14 @@
                                             Background="#FFF59E0B" Foreground="White"
                                             Click="locateTarget_Click" Tag="obb"
                                             Height="30" Margin="4,0,4,0" Padding="4,0"
-                                            IsEnabled="False" ToolTip="打开 /sdcard/Android/obb/包名">
+                                            IsEnabled="False" ToolTip="{DynamicResource S0044}">
                                         <StackPanel Orientation="Horizontal"
                                                     HorizontalAlignment="Center" VerticalAlignment="Center">
                                             <Path Data="{StaticResource IconFolder}" Width="12" Height="12"
                                                   Stretch="Uniform" Stroke="White" StrokeThickness="1.9"
                                                   StrokeStartLineCap="Round" StrokeEndLineCap="Round"
                                                   Margin="0,0,4,0"/>
-                                            <TextBlock Text="OBB 目录" FontSize="11.5"
+                                            <TextBlock Text="{DynamicResource S0045}" FontSize="11.5"
                                                        FontWeight="SemiBold"/>
                                         </StackPanel>
                                     </Button>
@@ -673,14 +673,14 @@
                                             Background="#FF7C3AED" Foreground="White"
                                             Click="locateTarget_Click" Tag="apk"
                                             Height="30" Margin="4,0,0,0" Padding="4,0"
-                                            IsEnabled="False" ToolTip="打开安装包所在目录">
+                                            IsEnabled="False" ToolTip="{DynamicResource S0046}">
                                         <StackPanel Orientation="Horizontal"
                                                     HorizontalAlignment="Center" VerticalAlignment="Center">
                                             <Path Data="{StaticResource IconPackage}" Width="12" Height="12"
                                                   Stretch="Uniform" Stroke="White" StrokeThickness="1.9"
                                                   StrokeStartLineCap="Round" StrokeEndLineCap="Round"
                                                   Margin="0,0,4,0"/>
-                                            <TextBlock Text="安装包目录" FontSize="11.5"
+                                            <TextBlock Text="{DynamicResource S0047}" FontSize="11.5"
                                                        FontWeight="SemiBold"/>
                                         </StackPanel>
                                     </Button>
@@ -690,7 +690,7 @@
                     </Grid>
                 </Popup>
                 <Button x:Name="filterButton" Style="{StaticResource IconButtonStyle}" Background="#FF64748B"
-                        Click="filterToggle_Click" ToolTip="显示或隐藏筛选栏">
+                        Click="filterToggle_Click" ToolTip="{DynamicResource S0048}">
                     <Viewbox Width="21" Height="21">
                         <Canvas Width="16" Height="16">
                             <Path Style="{StaticResource ToolbarIconStrokeStyle}"
@@ -698,7 +698,7 @@
                         </Canvas>
                     </Viewbox>
                 </Button>
-                <Button Style="{StaticResource IconButtonStyle}" Click="refresh_Click" ToolTip="刷新当前目录列表">
+                <Button Style="{StaticResource IconButtonStyle}" Click="refresh_Click" ToolTip="{DynamicResource S0049}">
                     <Viewbox Width="21" Height="21">
                         <Canvas Width="16" Height="16">
                             <Path Style="{StaticResource ToolbarIconStrokeStyle}" Data="{StaticResource IconRefresh}"/>
@@ -706,7 +706,7 @@
                     </Viewbox>
                 </Button>
                 <Button x:Name="searchButton" Style="{StaticResource IconButtonStyle}" Margin="0" Click="search_Click"
-                        ToolTip="在当前目录下递归查找文件，或按占用大小找出最占空间的内容">
+                        ToolTip="{DynamicResource S0050}">
                     <Viewbox Width="22" Height="22">
                         <Canvas Width="24" Height="24">
                             <Path Data="M10.5,3.5 A7,7 0 1 1 10.5,17.5 A7,7 0 1 1 10.5,3.5"
@@ -728,7 +728,7 @@
                 </Grid.ColumnDefinitions>
                 <TextBox x:Name="pathBox" Padding="6,5" VerticalContentAlignment="Center"/>
                 <Button Grid.Column="1" Style="{StaticResource IconButtonStyle}" Margin="6,0,0,0" Click="go_Click"
-                        ToolTip="前往输入框中的路径（回车同样可用）">
+                        ToolTip="{DynamicResource S0051}">
                     <!-- 圆头粗箭头：与导航按钮的线面风格一致，缩到 30px 仍然清晰 -->
                     <Viewbox Width="24" Height="24">
                         <Canvas Width="24" Height="24">
@@ -745,28 +745,28 @@
 
             <!-- 文件操作 -->
             <StackPanel Grid.Column="4" Orientation="Horizontal" VerticalAlignment="Center">
-                <Button x:Name="newFolderButton" Style="{StaticResource IconButtonStyle}" Background="#FF10B981" Click="newFolder_Click" ToolTip="在设备当前目录新建文件夹">
+                <Button x:Name="newFolderButton" Style="{StaticResource IconButtonStyle}" Background="#FF10B981" Click="newFolder_Click" ToolTip="{DynamicResource S0052}">
                     <Viewbox Width="21" Height="21">
                         <Canvas Width="16" Height="16">
                             <Path Style="{StaticResource ToolbarIconStrokeStyle}" Data="{StaticResource IconFolderPlus}"/>
                         </Canvas>
                     </Viewbox>
                 </Button>
-                <Button x:Name="uploadFileButton" Style="{StaticResource IconButtonStyle}" Background="#FF10B981" Click="uploadFile_Click" ToolTip="上传文件：从电脑上传到设备当前目录">
+                <Button x:Name="uploadFileButton" Style="{StaticResource IconButtonStyle}" Background="#FF10B981" Click="uploadFile_Click" ToolTip="{DynamicResource S0053}">
                     <Viewbox Width="21" Height="21">
                         <Canvas Width="16" Height="16">
                             <Path Style="{StaticResource ToolbarIconStrokeStyle}" Data="{StaticResource IconFileUpload}"/>
                         </Canvas>
                     </Viewbox>
                 </Button>
-                <Button x:Name="uploadFolderButton" Style="{StaticResource IconButtonStyle}" Background="#FF10B981" Click="uploadFolder_Click" ToolTip="上传文件夹：从电脑上传到设备当前目录">
+                <Button x:Name="uploadFolderButton" Style="{StaticResource IconButtonStyle}" Background="#FF10B981" Click="uploadFolder_Click" ToolTip="{DynamicResource S0054}">
                     <Viewbox Width="21" Height="21">
                         <Canvas Width="16" Height="16">
                             <Path Style="{StaticResource ToolbarIconStrokeStyle}" Data="{StaticResource IconFolderUp}"/>
                         </Canvas>
                     </Viewbox>
                 </Button>
-                <Button x:Name="downloadButton" Style="{StaticResource IconButtonStyle}" Margin="0" Background="#FF10B981" Click="download_Click" ToolTip="下载：从设备下载到电脑（选择本地保存位置）">
+                <Button x:Name="downloadButton" Style="{StaticResource IconButtonStyle}" Margin="0" Background="#FF10B981" Click="download_Click" ToolTip="{DynamicResource S0055}">
                     <Viewbox Width="21" Height="21">
                         <Canvas Width="16" Height="16">
                             <Path Style="{StaticResource ToolbarIconStrokeStyle}" Data="{StaticResource IconDownload}"/>
@@ -780,7 +780,7 @@
             <!-- 剪贴板：剪切 / 复制 / 粘贴，可用状态随选中项、剪贴板与传输状态实时更新 -->
             <StackPanel Grid.Column="6" Orientation="Horizontal" VerticalAlignment="Center">
                 <Button x:Name="cutButton" Style="{StaticResource IconButtonStyle}" Background="#FFF59E0B"
-                        Click="cutItems_Click" ToolTip="剪切选中的文件或文件夹（Ctrl+X）" IsEnabled="False">
+                        Click="cutItems_Click" ToolTip="{DynamicResource S0056}" IsEnabled="False">
                     <Viewbox Width="21" Height="21">
                         <Canvas Width="16" Height="16">
                             <Path Style="{StaticResource ToolbarIconStrokeStyle}" Data="{StaticResource IconScissors}"/>
@@ -788,7 +788,7 @@
                     </Viewbox>
                 </Button>
                 <Button x:Name="copyButton" Style="{StaticResource IconButtonStyle}" Background="#FFF59E0B"
-                        Click="copyItems_Click" ToolTip="复制选中的文件或文件夹（Ctrl+C）" IsEnabled="False">
+                        Click="copyItems_Click" ToolTip="{DynamicResource S0057}" IsEnabled="False">
                     <Viewbox Width="21" Height="21">
                         <Canvas Width="16" Height="16">
                             <Path Style="{StaticResource ToolbarIconStrokeStyle}" Data="{StaticResource IconCopy}"/>
@@ -796,7 +796,7 @@
                     </Viewbox>
                 </Button>
                 <Button x:Name="pasteButton" Style="{StaticResource IconButtonStyle}" Background="#FFF59E0B"
-                        Margin="0" Click="paste_Click" ToolTip="粘贴剪贴板里的项目到当前文件夹或选中的文件夹（Ctrl+V）" IsEnabled="False">
+                        Margin="0" Click="paste_Click" ToolTip="{DynamicResource S0058}" IsEnabled="False">
                     <Viewbox Width="21" Height="21">
                         <Canvas Width="16" Height="16">
                             <Path Style="{StaticResource ToolbarIconStrokeStyle}" Data="{StaticResource IconPaste}"/>
@@ -809,14 +809,14 @@
 
             <!-- 修改与删除 -->
             <StackPanel Grid.Column="8" Orientation="Horizontal" VerticalAlignment="Center">
-                <Button x:Name="renameButton" Style="{StaticResource IconButtonStyle}" Background="#FF6366F1" Click="rename_Click" ToolTip="重命名选中的文件或文件夹">
+                <Button x:Name="renameButton" Style="{StaticResource IconButtonStyle}" Background="#FF6366F1" Click="rename_Click" ToolTip="{DynamicResource S0059}">
                     <Viewbox Width="21" Height="21">
                         <Canvas Width="16" Height="16">
                             <Path Style="{StaticResource ToolbarIconStrokeStyle}" Data="{StaticResource IconPencil}"/>
                         </Canvas>
                     </Viewbox>
                 </Button>
-                <Button x:Name="deleteButton" Style="{StaticResource IconButtonStyle}" Margin="0" Background="#FFEF4444" Click="delete_Click" ToolTip="删除选中的文件或文件夹（不可恢复）">
+                <Button x:Name="deleteButton" Style="{StaticResource IconButtonStyle}" Margin="0" Background="#FFEF4444" Click="delete_Click" ToolTip="{DynamicResource S0060}">
                     <Viewbox Width="21" Height="21">
                         <Canvas Width="16" Height="16">
                             <Path Style="{StaticResource ToolbarIconStrokeStyle}" Data="{StaticResource IconTrash}"/>
@@ -829,7 +829,7 @@
 
             <!-- 属性：只读查看，单独成组 -->
             <StackPanel Grid.Column="10" Orientation="Horizontal" VerticalAlignment="Center">
-                <Button x:Name="propertiesButton" Style="{StaticResource IconButtonStyle}" Margin="0" Background="#FF64748B" Click="properties_Click" IsEnabled="False" ToolTip="查看选中项属性；未选择时分析当前目录（Alt+Enter）">
+                <Button x:Name="propertiesButton" Style="{StaticResource IconButtonStyle}" Margin="0" Background="#FF64748B" Click="properties_Click" IsEnabled="False" ToolTip="{DynamicResource S0061}">
                     <Viewbox Width="21" Height="21">
                         <Canvas Width="16" Height="16">
                             <Path Style="{StaticResource ToolbarIconStrokeStyle}" Data="{StaticResource IconProperties}"/>
@@ -868,9 +868,9 @@
                                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
                         <StackPanel Margin="8,0,0,0" VerticalAlignment="Center">
-                            <TextBlock Text="筛选当前目录" FontSize="12.5" FontWeight="SemiBold"
+                            <TextBlock Text="{DynamicResource S0062}" FontSize="12.5" FontWeight="SemiBold"
                                        Foreground="#FF0F172A"/>
-                            <TextBlock Text="实时过滤，不改动设备文件" FontSize="10.5"
+                            <TextBlock Text="{DynamicResource S0063}" FontSize="10.5"
                                        Foreground="#FF94A3B8" Margin="0,2,0,0"/>
                         </StackPanel>
                     </StackPanel>
@@ -885,14 +885,14 @@
                         </Grid.ColumnDefinitions>
 
                         <StackPanel Grid.Column="0" Margin="0,0,8,0">
-                            <TextBlock Text="名称" FontSize="10.5" Foreground="#FF64748B"
+                            <TextBlock Text="{DynamicResource S0064}" FontSize="10.5" Foreground="#FF64748B"
                                        Margin="1,0,0,3"/>
                             <Grid Height="30">
                                 <TextBox x:Name="filterTextBox" Style="{StaticResource UserTextBox}"
                                          Height="30" VerticalContentAlignment="Center"
                                          Padding="8,0"
-                                         ToolTip="按名称筛选当前目录，支持部分匹配"/>
-                                <TextBlock Text="输入名称关键字" FontSize="11.5"
+                                         ToolTip="{DynamicResource S0065}"/>
+                                <TextBlock Text="{DynamicResource S0066}" FontSize="11.5"
                                            Foreground="#FFA1AAB8" IsHitTestVisible="False"
                                            VerticalAlignment="Center" Margin="10,0,0,0">
                                     <TextBlock.Style>
@@ -911,72 +911,72 @@
                         </StackPanel>
 
                         <StackPanel Grid.Column="1" Margin="0,0,8,0">
-                            <TextBlock Text="类型" FontSize="10.5" Foreground="#FF64748B"
+                            <TextBlock Text="{DynamicResource S0067}" FontSize="10.5" Foreground="#FF64748B"
                                        Margin="1,0,0,3"/>
-                            <ComboBox x:Name="filterTypeCombo" Width="136" Height="30"
+                            <ComboBox x:Name="filterTypeCombo" Width="185" Height="30"
                                       Style="{StaticResource UserComboBox}" IsEditable="False"
                                       SelectedIndex="0">
-                                <ComboBoxItem Content="全部类型" Tag="all"/>
-                                <ComboBoxItem Content="文件夹" Tag="folder"/>
-                                <ComboBoxItem Content="图片" Tag="image"/>
-                                <ComboBoxItem Content="视频" Tag="video"/>
-                                <ComboBoxItem Content="音频" Tag="audio"/>
+                                <ComboBoxItem Content="{DynamicResource S0068}" Tag="all"/>
+                                <ComboBoxItem Content="{DynamicResource S0069}" Tag="folder"/>
+                                <ComboBoxItem Content="{DynamicResource S0070}" Tag="image"/>
+                                <ComboBoxItem Content="{DynamicResource S0071}" Tag="video"/>
+                                <ComboBoxItem Content="{DynamicResource S0072}" Tag="audio"/>
                                 <ComboBoxItem Content="APK" Tag="apk"/>
-                                <ComboBoxItem Content="数据库" Tag="database"/>
-                                <ComboBoxItem Content="文本与配置" Tag="text"/>
-                                <ComboBoxItem Content="压缩包" Tag="archive"/>
-                                <ComboBoxItem Content="其它" Tag="other"/>
+                                <ComboBoxItem Content="{DynamicResource S0073}" Tag="database"/>
+                                <ComboBoxItem Content="{DynamicResource S0074}" Tag="text"/>
+                                <ComboBoxItem Content="{DynamicResource S0075}" Tag="archive"/>
+                                <ComboBoxItem Content="{DynamicResource S0076}" Tag="other"/>
                             </ComboBox>
                         </StackPanel>
 
                         <StackPanel Grid.Column="2" Margin="0,0,8,0">
-                            <TextBlock Text="大小" FontSize="10.5" Foreground="#FF64748B"
+                            <TextBlock Text="{DynamicResource S0077}" FontSize="10.5" Foreground="#FF64748B"
                                        Margin="1,0,0,3"/>
-                            <ComboBox x:Name="filterSizeCombo" Width="148" Height="30"
+                            <ComboBox x:Name="filterSizeCombo" Width="200" Height="30"
                                       Style="{StaticResource UserComboBox}" IsEditable="False"
                                       SelectedIndex="0">
-                                <ComboBoxItem Content="全部大小" Tag="all"/>
-                                <ComboBoxItem Content="大于 100 KB" Tag="100k"/>
-                                <ComboBoxItem Content="大于 1 MB" Tag="1m"/>
-                                <ComboBoxItem Content="大于 10 MB" Tag="10m"/>
-                                <ComboBoxItem Content="大于 50 MB" Tag="50m"/>
-                                <ComboBoxItem Content="大于 100 MB" Tag="100m"/>
-                                <ComboBoxItem Content="大于 200 MB" Tag="200m"/>
-                                <ComboBoxItem Content="大于 300 MB" Tag="300m"/>
-                                <ComboBoxItem Content="大于 500 MB" Tag="500m"/>
-                                <ComboBoxItem Content="大于 750 MB" Tag="750m"/>
-                                <ComboBoxItem Content="大于 1 GB" Tag="1g"/>
+                                <ComboBoxItem Content="{DynamicResource S0078}" Tag="all"/>
+                                <ComboBoxItem Content="{DynamicResource S0079}" Tag="100k"/>
+                                <ComboBoxItem Content="{DynamicResource S0080}" Tag="1m"/>
+                                <ComboBoxItem Content="{DynamicResource S0081}" Tag="10m"/>
+                                <ComboBoxItem Content="{DynamicResource S0082}" Tag="50m"/>
+                                <ComboBoxItem Content="{DynamicResource S0083}" Tag="100m"/>
+                                <ComboBoxItem Content="{DynamicResource S0084}" Tag="200m"/>
+                                <ComboBoxItem Content="{DynamicResource S0085}" Tag="300m"/>
+                                <ComboBoxItem Content="{DynamicResource S0086}" Tag="500m"/>
+                                <ComboBoxItem Content="{DynamicResource S0087}" Tag="750m"/>
+                                <ComboBoxItem Content="{DynamicResource S0088}" Tag="1g"/>
                             </ComboBox>
                         </StackPanel>
 
                         <StackPanel Grid.Column="3" Margin="0,0,8,0">
-                            <TextBlock Text="修改时间" FontSize="10.5" Foreground="#FF64748B"
+                            <TextBlock Text="{DynamicResource S0089}" FontSize="10.5" Foreground="#FF64748B"
                                        Margin="1,0,0,3"/>
-                            <ComboBox x:Name="filterTimeCombo" Width="132" Height="30"
+                            <ComboBox x:Name="filterTimeCombo" Width="180" Height="30"
                                       Style="{StaticResource UserComboBox}" IsEditable="False"
                                       SelectedIndex="0">
-                                <ComboBoxItem Content="全部时间" Tag="all"/>
-                                <ComboBoxItem Content="今天" Tag="today"/>
-                                <ComboBoxItem Content="最近 3 天" Tag="3d"/>
-                                <ComboBoxItem Content="最近 7 天" Tag="7d"/>
-                                <ComboBoxItem Content="最近 15 天" Tag="15d"/>
-                                <ComboBoxItem Content="最近 30 天" Tag="30d"/>
-                                <ComboBoxItem Content="最近 45 天" Tag="45d"/>
-                                <ComboBoxItem Content="最近 60 天" Tag="60d"/>
-                                <ComboBoxItem Content="最近 75 天" Tag="75d"/>
-                                <ComboBoxItem Content="最近 90 天" Tag="90d"/>
+                                <ComboBoxItem Content="{DynamicResource S0090}" Tag="all"/>
+                                <ComboBoxItem Content="{DynamicResource S0091}" Tag="today"/>
+                                <ComboBoxItem Content="{DynamicResource S0092}" Tag="3d"/>
+                                <ComboBoxItem Content="{DynamicResource S0093}" Tag="7d"/>
+                                <ComboBoxItem Content="{DynamicResource S0094}" Tag="15d"/>
+                                <ComboBoxItem Content="{DynamicResource S0095}" Tag="30d"/>
+                                <ComboBoxItem Content="{DynamicResource S0096}" Tag="45d"/>
+                                <ComboBoxItem Content="{DynamicResource S0097}" Tag="60d"/>
+                                <ComboBoxItem Content="{DynamicResource S0098}" Tag="75d"/>
+                                <ComboBoxItem Content="{DynamicResource S0099}" Tag="90d"/>
                             </ComboBox>
                         </StackPanel>
                     </Grid>
 
                     <!-- 操作区：红色清除按钮，无筛选条件时禁用 -->
-                    <Button Grid.Column="2" x:Name="filterClearButton" Content="清除"
+                    <Button Grid.Column="2" x:Name="filterClearButton" Content="{DynamicResource S0100}"
                             Style="{StaticResource UserButtonStyle}"
                             Background="#FFEF4444" Foreground="White"
                             FontWeight="SemiBold" Height="30" Padding="13,0"
                             VerticalAlignment="Bottom" Margin="4,0,0,0"
                             Click="filterClear_Click" IsEnabled="False"
-                            ToolTip="清除所有筛选条件"/>
+                            ToolTip="{DynamicResource S0101}"/>
                 </Grid>
             </Border>
             <Grid Grid.Row="1">
@@ -1000,88 +1000,88 @@
                      各项的可见性与可用性在 Opened 里按当前选择动态计算。 -->
                 <ListView.ContextMenu>
                     <ContextMenu x:Name="fileContextMenu" Opened="FileContextMenu_Opened" MinWidth="200">
-                        <MenuItem x:Name="ctxOpenMenuItem" Header="打开" Click="contextOpen_Click"
+                        <MenuItem x:Name="ctxOpenMenuItem" Header="{DynamicResource S0102}" Click="contextOpen_Click"
                                   common:MenuIcon.Data="{StaticResource IconOpenExternal}"/>
-                        <MenuItem x:Name="ctxDownloadMenuItem" Header="下载到电脑" Click="download_Click"
+                        <MenuItem x:Name="ctxDownloadMenuItem" Header="{DynamicResource S0103}" Click="download_Click"
                                   common:MenuIcon.Data="{StaticResource IconDownload}"/>
-                        <MenuItem x:Name="ctxSendToDeviceMenuItem" Header="发送到设备"
+                        <MenuItem x:Name="ctxSendToDeviceMenuItem" Header="{DynamicResource S0104}"
                                   common:MenuIcon.Data="{StaticResource IconRemote}"/>
                         <Separator x:Name="ctxSepFileOps"/>
                         <MenuItem x:Name="ctxFolderGroupMenuItem"
                                   Style="{StaticResource UserMenuHintItemStyle}"
                                   ToolTipService.ShowOnDisabled="True">
                             <MenuItem.Header>
-                                <TextBlock x:Name="ctxFolderGroupText" FontSize="11.5"
+                                <TextBlock TextWrapping="Wrap" x:Name="ctxFolderGroupText" FontSize="11.5"
                                            FontWeight="SemiBold" Foreground="#FF475569"
-                                           MaxWidth="240" TextTrimming="CharacterEllipsis"/>
+                                           MaxWidth="320"/>
                             </MenuItem.Header>
                         </MenuItem>
-                        <MenuItem x:Name="ctxUploadFileMenuItem" Header="上传文件" Click="uploadFile_Click"
+                        <MenuItem x:Name="ctxUploadFileMenuItem" Header="{DynamicResource S0105}" Click="uploadFile_Click"
                                   common:MenuIcon.Data="{StaticResource IconFileUpload}"/>
-                        <MenuItem x:Name="ctxUploadFolderMenuItem" Header="上传文件夹" Click="uploadFolder_Click"
+                        <MenuItem x:Name="ctxUploadFolderMenuItem" Header="{DynamicResource S0106}" Click="uploadFolder_Click"
                                   common:MenuIcon.Data="{StaticResource IconFolderUp}"/>
-                        <MenuItem x:Name="ctxNewFolderMenuItem" Header="新建文件夹" Click="newFolder_Click"
+                        <MenuItem x:Name="ctxNewFolderMenuItem" Header="{DynamicResource S0107}" Click="newFolder_Click"
                                   common:MenuIcon.Data="{StaticResource IconFolderPlus}"/>
-                        <MenuItem x:Name="ctxFavoriteFolderMenuItem" Header="收藏当前文件夹"
+                        <MenuItem x:Name="ctxFavoriteFolderMenuItem" Header="{DynamicResource S0108}"
                                   Click="favoriteFolder_Click"
-                                  ToolTip="把当前文件夹位置加入当前设备的收藏夹"
+                                  ToolTip="{DynamicResource S0109}"
                                   common:MenuIcon.Data="{StaticResource IconStar}"/>
-                        <MenuItem x:Name="ctxPasteMenuItem" Header="粘贴" Click="paste_Click"
-                                  ToolTip="把剪贴板里的项目粘贴到当前文件夹或选中的文件夹"
+                        <MenuItem x:Name="ctxPasteMenuItem" Header="{DynamicResource S0110}" Click="paste_Click"
+                                  ToolTip="{DynamicResource S0111}"
                                   common:MenuIcon.Data="{StaticResource IconPaste}"/>
                         <Separator x:Name="ctxSepEdit"/>
                         <MenuItem x:Name="ctxSelectionGroupMenuItem"
                                   Style="{StaticResource UserMenuHintItemStyle}"
                                   ToolTipService.ShowOnDisabled="True">
                             <MenuItem.Header>
-                                <TextBlock x:Name="ctxSelectionGroupText" FontSize="11.5"
+                                <TextBlock TextWrapping="Wrap" x:Name="ctxSelectionGroupText" FontSize="11.5"
                                            FontWeight="SemiBold" Foreground="#FF475569"
-                                           MaxWidth="240" TextTrimming="CharacterEllipsis"/>
+                                           MaxWidth="320"/>
                             </MenuItem.Header>
                         </MenuItem>
-                        <MenuItem x:Name="ctxCopyItemsMenuItem" Header="复制" Click="copyItems_Click"
+                        <MenuItem x:Name="ctxCopyItemsMenuItem" Header="{DynamicResource S0112}" Click="copyItems_Click"
                                   common:MenuIcon.Data="{StaticResource IconCopy}"/>
-                        <MenuItem x:Name="ctxCutItemsMenuItem" Header="剪切" Click="cutItems_Click"
+                        <MenuItem x:Name="ctxCutItemsMenuItem" Header="{DynamicResource S0113}" Click="cutItems_Click"
                                   common:MenuIcon.Data="{StaticResource IconScissors}"/>
-                        <MenuItem x:Name="ctxCopyNameMenuItem" Header="复制名称"
+                        <MenuItem x:Name="ctxCopyNameMenuItem" Header="{DynamicResource S0114}"
                                   Click="copyName_Click"
                                   common:MenuIcon.Data="{StaticResource IconText}"/>
-                        <MenuItem x:Name="ctxCopyPathMenuItem" Header="复制完整路径"
-                                  ToolTip="选中项的完整访问路径，包含它自己的名称"
+                        <MenuItem x:Name="ctxCopyPathMenuItem" Header="{DynamicResource S0115}"
+                                  ToolTip="{DynamicResource S0116}"
                                   Click="copyPath_Click"
                                   common:MenuIcon.Data="{StaticResource IconPath}"/>
-                        <MenuItem x:Name="ctxFavoriteItemMenuItem" Header="收藏此位置"
+                        <MenuItem x:Name="ctxFavoriteItemMenuItem" Header="{DynamicResource S0117}"
                                   Click="favoriteItem_Click"
-                                  ToolTip="把选中项的位置加入当前设备的收藏夹"
+                                  ToolTip="{DynamicResource S0118}"
                                   common:MenuIcon.Data="{StaticResource IconStar}"/>
-                        <MenuItem x:Name="ctxRenameMenuItem" Header="重命名" Click="rename_Click"
+                        <MenuItem x:Name="ctxRenameMenuItem" Header="{DynamicResource S0017}" Click="rename_Click"
                                   common:MenuIcon.Data="{StaticResource IconPencil}"/>
-                        <MenuItem x:Name="ctxDeleteMenuItem" Header="删除" Click="delete_Click"
+                        <MenuItem x:Name="ctxDeleteMenuItem" Header="{DynamicResource S0119}" Click="delete_Click"
                                   common:MenuIcon.Data="{StaticResource IconTrash}"/>
-                        <MenuItem x:Name="ctxPropertiesMenuItem" Header="属性" Click="properties_Click"
-                                  ToolTip="查看类型、大小、权限、所有者、分区容量等信息，并统计文件夹大小（Alt+Enter）"
+                        <MenuItem x:Name="ctxPropertiesMenuItem" Header="{DynamicResource S0120}" Click="properties_Click"
+                                  ToolTip="{DynamicResource S0121}"
                                   common:MenuIcon.Data="{StaticResource IconProperties}"/>
-                        <MenuItem x:Name="ctxRepairAppPermissionMenuItem" Header="修复数据权限"
+                        <MenuItem x:Name="ctxRepairAppPermissionMenuItem" Header="{DynamicResource S0122}"
                                   Click="repairAppPermission_Click"
-                                  ToolTip="把选中应用的私有数据属主和权限恢复为应用自身"
+                                  ToolTip="{DynamicResource S0123}"
                                   common:MenuIcon.Data="{StaticResource IconKey}"/>
                         <Separator x:Name="ctxSepPackage"/>
-                        <MenuItem x:Name="ctxResolveAppMenuItem" Header="解析应用"
-                                  ToolTip="从设备重新获取并更新该应用的应用名与图标，不删除已有缓存"
+                        <MenuItem x:Name="ctxResolveAppMenuItem" Header="{DynamicResource S0124}"
+                                  ToolTip="{DynamicResource S0125}"
                                   Click="resolveAppMenuItem_Click"
                                   common:MenuIcon.Data="{StaticResource IconSearch}"/>
-                        <MenuItem x:Name="ctxFilterMenuItem" Header="显示全部" Click="packageFilter_Click"
+                        <MenuItem x:Name="ctxFilterMenuItem" Header="{DynamicResource S0126}" Click="packageFilter_Click"
                                   common:MenuIcon.Data="{StaticResource IconList}"/>
-                        <MenuItem x:Name="ctxRescanMediaMenuItem" Header="刷新媒体库" Click="rescanMedia_Click"
-                                  ToolTip="让系统媒体库重新扫描选中的文件或文件夹"
+                        <MenuItem x:Name="ctxRescanMediaMenuItem" Header="{DynamicResource S0127}" Click="rescanMedia_Click"
+                                  ToolTip="{DynamicResource S0128}"
                                   common:MenuIcon.Data="{StaticResource IconMediaLibrary}"/>
-                        <MenuItem x:Name="ctxRefreshMenuItem" Header="刷新" Click="refresh_Click"
+                        <MenuItem x:Name="ctxRefreshMenuItem" Header="{DynamicResource S0129}" Click="refresh_Click"
                                   common:MenuIcon.Data="{StaticResource IconRefresh}"/>
                     </ContextMenu>
                 </ListView.ContextMenu>
                 <ListView.View>
                     <GridView>
-                        <GridViewColumn Header="名称" Width="470">
+                        <GridViewColumn Header="{DynamicResource S0064}" Width="500">
                             <GridViewColumn.CellTemplate>
                                 <DataTemplate>
                                     <!-- 图片行不挂路径气泡：悬停会展开图片预览，两个浮层叠在一起会互相遮挡 -->
@@ -1116,7 +1116,7 @@
                                              用高饱和蓝色突出，和前面深灰的包名区分开 -->
                                         <TextBlock Text="{Binding AppLabelText}" FontSize="13"
                                                    Margin="8,0,0,0" VerticalAlignment="Center"
-                                                   MaxWidth="240" TextTrimming="CharacterEllipsis">
+                                                   MaxWidth="320" TextTrimming="CharacterEllipsis">
                                             <TextBlock.Style>
                                                 <Style TargetType="{x:Type TextBlock}">
                                                     <Setter Property="Foreground" Value="#FF2563EB"/>
@@ -1132,7 +1132,7 @@
                                 </DataTemplate>
                             </GridViewColumn.CellTemplate>
                         </GridViewColumn>
-                        <GridViewColumn Header="类型" Width="92">
+                        <GridViewColumn Header="{DynamicResource S0067}" Width="125">
                             <GridViewColumn.CellTemplate>
                                 <DataTemplate>
                                     <TextBlock Text="{Binding TypeText}" VerticalAlignment="Center">
@@ -1150,9 +1150,9 @@
                                 </DataTemplate>
                             </GridViewColumn.CellTemplate>
                         </GridViewColumn>
-                        <GridViewColumn Header="大小" Width="110" DisplayMemberBinding="{Binding SizeText}"/>
-                        <GridViewColumn Header="修改时间" Width="150" DisplayMemberBinding="{Binding ModifiedText}"/>
-                        <GridViewColumn Header="权限" Width="120" DisplayMemberBinding="{Binding Permissions}"/>
+                        <GridViewColumn Header="{DynamicResource S0077}" Width="135" DisplayMemberBinding="{Binding SizeText}"/>
+                        <GridViewColumn Header="{DynamicResource S0089}" Width="185" DisplayMemberBinding="{Binding ModifiedText}"/>
+                        <GridViewColumn Header="{DynamicResource S0130}" Width="155" DisplayMemberBinding="{Binding Permissions}"/>
                     </GridView>
                 </ListView.View>
             </ListView>
@@ -1171,11 +1171,11 @@
                                TextAlignment="Center" Foreground="#FF6B7280" LineHeight="22"/>
                     <TextBlock x:Name="noticeDropHint" Margin="0,8,0,0" FontSize="13"
                                HorizontalAlignment="Center" Foreground="#FF059669"
-                               Text="可直接把文件或文件夹拖到这里上传"/>
+                               Text="{DynamicResource S0131}"/>
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,16,0,0">
-                        <Button x:Name="noticeBackButton" Content="返回上级" Click="noticeBack_Click"
+                        <Button x:Name="noticeBackButton" Content="{DynamicResource S0132}" Click="noticeBack_Click"
                                 Padding="16,4" Margin="0,0,8,0" Visibility="Collapsed"/>
-                        <Button Content="刷新" Click="noticeRefresh_Click" Padding="16,4"/>
+                        <Button Content="{DynamicResource S0129}" Click="noticeRefresh_Click" Padding="16,4"/>
                     </StackPanel>
                 </StackPanel>
             </Border>
@@ -1236,13 +1236,12 @@
                                         </Path>
                                     </Canvas>
                                 </Viewbox>
-                                <TextBlock Text="正在加载预览…" Margin="0,14,0,0" FontSize="12.5"
+                                <TextBlock Text="{DynamicResource S0133}" Margin="0,14,0,0" FontSize="12.5"
                                            Foreground="#FFCBD5E1" HorizontalAlignment="Center"/>
                             </StackPanel>
                         </Border>
                         <TextBlock x:Name="imagePreviewText" Margin="3,8,3,3" FontSize="12.5"
-                                   Foreground="#FFE5E7EB" TextWrapping="Wrap"
-                                   TextTrimming="CharacterEllipsis"/>
+                                   Foreground="#FFE5E7EB" TextWrapping="Wrap"/>
                         <!-- 图片行不再弹出路径气泡，路径改在这里单行显示 -->
                         <TextBlock x:Name="imagePreviewPath" Margin="3,0,3,2" FontSize="11.5"
                                    Foreground="#FF94A3B8" MaxWidth="492"
@@ -1270,16 +1269,15 @@
                 </Grid.ColumnDefinitions>
                 <Border Width="3" CornerRadius="1.5" Background="#FF2A9FFF"
                         Margin="0,1,10,1" VerticalAlignment="Stretch"/>
-                <TextBlock x:Name="statusText" Grid.Column="1" VerticalAlignment="Center"
+                <TextBlock TextWrapping="Wrap" x:Name="statusText" Grid.Column="1" VerticalAlignment="Center"
                            Foreground="#FF111827"
-                           TextTrimming="CharacterEllipsis"
                            TextOptions.TextFormattingMode="Display"
                            Typography.NumeralAlignment="Tabular"/>
             </Grid>
             <!-- 应用列表里用于切换“只看可访问 / 显示全部”，其余目录时隐藏 -->
-            <Button x:Name="packageFilterButton" Grid.Column="1" Content="显示全部" Click="packageFilter_Click"
+            <Button x:Name="packageFilterButton" Grid.Column="1" Content="{DynamicResource S0126}" Click="packageFilter_Click"
                     Visibility="Collapsed" Background="Transparent" Foreground="#FF2A9FFF"
-                    Padding="6,2" Margin="10,0,0,0" ToolTip="显示或隐藏非debug应用" />
+                    Padding="6,2" Margin="10,0,0,0" ToolTip="{DynamicResource S0134}" />
             <!-- 操作进度：加高的进度条 + 居中的「已完成/总数」文字 -->
             <Grid x:Name="transferProgress" Grid.Column="2" Width="190" Height="24" Margin="12,0,0,0"
                   Visibility="Collapsed" VerticalAlignment="Center">
@@ -1307,8 +1305,8 @@
                 </Border>
             </Grid>
             <!-- 上传/下载/删除共用这个按钮，文案保持通用，避免删除时显示「传输」 -->
-            <Button x:Name="cancelButton" Grid.Column="3" Content="取消" Click="cancelTransfer_Click"
-                    ToolTip="中止当前正在进行的操作"
+            <Button x:Name="cancelButton" Grid.Column="3" Content="{DynamicResource S0009}" Click="cancelTransfer_Click"
+                    ToolTip="{DynamicResource S0135}"
                     Padding="12,4" Margin="10,0,0,0" Visibility="Collapsed" Background="#FFEF4444"/>
         </Grid>
         </Grid>

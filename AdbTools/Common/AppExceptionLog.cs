@@ -62,8 +62,8 @@ namespace AdbTools.Common
         {
             var builder = new StringBuilder();
             builder.Append(DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture))
-                .Append(" [").Append(source ?? "程序异常").Append("] ")
-                .Append("线程 ").Append(Thread.CurrentThread.ManagedThreadId)
+                .Append(" [").Append(source ?? L.Get("S0644") + " ").Append("] ")
+                .Append(L.Get("S0645")).Append(Thread.CurrentThread.ManagedThreadId)
                 .AppendLine();
 
             if (exception != null)
@@ -77,7 +77,7 @@ namespace AdbTools.Common
             }
             else
             {
-                builder.AppendLine("（无异常对象）");
+                builder.AppendLine(L.Get("S0646"));
             }
 
             builder.AppendLine(new string('-', 60));

@@ -126,8 +126,8 @@ namespace AdbTools.Windows
 
             // 界面标题与任务栏标题保持同一名称
             Title = device == null || string.IsNullOrEmpty(device.ShowDeviceName)
-                ? "安装应用"
-                : "安装应用 - " + device.ShowDeviceName;
+                ? L.Get("S0201") + " "
+                : L.Get("S0839") + device.ShowDeviceName;
             UpdateDeviceSdkChip();
             AddPaths(paths);
 
@@ -168,7 +168,7 @@ namespace AdbTools.Windows
                 item.ErrorText = reason;
                 item.SetDeviceResults(new[]
                 {
-                    new ApkInstallDeviceResult { DeviceName = "目标设备", StatusText = "跳过", Message = reason }
+                    new ApkInstallDeviceResult { DeviceName = L.Get("S0710"), StatusText = L.Get("S0016"), Message = reason }
                 });
             }
         }
@@ -280,13 +280,13 @@ namespace AdbTools.Windows
             item.IsDebug = debuggable;
             item.IsTestOnly = testOnly;
             item.Icon = icon;
-            item.ParseState = string.IsNullOrWhiteSpace(packageName) ? "未解析" : "完成";
+            item.ParseState = string.IsNullOrWhiteSpace(packageName) ? L.Get("S0840") : L.Get("S0237");
 
             // SDK 要求高于设备：标记不兼容、给出原因，并禁止勾选
             if (_deviceSdk > 0 && minSdkVersion > _deviceSdk)
             {
-                item.SdkErrorText = "设备系统版本过低：应用要求最低 SDK " + minSdkVersion
-                    + "，当前设备 SDK " + _deviceSdk + "，无法安装";
+                item.SdkErrorText = L.Get("S0841") + " " + minSdkVersion
+                    + L.Get("S0842") + " " + _deviceSdk + L.Get("S0843");
                 item.SdkIncompatible = true;
                 item.IsSelected = false;
                 item.SelectionEnabled = false;
@@ -326,7 +326,7 @@ namespace AdbTools.Windows
                 // 真正的开销在解析 APK（两次打开 zip、读资源表、解码图标），单独限制条目数
                 if (_items.Count >= MaxApkItems)
                 {
-                    _truncatedHint = "仅添加前 " + MaxApkItems + " 个 APK，其余未加入";
+                    _truncatedHint = L.Get("S1702") + " " + MaxApkItems + " " + L.Get("S1703");
                     break;
                 }
                 if (!_knownPaths.Add(path)) continue;
@@ -420,7 +420,7 @@ namespace AdbTools.Windows
             UpdateEmptyHint();
 
             summaryText.Inlines.Clear();
-            summaryText.Inlines.Add(new Run("共 " + _items.Count + " 项 · 已选 " + SelectedCount + " 项")
+            summaryText.Inlines.Add(new Run(L.Get("S0729") + " " + _items.Count + " " + L.Get("S1704") + " " + SelectedCount + " " + L.Get("S0704"))
             {
                 Foreground = MutedSummaryBrush
             });
@@ -434,16 +434,16 @@ namespace AdbTools.Windows
             {
                 resultBar.Visibility = Visibility.Visible;
                 resultText.Inlines.Clear();
-                resultText.Inlines.Add(new Run("安装结束：") { Foreground = MutedSummaryBrush });
-                AddResultRun("成功 " + _lastSuccessCount, SuccessSummaryBrush);
+                resultText.Inlines.Add(new Run(L.Get("S1705") + " ") { Foreground = MutedSummaryBrush });
+                AddResultRun(L.Get("S0202") + _lastSuccessCount, SuccessSummaryBrush);
                 resultText.Inlines.Add(new Run("，") { Foreground = MutedSummaryBrush });
-                if (_lastFailCount > 0) AddResultLink("失败 " + _lastFailCount, FailureSummaryBrush);
-                else AddResultRun("失败 " + _lastFailCount, FailureSummaryBrush);
+                if (_lastFailCount > 0) AddResultLink(L.Get("S0203") + " " + _lastFailCount, FailureSummaryBrush);
+                else AddResultRun(L.Get("S0203") + _lastFailCount, FailureSummaryBrush);
                 resultText.Inlines.Add(new Run("，") { Foreground = MutedSummaryBrush });
-                if (_lastPartialFailCount > 0) AddResultLink("部分失败 " + _lastPartialFailCount, PartialSummaryBrush);
-                else AddResultRun("部分失败 " + _lastPartialFailCount, PartialSummaryBrush);
+                if (_lastPartialFailCount > 0) AddResultLink(L.Get("S0204") + " " + _lastPartialFailCount, PartialSummaryBrush);
+                else AddResultRun(L.Get("S0204") + _lastPartialFailCount, PartialSummaryBrush);
                 resultText.Inlines.Add(new Run("，") { Foreground = MutedSummaryBrush });
-                AddResultRun("跳过 " + _lastSkipCount, SkipSummaryBrush);
+                AddResultRun(L.Get("S0016") + " " + _lastSkipCount, SkipSummaryBrush);
             }
             else
             {
@@ -485,7 +485,6 @@ namespace AdbTools.Windows
             bool allSelected = selectableCount > 0 && SelectedCount == selectableCount;
             selectAllCheck.IsEnabled = editable;
             selectAllCheck.IsChecked = SelectedCount == 0 ? false : (allSelected ? true : (bool?)null);
-            invertButton.IsEnabled = editable;
             addButton.IsEnabled = editable;
             removeButton.IsEnabled = editable && SelectedCount > 0;
             // 安装选项在安装期间锁定，避免中途改变本批次的安装方式
@@ -495,9 +494,9 @@ namespace AdbTools.Windows
             testOnlyCheck.IsEnabled = editable;
             distributionButton.IsEnabled = editable;
             if (_busy && distributionPopup.IsOpen) distributionPopup.IsOpen = false;
-            startButton.Content = _finished ? "再次安装" : "开始安装";
+            startButton.Content = _finished ? L.Get("S1706") : L.Get("S0215");
             startButton.IsEnabled = editable && _parsingDone && SelectedCount > 0;
-            cancelButton.Content = _finished ? "关闭" : "取消";
+            cancelButton.Content = _finished ? L.Get("S0023") : L.Get("S0009");
         }
 
         private void ApkItem_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
@@ -678,13 +677,13 @@ namespace AdbTools.Windows
             List<ApkInstallItem> toRemove = _items.Where(i => i.IsSelected).ToList();
             if (toRemove.Count == 0)
             {
-                Dialogs.Show("请先勾选要删除的 APK。", "提示", MessageBoxImage.Information, this);
+                Dialogs.Show(L.Get("S1707"), L.Get("S0007"), MessageBoxImage.Information, this);
                 return;
             }
 
             if (!Dialogs.Confirm(
-                "确定从安装列表中移除选中的 " + toRemove.Count + " 个 APK 吗？",
-                "删除确认", this, "移除", icon: MessageBoxImage.Question)) return;
+                L.Get("S1708") + " " + toRemove.Count + " " + L.Get("S1709"),
+                L.Get("S1240"), this, L.Get("S1317"), icon: MessageBoxImage.Question)) return;
 
             foreach (ApkInstallItem item in toRemove)
             {
@@ -717,14 +716,14 @@ namespace AdbTools.Windows
 
             if (_items.Count >= MaxApkItems)
             {
-                Dialogs.Show("安装列表已满（" + MaxApkItems + " 个 APK），请先移除部分再添加。", "提示",
+                Dialogs.Show(L.Get("S1710") + MaxApkItems + " " + L.Get("S1711"), L.Get("S0007"),
                     MessageBoxImage.Information, this);
                 return;
             }
 
             OpenFileDialog dialog = new OpenFileDialog
             {
-                Filter = "安装包 (*.apk;*.apk.*;*.apks;*.xapk;*.apkm)|*.apk;*.apk.*;*.apks;*.xapk;*.apkm",
+                Filter = L.Get("S1712"),
                 FilterIndex = 1,
                 Multiselect = true,
                 RestoreDirectory = true
@@ -737,7 +736,7 @@ namespace AdbTools.Windows
             {
                 int count = dialog.FileNames.Count(p => !string.IsNullOrWhiteSpace(p)
                     && ApkDropHelper.IsApkFile(p) && _knownPaths.Contains(p));
-                Dialogs.Show("所选 " + count + " 个 APK 均已在列表中。", "提示",
+                Dialogs.Show(L.Get("S1713") + " " + count + " " + L.Get("S1714"), L.Get("S0007"),
                     MessageBoxImage.Information, this);
             }
         }
@@ -753,7 +752,7 @@ namespace AdbTools.Windows
             if (key != _lastDropKey)
             {
                 var result = ApkDropHelper.Analyze(
-                    files, MaxFileCount, _knownPaths, _items.Count, MaxApkItems, _busy, "列表", null);
+                    files, MaxFileCount, _knownPaths, _items.Count, MaxApkItems, _busy, L.Get("S1715"), null);
                 _lastDropKey = key;
                 _lastDropValid = result.Valid;
                 _lastDropHint = result.HintText;
@@ -872,11 +871,11 @@ namespace AdbTools.Windows
             if (distributionButton == null || distributionButtonText == null) return;
 
             int count = _distributionTargets.Count;
-            distributionButtonText.Text = "分发到其他设备（" + count + "）";
-            if (distributionCountText != null) distributionCountText.Text = "已选 " + count;
+            distributionButtonText.Text = L.Get("S1716") + " " + count + "）";
+            if (distributionCountText != null) distributionCountText.Text = L.Get("S1291") + count;
             if (count == 0)
             {
-                distributionButton.ToolTip = "主设备安装成功后分发到所选设备；默认不分发";
+                distributionButton.ToolTip = L.Get("S1717");
                 return;
             }
 
@@ -887,8 +886,8 @@ namespace AdbTools.Windows
                 names.Add(_distributionTargetNames.TryGetValue(key, out name) ? name : key);
             }
             names.Sort(StringComparer.OrdinalIgnoreCase);
-            distributionButton.ToolTip = "已选 " + count + " 台：" + string.Join("、", names)
-                + "\r\n主设备安装成功后分发到这些设备";
+            distributionButton.ToolTip = L.Get("S1291") + " " + count + " " + L.Get("S1718") + string.Join("、", names)
+                + L.Get("S1719");
         }
 
         private void DistributionButton_Click(object sender, RoutedEventArgs e)
@@ -908,7 +907,7 @@ namespace AdbTools.Windows
             {
                 distributionList.Items.Add(new CheckBox
                 {
-                    Content = DeviceDisplayName(_device) + "（主设备，不参与分发）",
+                    Content = DeviceDisplayName(_device) + L.Get("S1720"),
                     IsChecked = false,
                     IsEnabled = false,
                     Focusable = false,
@@ -921,7 +920,7 @@ namespace AdbTools.Windows
             {
                 distributionList.Items.Add(new TextBlock
                 {
-                    Text = "没有其他已连接设备",
+                    Text = L.Get("S1721"),
                     FontSize = 12.5,
                     Foreground = new SolidColorBrush(Color.FromRgb(0x5F, 0x6B, 0x7C)),
                     Margin = new Thickness(12, 10, 12, 10)
@@ -1017,18 +1016,6 @@ namespace AdbTools.Windows
             UpdateButtons();
         }
 
-        private void Invert_Click(object sender, RoutedEventArgs e)
-        {
-            if (_busy) return;
-            foreach (ApkInstallItem item in _view)
-            {
-                if (!item.SdkIncompatible) item.IsSelected = !item.IsSelected;
-            }
-            SyncListSelectionFromModel();
-            UpdateSummary();
-            UpdateButtons();
-        }
-
         private void Start_Click(object sender, RoutedEventArgs e)
         {
             if (_busy || !_parsingDone) return;
@@ -1053,7 +1040,7 @@ namespace AdbTools.Windows
                     }
                     StartInstallChecked(selected);
                 }, err => { if (!_closed) StartInstallChecked(selected); return true; }, 15);
-                summaryText.Text = "正在读取设备系统版本…";
+                summaryText.Text = L.Get("S1722");
                 return;
             }
 
@@ -1088,8 +1075,8 @@ namespace AdbTools.Windows
             List<string> incompatibleReasons = new List<string>();
             foreach (ApkInstallItem item in incompatible)
             {
-                item.SdkErrorText = "设备系统版本过低：应用要求最低 SDK " + item.MinSdkVersion
-                    + "，当前设备 SDK " + _deviceSdk + "，无法安装";
+                item.SdkErrorText = L.Get("S0841") + " " + item.MinSdkVersion
+                    + L.Get("S0842") + " " + _deviceSdk + L.Get("S0843");
                 item.SdkIncompatible = true;
                 item.IsSelected = false;
                 item.ErrorText = item.SdkErrorText;
@@ -1097,7 +1084,7 @@ namespace AdbTools.Windows
                 {
                     new ApkInstallDeviceResult
                     {
-                        DeviceName = "当前设备", StatusText = "失败", Message = item.SdkErrorText
+                        DeviceName = L.Get("S0706"), StatusText = L.Get("S0203"), Message = item.SdkErrorText
                     }
                 });
                 item.InstallState = ApkInstallState.Failed;
@@ -1110,16 +1097,16 @@ namespace AdbTools.Windows
             _busy = true;
             CancelRequested = false;
             _installDevices = BuildInstallDevices();
-            summaryText.Text = "正在安装 " + (selected.Length - incompatible.Count) + " 个应用到 "
-                + _installDevices.Count + " 台设备…";
+            summaryText.Text = L.Get("S1723") + " " + (selected.Length - incompatible.Count) + " " + L.Get("S1724") + " "
+                + _installDevices.Count + " " + L.Get("S1725");
             UpdateButtons();
 
             if (incompatible.Count > 0)
             {
                 Dialogs.Show(
-                    "以下应用要求的最低系统版本高于当前设备，无法安装：\r\n\r\n"
+                    L.Get("S1726")
                     + string.Join("\r\n", incompatibleReasons),
-                    "无法安装", MessageBoxImage.Warning, this);
+                    L.Get("S1727"), MessageBoxImage.Warning, this);
             }
 
             BeginInstall(selected.Except(incompatible).ToArray(), incompatibleReasons);
@@ -1130,7 +1117,7 @@ namespace AdbTools.Windows
             if (_busy)
             {
                 CancelRequested = true;
-                summaryText.Text = "正在停止，当前安装结束后不再继续…";
+                summaryText.Text = L.Get("S1728");
                 return;
             }
             Close();
@@ -1172,9 +1159,9 @@ namespace AdbTools.Windows
 
         private static string InstallDeviceName(Device device)
         {
-            if (device == null) return "当前设备";
+            if (device == null) return L.Get("S0706");
             return string.IsNullOrWhiteSpace(device.ShowDeviceName)
-                ? (string.IsNullOrWhiteSpace(device.DeviceMark) ? "未知设备" : device.DeviceMark)
+                ? (string.IsNullOrWhiteSpace(device.DeviceMark) ? L.Get("S1729") : device.DeviceMark)
                 : device.ShowDeviceName;
         }
 
@@ -1185,7 +1172,7 @@ namespace AdbTools.Windows
 
             if (CancelRequested)
             {
-                MarkRemainingSkipped("已取消");
+                MarkRemainingSkipped(L.Get("S1050"));
                 FinishInstall();
                 return;
             }
@@ -1200,7 +1187,7 @@ namespace AdbTools.Windows
             item.InstallState = ApkInstallState.Installing;
             item.ErrorText = null;
             item.SetDeviceResults(null);
-            item.ResultDetails = "准备安装…";
+            item.ResultDetails = L.Get("S1730");
             // 滚动到当前安装项，便于用户看到进度
             Dispatcher.BeginInvoke(new Action(() =>
             {
@@ -1223,15 +1210,15 @@ namespace AdbTools.Windows
             if (CancelRequested)
             {
                 attempt.Item.InstallState = ApkInstallState.Skipped;
-                attempt.Item.ErrorText = "已取消";
+                attempt.Item.ErrorText = L.Get("S1050");
                 attempt.Item.SetDeviceResults(new[]
                 {
                     new ApkInstallDeviceResult
                     {
-                        DeviceName = "目标设备", StatusText = "跳过", Message = "已取消，未继续安装其余设备"
+                        DeviceName = L.Get("S0710"), StatusText = L.Get("S0016"), Message = L.Get("S1731")
                     }
                 });
-                MarkRemainingSkipped("已取消");
+                MarkRemainingSkipped(L.Get("S1050"));
                 FinishInstall();
                 return;
             }
@@ -1284,7 +1271,7 @@ namespace AdbTools.Windows
 
             var progress = new List<ApkInstallDeviceResult>(attempt.Results)
             {
-                new ApkInstallDeviceResult { DeviceName = deviceName, StatusText = "安装中" }
+                new ApkInstallDeviceResult { DeviceName = deviceName, StatusText = L.Get("S0205") }
             };
             item.SetDeviceResults(progress);
 
@@ -1299,7 +1286,7 @@ namespace AdbTools.Windows
                         attempt.SuccessCount++;
                         attempt.Results.Add(new ApkInstallDeviceResult
                         {
-                            DeviceName = deviceName, StatusText = "成功"
+                            DeviceName = deviceName, StatusText = L.Get("S0202")
                         });
                         InstallLog.Write("安装成功：{0} / {1}", deviceName, DescribeApp(item));
                     }
@@ -1332,7 +1319,7 @@ namespace AdbTools.Windows
             attempt.Failures.Add(deviceName + "：" + reason);
             attempt.Results.Add(new ApkInstallDeviceResult
             {
-                DeviceName = deviceName, StatusText = "失败", Message = reason
+                DeviceName = deviceName, StatusText = L.Get("S0203"), Message = reason
             });
         }
 
@@ -1354,7 +1341,7 @@ namespace AdbTools.Windows
                 item.InstallState = ApkInstallState.PartiallyFailed;
                 item.ErrorText = string.Join("\r\n", attempt.Failures);
                 _installPartialFailures.Add(displayName + "（" + attempt.SuccessCount + "/"
-                    + attempt.Devices.Count + " 台成功）");
+                    + attempt.Devices.Count + " " + L.Get("S1732"));
             }
             else
             {
@@ -1438,8 +1425,8 @@ namespace AdbTools.Windows
             if (_errorWindow == null || !_errorWindow.IsLoaded)
             {
                 string detailTitle = _lastDeviceCount > 1
-                    ? "安装异常详情（共 " + _lastDeviceCount + " 台设备）"
-                    : "安装异常详情" + (string.IsNullOrWhiteSpace(DeviceName) ? string.Empty : " - " + DeviceName);
+                    ? L.Get("S1733") + " " + _lastDeviceCount + " " + L.Get("S1734")
+                    : L.Get("S0910") + (string.IsNullOrWhiteSpace(DeviceName) ? string.Empty : " - " + DeviceName);
                 _errorWindow = new InstallErrorWindow(failures, detailTitle);
                 _errorWindow.Closed += ErrorWindow_Closed;
                 _errorWindow.Show();
@@ -1463,19 +1450,19 @@ namespace AdbTools.Windows
             int partial = partialFailures.Count;
 
             var summary = new StringBuilder();
-            summary.Append("安装完成：成功 ").Append(ok).Append(" 个");
-            if (bad > 0) summary.Append("，失败 ").Append(bad).Append(" 个");
-            if (partial > 0) summary.Append("，部分失败 ").Append(partial).Append(" 个");
+            summary.Append(L.Get("S1735") + " ").Append(ok).Append(" " + L.Get("S1148"));
+            if (bad > 0) summary.Append(L.Get("S1194")).Append(bad).Append(L.Get("S1148"));
+            if (partial > 0) summary.Append(L.Get("S1736")).Append(partial).Append(L.Get("S1148"));
 
             var parts = new List<string>();
-            if (!string.IsNullOrWhiteSpace(deviceName)) parts.Add("设备 " + deviceName);
-            if (deviceCount > 1) parts.Add("共 " + deviceCount + " 台设备");
+            if (!string.IsNullOrWhiteSpace(deviceName)) parts.Add(L.Get("S0320") + " " + deviceName);
+            if (deviceCount > 1) parts.Add(L.Get("S0729") + " " + deviceCount + " " + L.DeviceUnit(deviceCount));
             if (startedAt != default(DateTime))
             {
                 double seconds = (DateTime.Now - startedAt).TotalSeconds;
                 parts.Add(seconds < 60
-                    ? "用时 " + Math.Max(1, (int)Math.Round(seconds)) + " 秒"
-                    : "用时 " + (seconds / 60).ToString("0.0") + " 分钟");
+                    ? L.Get("S1737") + " " + Math.Max(1, (int)Math.Round(seconds)) + " " + L.Get("S0654")
+                    : L.Get("S1737") + (seconds / 60).ToString("0.0") + L.Get("S1738"));
             }
             if (parts.Count > 0) summary.Append("\r\n").Append(string.Join(" · ", parts.ToArray()));
 
@@ -1502,7 +1489,7 @@ namespace AdbTools.Windows
             }
             if (ok + problemCount > shown)
             {
-                summary.Append("\r\n…还有 ").Append(ok + problemCount - shown).Append(" 项，详见运行日志");
+                summary.Append(L.Get("S1739") + " ").Append(ok + problemCount - shown).Append(" " + L.Get("S1740"));
             }
             return summary.ToString();
         }

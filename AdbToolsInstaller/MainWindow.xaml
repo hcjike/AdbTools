@@ -1,8 +1,8 @@
 <Window x:Class="AdbToolsInstaller.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Adb连接工具 安装程序"
-        Width="572" SizeToContent="Height"
+        Title="{DynamicResource I0001}"
+        Width="620" SizeToContent="Height"
         WindowStartupLocation="CenterScreen"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         ResizeMode="NoResize"
@@ -30,17 +30,24 @@
                 MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
             <Grid>
                 <StackPanel VerticalAlignment="Center" Margin="18,0">
-                    <TextBlock x:Name="HeaderTitle" Text="Adb连接工具 安装程序" FontSize="20" FontWeight="Bold" Foreground="White"/>
-                    <TextBlock x:Name="HeaderSubtitle" Text="单文件安装 · 支持升级覆盖与卸载" FontSize="12" Foreground="#D6E4FF" Margin="0,3,0,0"/>
+                    <TextBlock x:Name="HeaderTitle" Text="{DynamicResource I0001}" FontSize="20" FontWeight="Bold" Foreground="White"/>
+                    <TextBlock x:Name="HeaderSubtitle" Text="{DynamicResource I0002}" FontSize="12" Foreground="#D6E4FF" Margin="0,3,0,0"/>
                 </StackPanel>
-                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top"
-                            Margin="0,8,8,0">
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center"
+                            Margin="0,0,12,0">
+                    <!-- 语言选择：名称固定为该语言原生写法，切换后立即更新安装界面 -->
+                    <ComboBox x:Name="LanguageBox" Style="{StaticResource LanguageComboBoxStyle}"
+                              Margin="0,0,10,0" SelectionChanged="LanguageBox_SelectionChanged">
+                        <ComboBoxItem Tag="zh-CN" Content="简体中文"/>
+                        <ComboBoxItem Tag="zh-TW" Content="繁體中文"/>
+                        <ComboBoxItem Tag="en-US" Content="English"/>
+                    </ComboBox>
                     <Button x:Name="MinimizeButton" Style="{StaticResource CaptionButton}"
-                            ToolTip="最小化" Click="Minimize_Click">
+                            ToolTip="{DynamicResource I0003}" Click="Minimize_Click">
                         <Path Style="{StaticResource WindowIconMinimize}"/>
                     </Button>
                     <Button x:Name="CloseCaptionButton" Style="{StaticResource CaptionCloseButton}"
-                            ToolTip="关闭" Click="CloseCaption_Click">
+                            ToolTip="{DynamicResource I0004}" Click="CloseCaption_Click">
                         <Path Style="{StaticResource WindowIconClose}"/>
                     </Button>
                 </StackPanel>
@@ -50,41 +57,62 @@
         <!-- 主体卡片 -->
         <Border Grid.Row="1" Background="White" Margin="8" CornerRadius="10" Padding="14,14,14,8">
             <StackPanel>
-                <TextBlock x:Name="StatusText" TextWrapping="Wrap" FontSize="13" Foreground="#374151" Margin="0,0,0,8"/>
+                <!-- 版本/操作说明：浅蓝提示条 + 左侧蓝色竖条，升级/降级信息更醒目 -->
+                <Border Background="#F4F8FF" BorderBrush="#DCE8FF" BorderThickness="1"
+                        CornerRadius="6" Padding="10,8" Margin="0,0,0,12">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="3"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <Border Grid.Column="0" Width="3" Background="#2F80ED" CornerRadius="1.5"
+                                VerticalAlignment="Stretch" Margin="0,1,9,1"/>
+                        <TextBlock x:Name="StatusText" Grid.Column="1" TextWrapping="Wrap"
+                                   FontSize="12.5" Foreground="#374151" VerticalAlignment="Center"/>
+                    </Grid>
+                </Border>
                 <Border x:Name="DeleteConfigPanel" Background="#EEF4FF" BorderBrush="#D6E4FF" BorderThickness="1" CornerRadius="6" Padding="10,8" Margin="0,0,0,10" Visibility="Collapsed">
-                    <CheckBox x:Name="DeleteConfigCheck" Content="同时删除用户配置" IsChecked="False"
+                    <CheckBox x:Name="DeleteConfigCheck" Content="{DynamicResource I0005}" IsChecked="False"
                               FontSize="13" FontWeight="SemiBold" VerticalContentAlignment="Center"/>
                 </Border>
                 <StackPanel x:Name="InstallPanel">
-                    <TextBlock Text="安装目录" FontSize="12" Foreground="#6B7280" Margin="0,0,0,4"/>
+                    <TextBlock Text="{DynamicResource I0006}" FontSize="12" Foreground="#6B7280" Margin="0,0,0,4"/>
                     <Grid Margin="0,0,0,10">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
                         <!-- 安装目录不可手工编辑，只能通过「浏览」选择；只读状态下仍可选中复制 -->
-                        <TextBox x:Name="PathBox" Grid.Column="0" Height="32" VerticalContentAlignment="Center" Padding="8,0" BorderBrush="#D1D5DB" BorderThickness="1"
-                                 IsReadOnly="True" Background="#FFF9FAFB" Cursor="Arrow" ToolTip="点击右侧「浏览」选择安装目录"/>
-                        <Button x:Name="BrowseButton" Grid.Column="1" Content="浏览" Width="72" Height="32" Margin="8,0,0,0" Click="Browse_Click" Style="{StaticResource GhostButton}"/>
+                        <Border Grid.Column="0" Background="#FFF9FAFB" BorderBrush="#D1D5DB"
+                                BorderThickness="1" CornerRadius="6" ClipToBounds="True">
+                            <TextBox x:Name="PathBox" Height="32" VerticalContentAlignment="Center" Padding="9,0"
+                                     IsReadOnly="True" Background="Transparent" BorderThickness="0"
+                                     Cursor="Arrow" ToolTip="{DynamicResource I0007}"/>
+                        </Border>
+                        <Button x:Name="BrowseButton" Grid.Column="1" Content="{DynamicResource I0008}" Width="105" Height="32" Margin="8,0,0,0" Click="Browse_Click" Style="{StaticResource GhostButton}"/>
                     </Grid>
                     <Border Background="#EEF4FF" BorderBrush="#D6E4FF" BorderThickness="1" CornerRadius="6" Padding="10,8" Margin="0,0,0,8">
-                        <CheckBox x:Name="LaunchCheck" Content="安装完成后启动 Adb连接工具" IsChecked="True"
+                        <CheckBox x:Name="LaunchCheck" Content="{DynamicResource I0009}" IsChecked="True"
                                   FontSize="13" FontWeight="SemiBold"
                                   VerticalContentAlignment="Center"/>
                     </Border>
                 </StackPanel>
                 <!-- 进度条、百分比与日志放在 InstallPanel 之外，安装与卸载两种模式都显示 -->
-                <ProgressBar x:Name="Progress" Height="12" Value="0" Margin="0,0,0,8" Style="{StaticResource RoundedProgressBar}"/>
+                <ProgressBar x:Name="Progress" Height="6" Value="0" Margin="0,0,0,10" Style="{StaticResource RoundedProgressBar}"/>
                 <TextBlock x:Name="PercentText" Text="" FontSize="11" Foreground="#6B7280" HorizontalAlignment="Right" Margin="0,0,0,8" Visibility="Collapsed"/>
-                <TextBox x:Name="LogBox" Height="116" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" FontFamily="Consolas" FontSize="12" Background="#F9FAFB" BorderBrush="#E5E7EB" BorderThickness="1" Padding="8,6"/>
+                <Border Background="#F9FAFB" BorderBrush="#E5E7EB" BorderThickness="1" CornerRadius="6" ClipToBounds="True">
+                    <TextBox x:Name="LogBox" Height="112" IsReadOnly="True" TextWrapping="Wrap"
+                             VerticalScrollBarVisibility="Auto" FontFamily="Consolas" FontSize="12"
+                             Background="Transparent" BorderThickness="0" Padding="9,7"/>
+                </Border>
             </StackPanel>
         </Border>
 
-        <!-- 底部按钮 -->
-        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="8,6,14,8">
-            <Button x:Name="InstallButton" Content="安装" Width="120" Height="36" Margin="0,0,8,0" Click="Install_Click" Style="{StaticResource PrimaryButton}"/>
-            <Button x:Name="UninstallButton" Content="卸载" Width="96" Height="36" Margin="0,0,8,0" Click="Uninstall_Click" Style="{StaticResource GhostButton}" Visibility="Collapsed"/>
-            <Button x:Name="ExitButton" Content="退出" Width="96" Height="36" Click="Exit_Click" Style="{StaticResource GhostButton}"/>
+        <!-- 底部按钮：与主体卡片左右边缘对齐 -->
+        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="8,4,8,10">
+            <Button x:Name="InstallButton" Content="{DynamicResource I0010}" Width="160" Height="36" Margin="0,0,8,0" Click="Install_Click" Style="{StaticResource PrimaryButton}"/>
+            <Button x:Name="UninstallButton" Content="{DynamicResource I0011}" Width="135" Height="36" Margin="0,0,8,0" Click="Uninstall_Click" Style="{StaticResource GhostButton}" Visibility="Collapsed"/>
+            <Button x:Name="ExitButton" Content="{DynamicResource I0012}" Width="135" Height="36" Click="Exit_Click" Style="{StaticResource GhostButton}"/>
         </StackPanel>
     </Grid>
         </Border>

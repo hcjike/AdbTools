@@ -27,6 +27,20 @@ namespace AdbTools.bean
         public string StatusText { get; set; }
         public string Message { get; set; }
 
+        /// <summary>与语言无关的状态键，供 XAML DataTrigger 匹配（不绑定本地化文本）。</summary>
+        public string StatusKey
+        {
+            get
+            {
+                if (StatusText == L.Get("S0202")) return "Success";
+                if (StatusText == L.Get("S0203")) return "Failed";
+                if (StatusText == L.Get("S0204")) return "PartiallyFailed";
+                if (StatusText == L.Get("S0205")) return "Installing";
+                if (StatusText == L.Get("S0016")) return "Skip";
+                return "Unknown";
+            }
+        }
+
         public string DisplayLine
         {
             get
@@ -65,7 +79,7 @@ namespace AdbTools.bean
         private string _sizeText;
         private bool _isSelected = true;
         private bool _selectionEnabled = true;
-        private string _parseState = "等待解析";
+        private string _parseState = L.Get("S0946");
         private bool _isDebug;
         private bool _isTestOnly;
         private ApkInstallState _installState = ApkInstallState.Pending;
@@ -124,12 +138,12 @@ namespace AdbTools.bean
         /// <summary>徽标显示用版本文本，读不到时显示占位符。</summary>
         public string VersionText
         {
-            get { return string.IsNullOrWhiteSpace(_versionName) ? "未知" : _versionName.Trim(); }
+            get { return string.IsNullOrWhiteSpace(_versionName) ? L.Get("S0944") : _versionName.Trim(); }
         }
 
         public string MinSdkText
         {
-            get { return _minSdkVersion > 0 ? _minSdkVersion.ToString(System.Globalization.CultureInfo.InvariantCulture) : "未知"; }
+            get { return _minSdkVersion > 0 ? _minSdkVersion.ToString(System.Globalization.CultureInfo.InvariantCulture) : L.Get("S0944"); }
         }
 
         /// <summary>最低 SDK 高于当前设备，不兼容不可安装。</summary>
@@ -138,6 +152,9 @@ namespace AdbTools.bean
             get { return _sdkIncompatible; }
             set { Set(ref _sdkIncompatible, value, nameof(SdkIncompatible)); }
         }
+
+        /// <summary>状态 chip 显示文本：SDK 不兼容时优先显示「不兼容」。</summary>
+        public string SdkIncompatibleText => _sdkIncompatible ? L.Get("S0209") : InstallStateText;
 
         /// <summary>SDK 不兼容的具体原因，用于列表和提示。</summary>
         public string SdkErrorText
@@ -246,8 +263,8 @@ namespace AdbTools.bean
         {
             get
             {
-                if (_isTestOnly) return "测试包";
-                return _isDebug ? "Debug" : "正式版";
+                if (_isTestOnly) return L.Get("S0947");
+                return _isDebug ? "Debug" : L.Get("S0948");
             }
         }
 
@@ -275,18 +292,18 @@ namespace AdbTools.bean
             {
                 if (_isTestOnly)
                 {
-                    return "测试包：manifest 声明了 android:testOnly，"
-                        + "只用于自动化测试，安装时需要勾选「允许测试包」";
+                    return L.Get("S0949")
+                        + L.Get("S0950");
                 }
 
                 if (_isDebug)
                 {
-                    return "Debug 包：manifest 声明了 android:debuggable，"
-                        + "安装后可以用 run-as 访问应用私有目录";
+                    return L.Get("S0951")
+                        + L.Get("S0952");
                 }
 
-                return "正式版：manifest 没有声明 debuggable，"
-                    + "安装后不能用 run-as 访问应用私有目录";
+                return L.Get("S0953")
+                    + L.Get("S0954");
             }
         }
 
@@ -299,6 +316,7 @@ namespace AdbTools.bean
                 _installState = value;
                 Raise(nameof(InstallState));
                 Raise(nameof(InstallStateText));
+                Raise(nameof(SdkIncompatibleText));
             }
         }
 
@@ -308,13 +326,13 @@ namespace AdbTools.bean
             {
                 switch (_installState)
                 {
-                    case ApkInstallState.Unselected: return "未选择";
-                    case ApkInstallState.Installing: return "安装中";
-                    case ApkInstallState.Success: return "成功";
-                    case ApkInstallState.Failed: return "失败";
-                    case ApkInstallState.PartiallyFailed: return "部分失败";
-                    case ApkInstallState.Skipped: return "跳过";
-                    default: return "待安装";
+                    case ApkInstallState.Unselected: return L.Get("S0208");
+                    case ApkInstallState.Installing: return L.Get("S0205");
+                    case ApkInstallState.Success: return L.Get("S0202");
+                    case ApkInstallState.Failed: return L.Get("S0203");
+                    case ApkInstallState.PartiallyFailed: return L.Get("S0204");
+                    case ApkInstallState.Skipped: return L.Get("S0016");
+                    default: return L.Get("S0955");
                 }
             }
         }
@@ -430,6 +448,7 @@ namespace AdbTools.bean
             {
                 Raise(nameof(HasDisplayError));
                 Raise(nameof(HasStatusTip));
+                Raise(nameof(SdkIncompatibleText));
             }
         }
 

@@ -84,7 +84,7 @@ namespace AdbTools.RemoteControl
             int hr = _transform.ProcessInput(0, sample, 0);
             if (Verbose && _diagInput++ < 5)
             {
-                Trace("[MFT] ProcessInput hr=0x" + hr.ToString("X8") + " 输入 " + avcc.Length + " 字节");
+                Trace("[MFT] ProcessInput hr=0x" + hr.ToString("X8") + " " + L.Get("S0754") + " " + avcc.Length + " " + L.Get("S0755"));
             }
             if (hr == MfInterop.MF_E_NOTACCEPTING)
             {
@@ -107,20 +107,20 @@ namespace AdbTools.RemoteControl
         private void ConfigureInputType()
         {
             IMFMediaType inputType;
-            MfInterop.Check(MfInterop.MFCreateMediaType(out inputType), "创建输入媒体类型");
+            MfInterop.Check(MfInterop.MFCreateMediaType(out inputType), L.Get("S0756"));
 
             Guid major = MfInterop.MFMediaType_Video;
             Guid subtype = MfInterop.MFVideoFormat_H264;
-            MfInterop.Check(inputType.SetGUID(ref MfInterop.MF_MT_MAJOR_TYPE, ref major), "设置主类型");
-            MfInterop.Check(inputType.SetGUID(ref MfInterop.MF_MT_SUBTYPE, ref subtype), "设置子类型");
-            MfInterop.Check(inputType.SetBlob(ref MfInterop.MF_MT_MPEG_SEQUENCE_HEADER, _sequenceHeader, _sequenceHeader.Length), "设置 SPS/PPS");
+            MfInterop.Check(inputType.SetGUID(ref MfInterop.MF_MT_MAJOR_TYPE, ref major), L.Get("S0757"));
+            MfInterop.Check(inputType.SetGUID(ref MfInterop.MF_MT_SUBTYPE, ref subtype), L.Get("S0758"));
+            MfInterop.Check(inputType.SetBlob(ref MfInterop.MF_MT_MPEG_SEQUENCE_HEADER, _sequenceHeader, _sequenceHeader.Length), L.Get("S2562"));
 
             int hr = _transform.SetInputType(0, inputType, 0);
             Marshal.ReleaseComObject(inputType);
-            MfInterop.Check(hr, "设置输入类型");
+            MfInterop.Check(hr, L.Get("S0759"));
             if (Verbose)
             {
-                Trace("[MFT] 输入类型已设置，序列头 " + _sequenceHeader.Length + " 字节");
+                Trace(L.Get("S0760") + " " + _sequenceHeader.Length + " " + L.Get("S0755"));
             }
 
             _transform.ProcessMessage(MfInterop.MFT_MESSAGE_COMMAND_FLUSH, IntPtr.Zero);
@@ -152,7 +152,7 @@ namespace AdbTools.RemoteControl
 
                     int setHr = _transform.SetOutputType(0, type, 0);
                     Marshal.ReleaseComObject(type);
-                    MfInterop.Check(setHr, "设置输出类型");
+                    MfInterop.Check(setHr, L.Get("S0761"));
 
                     if (_width <= 0 || _height <= 0)
                     {
@@ -220,8 +220,8 @@ namespace AdbTools.RemoteControl
 
             if (cropX != 0 || cropY != 0 || visibleWidth != _width || visibleHeight != _height)
             {
-                Trace("[MFT] 输出 " + _width + "x" + _height + "，有效画面 " + visibleWidth + "x" + visibleHeight
-                    + "（偏移 " + cropX + "," + cropY + "）");
+                Trace(L.Get("S0762") + " " + _width + "x" + _height + L.Get("S0763") + " " + visibleWidth + "x" + visibleHeight
+                    + L.Get("S0764") + " " + cropX + "," + cropY + "）");
             }
         }
 
@@ -270,16 +270,16 @@ namespace AdbTools.RemoteControl
         private IMFSample CreateSample(byte[] data)
         {
             IMFMediaBuffer buffer;
-            MfInterop.Check(MfInterop.MFCreateMemoryBuffer(data.Length, out buffer), "创建内存缓冲区");
+            MfInterop.Check(MfInterop.MFCreateMemoryBuffer(data.Length, out buffer), L.Get("S0765"));
             IntPtr ptr;
             int maxLength, currentLength;
-            MfInterop.Check(buffer.Lock(out ptr, out maxLength, out currentLength), "锁定缓冲区");
+            MfInterop.Check(buffer.Lock(out ptr, out maxLength, out currentLength), L.Get("S0766"));
             Marshal.Copy(data, 0, ptr, data.Length);
             buffer.Unlock();
             buffer.SetCurrentLength(data.Length);
 
             IMFSample sample;
-            MfInterop.Check(MfInterop.MFCreateSample(out sample), "创建样本");
+            MfInterop.Check(MfInterop.MFCreateSample(out sample), L.Get("S0767"));
             sample.AddBuffer(buffer);
             Marshal.ReleaseComObject(buffer);
 
@@ -309,7 +309,7 @@ namespace AdbTools.RemoteControl
                 if (Verbose && _diagOutput++ < 10)
                 {
                     Trace("[MFT] ProcessOutput hr=0x" + hr.ToString("X8") + " status=0x" + status.ToString("X8")
-                        + " sample=" + (dataBuffer.pSample != null ? "有" : "无"));
+                        + " sample=" + (dataBuffer.pSample != null ? L.Get("S0768") : L.Get("S0769")));
                 }
 
                 IMFSample producedSample = dataBuffer.pSample;
@@ -372,15 +372,15 @@ namespace AdbTools.RemoteControl
             ReleaseOutputSample();
             try
             {
-                MfInterop.Check(MfInterop.MFCreateMemoryBuffer(OutputBufferSize, out _outBuffer), "创建输出缓冲区");
-                MfInterop.Check(MfInterop.MFCreateSample(out _outSample), "创建输出样本");
+                MfInterop.Check(MfInterop.MFCreateMemoryBuffer(OutputBufferSize, out _outBuffer), L.Get("S0770"));
+                MfInterop.Check(MfInterop.MFCreateSample(out _outSample), L.Get("S0771"));
                 _outSample.AddBuffer(_outBuffer);
                 _outBufferSize = OutputBufferSize;
                 return true;
             }
             catch (Exception ex)
             {
-                Trace("[MFT] 创建输出样本失败：" + ex.Message);
+                Trace(L.Get("S0772") + ex.Message);
                 ReleaseOutputSample();
                 return false;
             }

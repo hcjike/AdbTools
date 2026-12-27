@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Threading;
@@ -16,6 +17,7 @@ using AdbTools.Tray;
 using Hardcodet.Wpf.TaskbarNotification;
 
 using AdbTools.Common;
+using AdbTools.Localization;
 using AdbTools.Windows;
 
 namespace AdbTools
@@ -44,7 +46,7 @@ namespace AdbTools
         private static extern int SetCurrentProcessExplicitAppUserModelID(string appId);
 
         /// <summary>所有托盘通知统一使用的标题（与窗口标题一致）。</summary>
-        internal const string NotificationTitle = "Adb连接工具";
+        internal static string NotificationTitle => L.Get("S0449");
 
         /// <summary>
         /// 应用通知使用的 AUMID。Windows 需要它把 Toast 归属到本程序；
@@ -79,6 +81,12 @@ namespace AdbTools
         /// <summary>已确认退出：主窗口关闭时不再隐藏到托盘。</summary>
         internal static bool ExitRequested { get; private set; }
 
+        /// <summary>退出后需要重新启动进程（例如切换界面语言）。</summary>
+        private static bool RestartRequested;
+
+        /// <summary>重启启动标记：让新实例等待旧进程完全退出，避免被单实例检测误判。</summary>
+        private const string RestartArgument = "--adbtools-restart";
+
         /// <summary>
         /// 本次是否以「开机静默启动」方式运行（命令行带 --silent）：
         /// 不显示主窗口，只在系统托盘里后台运行。
@@ -99,6 +107,9 @@ namespace AdbTools
         protected override void OnStartup(StartupEventArgs e)
         {
             base.OnStartup(e);
+
+            // 在任何窗口或提示创建之前加载界面语言资源
+            LocalizationManager.Initialize();
 
             // 全局收窄滚动条：按 Loaded 类处理器直接写本地值。
             // 隐式 ScrollBar 样式在 ListBox / ListView 里可能被模板或主题的局部值盖掉，
@@ -123,6 +134,19 @@ namespace AdbTools
 
             // 同一字符串注册出来的消息号相同，两个实例都能对上
             ShowMainWindowMessage = RegisterWindowMessage("AdbTools.ShowMainWindow");
+
+            // 语言切换触发的重启：旧进程可能尚未完全退出，先等它消失，
+            // 否则会被下面的「同名进程已运行」判定当成第二个实例直接关掉。
+            if (HasCommandLineArgument(RestartArgument))
+            {
+                for (int i = 0; i < 60; i++)
+                {
+                    Process self = Process.GetCurrentProcess();
+                    if (Array.Find(Process.GetProcessesByName(self.ProcessName), p => p.Id != self.Id) == null)
+                        break;
+                    Thread.Sleep(150);
+                }
+            }
 
             // 已运行相同程序时，激活已有窗口并退出当前实例
             Process current = Process.GetCurrentProcess();
@@ -208,7 +232,7 @@ namespace AdbTools
         {
             if (!Globals.AppSettings.NOTIFY_SILENT_START) return;
 
-            Notify("已在后台启动\r\nAdb连接工具正在系统托盘运行，点击托盘图标可打开主窗口。");
+            Notify(L.Get("S0642"));
         }
 
         /// <summary>命令行里是否带指定参数（不区分大小写）</summary>
@@ -244,7 +268,7 @@ namespace AdbTools
                 else
                 {
                     // 此时主窗口还没创建，也未必能自绘窗口，保留系统对话框
-                    MessageBox.Show("adb工具集丢失，无法运行！", "提示", MessageBoxButton.OK, MessageBoxImage.Error);
+                    MessageBox.Show(L.Get("S0990"), L.Get("S0007"), MessageBoxButton.OK, MessageBoxImage.Error);
                 }
                 return false;
             }
@@ -536,6 +560,13 @@ namespace AdbTools
             try { Current?.Shutdown(); } catch { }
         }
 
+        /// <summary>退出当前实例并在单实例句柄释放后重启，使全部窗口以新语言重建。</summary>
+        internal static void RestartApplication()
+        {
+            RestartRequested = true;
+            ExitFromTray();
+        }
+
         private void TaskScheduler_UnobservedTaskException(object sender, UnobservedTaskExceptionEventArgs e)
         {
             // 先落盘再提示：异常日志是排查这类问题的唯一线索
@@ -543,7 +574,7 @@ namespace AdbTools
 
             Dispatcher.Invoke(new Action(() =>
             {
-                MessageBox.Show("未捕获Task线程异常：" + e.Exception?.Message, "错误", MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageBox.Show(L.Get("S0991") + e.Exception?.Message, L.Get("S0992"), MessageBoxButton.OK, MessageBoxImage.Error);
             }));
             // 标记为已处理，避免进程退出时再次抛出
             e.SetObserved();
@@ -562,6 +593,28 @@ namespace AdbTools
             }
 
             base.OnExit(e);
+
+            if (RestartRequested)
+            {
+                try
+                {
+                    string exe = Assembly.GetExecutingAssembly().Location;
+                    string arguments = string.Join(" ", Environment.GetCommandLineArgs()
+                        .Skip(1)
+                        .Where(a => !string.Equals(a, RestartArgument, StringComparison.OrdinalIgnoreCase))
+                        .Select(a => a.Contains(" ") ? "\"" + a + "\"" : a)
+                        .Concat(new[] { RestartArgument }));
+                    Process.Start(new ProcessStartInfo(exe, arguments)
+                    {
+                        WorkingDirectory = Path.GetDirectoryName(exe),
+                        UseShellExecute = true
+                    });
+                }
+                catch (Exception ex)
+                {
+                    AppExceptionLog.Write("重启程序", ex);
+                }
+            }
 
             Environment.Exit(0);
         }
@@ -582,7 +635,7 @@ namespace AdbTools
             Dispatcher.Invoke(new Action(() =>
             {
                 string message = exception != null ? exception.Message : e.ExceptionObject?.ToString();
-                MessageBox.Show("未捕获非UI线程异常：" + message, "错误", MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageBox.Show(L.Get("S0993") + message, L.Get("S0992"), MessageBoxButton.OK, MessageBoxImage.Error);
             }));
         }
 
@@ -603,7 +656,7 @@ namespace AdbTools
 
             Dispatcher.Invoke(new Action(() =>
             {
-                MessageBox.Show("未捕获UI线程异常：" + e.Exception.Message, "错误", MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageBox.Show(L.Get("S0994") + e.Exception.Message, L.Get("S0992"), MessageBoxButton.OK, MessageBoxImage.Error);
             }));
         }
     }

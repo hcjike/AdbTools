@@ -118,14 +118,14 @@ namespace AdbTools.Windows
             refreshButton.IsEnabled = false;
             restartButton.IsEnabled = false;
             updatedText.Text = string.Empty;
-            SetStatus("正在读取 adb 状态…", NormalBrush);
+            SetStatus(L.Get("S0837"), NormalBrush);
             ShowPlaceholder();
 
             Run(_adbPath + " version",
                 result =>
                 {
                     string[] lines = SplitLines(result);
-                    string first = lines.Length > 0 ? lines[0].Trim() : "adb version 无输出";
+                    string first = lines.Length > 0 ? lines[0].Trim() : L.Get("S0838");
                     string version = string.Empty;
                     foreach (string line in lines)
                     {
@@ -137,12 +137,12 @@ namespace AdbTools.Windows
                     }
 
                     _versionText = string.IsNullOrEmpty(version) ? first : first + Environment.NewLine + version;
-                    _versionNote = "内置 adb 版本";
+                    _versionNote = L.Get("S1665");
                     LoadDevices();
                 },
                 err =>
                 {
-                    _versionText = "无法读取版本";
+                    _versionText = L.Get("S1666");
                     _versionNote = FirstLine(err);
                     LoadDevices();
                 });
@@ -164,12 +164,12 @@ namespace AdbTools.Windows
 
                     if (devices.Count == 0)
                     {
-                        _devicesText = "未发现已连接设备";
-                        _devicesNote = "USB 与无线设备都没有出现在 adb devices 里";
+                        _devicesText = L.Get("S1667");
+                        _devicesNote = L.Get("S1668");
                     }
                     else
                     {
-                        _devicesText = devices.Count + " 台已连接";
+                        _devicesText = devices.Count + " " + L.Get("S1669");
                         StringBuilder note = new StringBuilder();
                         int limit = Math.Min(devices.Count, 5);
                         for (int i = 0; i < limit; i++)
@@ -177,7 +177,7 @@ namespace AdbTools.Windows
                             if (note.Length > 0) note.Append("；");
                             note.Append(devices[i][0]).Append("（").Append(devices[i][1]).Append("）");
                         }
-                        if (devices.Count > limit) note.Append(" 等");
+                        if (devices.Count > limit) note.Append(" " + L.Get("S1670"));
                         _devicesNote = note.ToString();
                     }
 
@@ -185,7 +185,7 @@ namespace AdbTools.Windows
                 },
                 err =>
                 {
-                    _devicesText = "读取设备列表失败";
+                    _devicesText = L.Get("S1671");
                     _devicesNote = FirstLine(err);
                     LoadProcesses();
                 });
@@ -241,16 +241,16 @@ namespace AdbTools.Windows
                         if (line.StartsWith("\"adb.exe\"", StringComparison.OrdinalIgnoreCase)) count++;
                     }
 
-                    _processText = count == 0 ? "0 个进程" : count + " 个进程";
+                    _processText = count == 0 ? L.Get("S1672") : count + " " + L.Get("S1673");
                     _processNote = count == 0
-                        ? "adb 服务未启动；执行任意 adb 命令会自动拉起"
-                        : "adb 服务正在后台运行";
+                        ? L.Get("S1674")
+                        : L.Get("S1675");
                     LoadPort(count);
                 },
                 err =>
                 {
-                    _processText = "0 个进程";
-                    _processNote = "未检测到 adb.exe，adb 服务可能未启动";
+                    _processText = L.Get("S1672");
+                    _processNote = L.Get("S2564");
                     LoadPort(0);
                 });
         }
@@ -273,15 +273,15 @@ namespace AdbTools.Windows
 
                     if (string.IsNullOrEmpty(pid))
                     {
-                        _portText = "未监听";
+                        _portText = L.Get("S1676");
                         _portNote = processCount > 0
-                            ? "adb 进程存在但没有占用 5037，可能使用了其它端口或被防火墙拦截"
-                            : "adb 服务未启动时不会监听 5037";
+                            ? L.Get("S1677")
+                            : L.Get("S1678");
                     }
                     else
                     {
-                        _portText = "正在监听 5037（PID " + pid + "）";
-                        _portNote = "电脑上的 adb 客户端通过这个端口与设备通信";
+                        _portText = L.Get("S1679") + " " + pid + "）";
+                        _portNote = L.Get("S1680");
                     }
 
                     LoadSystemAdb();
@@ -289,8 +289,8 @@ namespace AdbTools.Windows
                 err =>
                 {
                     // findstr 找不到匹配时以非零码退出，属于正常的「没有监听记录」
-                    _portText = "未监听";
-                    _portNote = "netstat 没有找到 5037 的监听记录，adb 服务可能未启动";
+                    _portText = L.Get("S1676");
+                    _portNote = L.Get("S1681");
                     LoadSystemAdb();
                 });
         }
@@ -311,23 +311,23 @@ namespace AdbTools.Windows
 
                     if (string.IsNullOrEmpty(first))
                     {
-                        _systemAdbText = "未在 PATH 中找到";
-                        _systemAdbNote = "只能通过本程序内置的 adb 使用，不存在版本冲突";
+                        _systemAdbText = L.Get("S1682");
+                        _systemAdbNote = L.Get("S1683");
                     }
                     else
                     {
                         _systemAdbText = TrimOuterQuotes(first);
                         _systemAdbNote = SamePath(first, _adbPathDisplay)
-                            ? "与内置 adb 相同"
-                            : "与内置 adb 不同：外部命令行可能用到另一份 adb，出现版本差异时优先重启本程序的服务";
+                            ? L.Get("S1684")
+                            : L.Get("S1685");
                     }
 
                     FinishLoad();
                 },
                 err =>
                 {
-                    _systemAdbText = "未在 PATH 中找到";
-                    _systemAdbNote = "只能通过本程序内置的 adb 使用，不存在版本冲突";
+                    _systemAdbText = L.Get("S1682");
+                    _systemAdbNote = L.Get("S1683");
                     FinishLoad();
                 });
         }
@@ -339,18 +339,18 @@ namespace AdbTools.Windows
             restartButton.IsEnabled = true;
 
             _rows.Clear();
-            _rows.Add(Row("内置 adb", _adbPathDisplay, _versionNote, NormalBrush));
-            _rows.Add(Row("版本", _versionText, null, NormalBrush));
-            _rows.Add(Row("服务进程", _processText, _processNote,
+            _rows.Add(Row(L.Get("S1686"), _adbPathDisplay, _versionNote, NormalBrush));
+            _rows.Add(Row(L.Get("S0206"), _versionText, null, NormalBrush));
+            _rows.Add(Row(L.Get("S1687"), _processText, _processNote,
                 _processText.StartsWith("0", StringComparison.Ordinal) ? WarnBrush : OkBrush));
-            _rows.Add(Row("监听端口", _portText, _portNote,
+            _rows.Add(Row(L.Get("S1688"), _portText, _portNote,
                 _portText.StartsWith("正在监听", StringComparison.Ordinal) ? OkBrush : WarnBrush));
-            _rows.Add(Row("已连接设备", _devicesText, _devicesNote,
+            _rows.Add(Row(L.Get("S1689"), _devicesText, _devicesNote,
                 _devicesText.StartsWith("未发现", StringComparison.Ordinal) ? WarnBrush : OkBrush));
-            _rows.Add(Row("系统 adb", _systemAdbText, _systemAdbNote, NormalBrush));
+            _rows.Add(Row(L.Get("S1690"), _systemAdbText, _systemAdbNote, NormalBrush));
 
-            updatedText.Text = "已更新 " + DateTime.Now.ToString("HH:mm:ss");
-            SetStatus("状态已读取；连接异常时可以先尝试重启 adb 服务", NormalBrush);
+            updatedText.Text = L.Get("S1691") + " " + DateTime.Now.ToString("HH:mm:ss");
+            SetStatus(L.Get("S1692"), NormalBrush);
         }
 
         private static AdbStatusRow Row(string label, string value, string note, Brush brush)
@@ -368,10 +368,10 @@ namespace AdbTools.Windows
         private void ShowPlaceholder()
         {
             _rows.Clear();
-            string[] labels = { "内置 adb", "版本", "服务进程", "监听端口", "已连接设备", "系统 adb" };
+            string[] labels = { L.Get("S1686"), L.Get("S0206"), L.Get("S1687"), L.Get("S1688"), L.Get("S1689"), L.Get("S1690") };
             foreach (string label in labels)
             {
-                _rows.Add(Row(label, "读取中…", null, NormalBrush));
+                _rows.Add(Row(label, L.Get("S1380"), null, NormalBrush));
             }
         }
 
@@ -397,8 +397,8 @@ namespace AdbTools.Windows
             if (_busy) return;
 
             if (!Dialogs.Confirm(
-                "重启 adb 服务会中断所有设备的连接，USB 设备会自动恢复，无线设备可能需要重新连接。\r\n确定继续吗？",
-                "重启 adb 服务", this, "重启", icon: MessageBoxImage.Warning))
+                L.Get("S1693"),
+                L.Get("S0199"), this, L.Get("S1694"), icon: MessageBoxImage.Warning))
             {
                 return;
             }
@@ -406,13 +406,13 @@ namespace AdbTools.Windows
             _busy = true;
             refreshButton.IsEnabled = false;
             restartButton.IsEnabled = false;
-            SetStatus("正在重启 adb 服务…", NormalBrush);
+            SetStatus(L.Get("S1695"), NormalBrush);
 
             CmdExecutor.ExecuteCommandAndReturnAsync(
                 new[] { _adbPath + " kill-server", _adbPath + " start-server" },
                 result =>
                 {
-                    SetStatus("adb 服务已重启，正在重新读取状态…", OkBrush);
+                    SetStatus(L.Get("S1696"), OkBrush);
                     // 留一点时间让新服务把 5037 端口和进程起好，立刻读会拿到旧状态
                     DispatcherTimer timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(900) };
                     timer.Tick += (s, tickArgs) =>
@@ -428,7 +428,7 @@ namespace AdbTools.Windows
                     _busy = false;
                     refreshButton.IsEnabled = true;
                     restartButton.IsEnabled = true;
-                    SetStatus("重启失败：" + FirstLine(err), ErrorBrush);
+                    SetStatus(L.Get("S1697") + FirstLine(err), ErrorBrush);
                     return true;
                 });
         }
@@ -437,28 +437,28 @@ namespace AdbTools.Windows
         {
             if (_rows.Count == 0)
             {
-                SetStatus("当前没有可复制的内容", ErrorBrush);
+                SetStatus(L.Get("S1698"), ErrorBrush);
                 return;
             }
 
             StringBuilder text = new StringBuilder();
-            text.AppendLine("adb 服务状态");
-            text.AppendLine("读取时间：" + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"));
+            text.AppendLine(L.Get("S0194"));
+            text.AppendLine(L.Get("S1699") + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"));
             text.AppendLine(new string('-', 40));
             foreach (AdbStatusRow row in _rows)
             {
                 text.Append(row.Label).Append("：").AppendLine(row.Value ?? "—");
-                if (row.HasNote) text.Append("说明：").AppendLine(row.Note);
+                if (row.HasNote) text.Append(L.Get("S1700")).AppendLine(row.Note);
             }
 
             try
             {
                 Clipboard.SetText(text.ToString());
-                SetStatus("已复制状态信息", OkBrush);
+                SetStatus(L.Get("S1701"), OkBrush);
             }
             catch (Exception ex)
             {
-                SetStatus("复制失败：" + ex.Message, ErrorBrush);
+                SetStatus(L.Get("S1462") + ex.Message, ErrorBrush);
             }
         }
 
@@ -478,7 +478,7 @@ namespace AdbTools.Windows
         private static string FirstLine(string text)
         {
             string[] lines = SplitLines(text);
-            if (lines.Length == 0) return "未知错误";
+            if (lines.Length == 0) return L.Get("S0916");
 
             string line = lines[0].Trim();
             return line.Length > 200 ? line.Substring(0, 200) : line;

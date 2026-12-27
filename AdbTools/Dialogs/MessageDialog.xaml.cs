@@ -33,8 +33,8 @@ namespace AdbTools
 
             ApplyIcon(icon);
 
-            confirmButton.Content = string.IsNullOrWhiteSpace(confirmText) ? "确定" : confirmText;
-            cancelButton.Content = string.IsNullOrWhiteSpace(cancelText) ? "取消" : cancelText;
+            confirmButton.Content = string.IsNullOrWhiteSpace(confirmText) ? L.Get("S0010") : confirmText;
+            cancelButton.Content = string.IsNullOrWhiteSpace(cancelText) ? L.Get("S0009") : cancelText;
             cancelButton.Visibility = confirm ? Visibility.Visible : Visibility.Collapsed;
             confirmButton.Background = danger ? DangerButtonBrush : PrimaryButtonBrush;
 

@@ -106,7 +106,7 @@ namespace AdbTools.Common
                     WriteFile(work, "network.txt",
                         Run(adbPath, serial, "shell \"ip -f inet addr show\""));
                     WriteFile(work, "device.txt", BuildDeviceInfo(adbPath, serial));
-                    WriteFile(work, "meta.txt", BuildHeader(deviceName, serial, "诊断包"));
+                    WriteFile(work, "meta.txt", BuildHeader(deviceName, serial, L.Get("S0653")));
 
                     ZipFile.CreateFromDirectory(work, zip, CompressionLevel.Optimal, false);
                     PruneOldFiles(dir, "diagnose-*.zip", DiagnoseRetention);
@@ -274,10 +274,10 @@ namespace AdbTools.Common
         {
             StringBuilder sb = new StringBuilder();
             sb.AppendLine("AdbTools " + App.Version);
-            sb.AppendLine("抓取时间：" + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"));
-            sb.AppendLine("设备名称：" + (deviceName ?? "-"));
-            sb.AppendLine("序列号：" + (serial ?? "-"));
-            sb.AppendLine("内容：" + content);
+            sb.AppendLine(L.Get("S1042") + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"));
+            sb.AppendLine(L.Get("S1043") + (deviceName ?? "-"));
+            sb.AppendLine(L.Get("S1044") + (serial ?? "-"));
+            sb.AppendLine(L.Get("S1045") + content);
             sb.AppendLine(new string('-', 60));
             sb.AppendLine();
             return sb.ToString();
@@ -368,7 +368,7 @@ namespace AdbTools.Common
             }
             catch (Exception ex)
             {
-                return "命令执行失败：" + ex.Message + Environment.NewLine;
+                return L.Get("S0752") + ex.Message + Environment.NewLine;
             }
         }
 
