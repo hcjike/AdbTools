@@ -19,7 +19,7 @@ namespace AdbTools.Common
             error = null;
             if (string.IsNullOrWhiteSpace(path))
             {
-                error = "没有可复制的图片";
+                error = L.Get("S0652");
                 return false;
             }
 

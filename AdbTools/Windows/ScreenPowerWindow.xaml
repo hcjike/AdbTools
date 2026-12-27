@@ -4,7 +4,7 @@
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         mc:Ignorable="d"
-        Title="屏幕与电源" FontSize="13" Width="436"
+        Title="{DynamicResource S0470}" FontSize="13" Width="500"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         ResizeMode="NoResize" SizeToContent="Height"
         WindowStartupLocation="CenterScreen" ShowInTaskbar="True"
@@ -115,7 +115,12 @@
             <Setter Property="FontSize" Value="12.5"/>
             <Setter Property="Foreground" Value="#FF4B5563"/>
             <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
         </Style>
+        <!-- 复选框/按钮文案过长时省略显示，完整内容见控件自身 ToolTip -->
+        <DataTemplate x:Key="EllipsisContentTemplate">
+            <TextBlock Text="{Binding}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/>
+        </DataTemplate>
         <Style x:Key="RowHintStyle" TargetType="{x:Type TextBlock}">
             <Setter Property="FontSize" Value="11.5"/>
             <Setter Property="Foreground" Value="#FF6B7280"/>
@@ -173,7 +178,7 @@
                             <TextBlock x:Name="subtitleText" Style="{StaticResource TitleBarSubTextStyle}"/>
                         </StackPanel>
                         <Button x:Name="closeButton" Grid.Column="2" Style="{StaticResource WindowCloseButton}"
-                                VerticalAlignment="Center" ToolTip="关闭" Click="closeButton_Click">
+                                VerticalAlignment="Center" ToolTip="{DynamicResource S0023}" Click="closeButton_Click">
                             <Path Style="{StaticResource WindowIconClose}"/>
                         </Button>
                     </Grid>
@@ -184,13 +189,13 @@
                         <!-- 亮度：滑块步进与自动亮度两项由独立卡片承载 -->
                         <Border Style="{StaticResource SectionCardStyle}">
                             <StackPanel>
-                                <TextBlock Text="亮度" Style="{StaticResource SectionTitleStyle}"/>
+                                <TextBlock Text="{DynamicResource S0600}" Style="{StaticResource SectionTitleStyle}"/>
                                 <Grid Margin="0,8,0,0">
                                     <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="72"/>
+                                        <ColumnDefinition Width="125"/>
                                         <ColumnDefinition Width="*"/>
                                     </Grid.ColumnDefinitions>
-                                    <TextBlock Grid.Column="0" Text="屏幕亮度" Style="{StaticResource RowLabelStyle}"/>
+                                    <TextBlock Grid.Column="0" Text="{DynamicResource S0601}" Style="{StaticResource RowLabelStyle}"/>
                                     <Grid Grid.Column="1">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="Auto"/>
@@ -201,7 +206,7 @@
                                         <RepeatButton x:Name="brightnessDownButton" Grid.Column="0" Content="−"
                                                       Style="{StaticResource BrightnessStepButtonStyle}"
                                                       Delay="350" Interval="80"
-                                                      Margin="0,0,6,0" ToolTip="亮度 −1，按住连续调低"
+                                                      Margin="0,0,6,0" ToolTip="{DynamicResource S0602}"
                                                       Click="brightnessDownButton_Click"/>
                                         <Slider x:Name="brightnessSlider" Grid.Column="1" Minimum="0" Maximum="255"
                                                 SmallChange="1" LargeChange="16" VerticalAlignment="Center"
@@ -210,7 +215,7 @@
                                         <RepeatButton x:Name="brightnessUpButton" Grid.Column="2" Content="+"
                                                       Style="{StaticResource BrightnessStepButtonStyle}"
                                                       Delay="350" Interval="80"
-                                                      Margin="6,0,0,0" ToolTip="亮度 +1，按住连续调高"
+                                                      Margin="6,0,0,0" ToolTip="{DynamicResource S0603}"
                                                       Click="brightnessUpButton_Click"/>
                                         <TextBlock x:Name="brightnessValueText" Grid.Column="3" Width="44" Margin="8,0,0,0"
                                                    FontSize="12" Foreground="#FF374151" TextAlignment="Right"
@@ -220,12 +225,14 @@
                                 <Rectangle Style="{StaticResource CardDividerStyle}" Margin="0,10,0,8"/>
                                 <Grid>
                                     <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="72"/>
+                                        <ColumnDefinition Width="125"/>
                                         <ColumnDefinition Width="*"/>
                                     </Grid.ColumnDefinitions>
-                                    <TextBlock Grid.Column="0" Text="亮度模式" Style="{StaticResource RowLabelStyle}"/>
-                                    <CheckBox x:Name="autoBrightnessCheck" Grid.Column="1" Content="自动调节亮度" FontSize="12.5"
-                                              Foreground="#FF374151" VerticalAlignment="Center"
+                                    <TextBlock Grid.Column="0" Text="{DynamicResource S0604}" Style="{StaticResource RowLabelStyle}"/>
+                                    <CheckBox x:Name="autoBrightnessCheck" Grid.Column="1" Content="{DynamicResource S0605}"
+                                              ContentTemplate="{StaticResource EllipsisContentTemplate}"
+                                              FontSize="12.5" Foreground="#FF374151" VerticalAlignment="Center"
+                                              ToolTip="{DynamicResource S0605}"
                                               Click="autoBrightnessCheck_Click"/>
                                 </Grid>
                             </StackPanel>
@@ -234,13 +241,13 @@
                         <!-- 休眠与旋转：休眠时间、自动旋转、旋转角度三项 -->
                         <Border Style="{StaticResource SectionCardStyle}" Margin="0,10,0,0">
                             <StackPanel>
-                                <TextBlock Text="休眠与旋转" Style="{StaticResource SectionTitleStyle}"/>
+                                <TextBlock Text="{DynamicResource S0606}" Style="{StaticResource SectionTitleStyle}"/>
                                 <Grid Margin="0,8,0,0">
                                     <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="72"/>
+                                        <ColumnDefinition Width="125"/>
                                         <ColumnDefinition Width="*"/>
                                     </Grid.ColumnDefinitions>
-                                    <TextBlock Grid.Column="0" Text="休眠时间" Style="{StaticResource RowLabelStyle}"/>
+                                    <TextBlock Grid.Column="0" Text="{DynamicResource S0607}" Style="{StaticResource RowLabelStyle}"/>
                                     <ComboBox x:Name="timeoutBox" Grid.Column="1" Height="30"
                                               Style="{StaticResource UserComboBox}" IsEditable="False"
                                               SelectionChanged="timeoutBox_SelectionChanged"/>
@@ -248,26 +255,28 @@
                                 <Rectangle Style="{StaticResource CardDividerStyle}" Margin="0,10,0,8"/>
                                 <Grid>
                                     <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="72"/>
+                                        <ColumnDefinition Width="125"/>
                                         <ColumnDefinition Width="*"/>
                                     </Grid.ColumnDefinitions>
-                                    <TextBlock Grid.Column="0" Text="自动旋转" Style="{StaticResource RowLabelStyle}"/>
+                                    <TextBlock Grid.Column="0" Text="{DynamicResource S0608}" Style="{StaticResource RowLabelStyle}"/>
                                     <CheckBox x:Name="autoRotateCheck" Grid.Column="1"
-                                              Content="允许屏幕自动旋转（关闭后锁定当前方向）" FontSize="12.5"
-                                              Foreground="#FF374151" VerticalAlignment="Center"
+                                              Content="{DynamicResource S0609}"
+                                              ContentTemplate="{StaticResource EllipsisContentTemplate}"
+                                              FontSize="12.5" Foreground="#FF374151" VerticalAlignment="Center"
+                                              ToolTip="{DynamicResource S0609}"
                                               Click="autoRotateCheck_Click"/>
                                 </Grid>
                                 <Rectangle Style="{StaticResource CardDividerStyle}" Margin="0,10,0,8"/>
                                 <Grid>
                                     <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="72"/>
+                                        <ColumnDefinition Width="125"/>
                                         <ColumnDefinition Width="*"/>
                                     </Grid.ColumnDefinitions>
                                     <Grid.RowDefinitions>
                                         <RowDefinition Height="Auto"/>
                                         <RowDefinition Height="Auto"/>
                                     </Grid.RowDefinitions>
-                                    <TextBlock Grid.Column="0" Grid.Row="0" Text="旋转角度" Style="{StaticResource RowLabelStyle}"/>
+                                    <TextBlock Grid.Column="0" Grid.Row="0" Text="{DynamicResource S0610}" Style="{StaticResource RowLabelStyle}"/>
                                     <Grid Grid.Column="1" Grid.Row="0">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*"/>
@@ -279,7 +288,7 @@
                                              挖空部分取按钮底色，选中为白图标蓝底，未选中为深灰图标白底，按整数坐标绘制保持清晰 -->
                                         <RadioButton x:Name="rotation0Button" Grid.Column="0" Tag="0"
                                                      GroupName="ScreenRotation" Style="{StaticResource AngleRadioStyle}"
-                                                     Margin="0,0,6,0" ToolTip="0° · 正向竖屏"
+                                                     Margin="0,0,6,0" ToolTip="{DynamicResource S0611}"
                                                      Click="rotationButton_Click">
                                             <Canvas Width="28" Height="38" SnapsToDevicePixels="True">
                                                 <Border Canvas.Left="3" Canvas.Top="1" Width="22" Height="36"
@@ -298,7 +307,7 @@
                                         </RadioButton>
                                         <RadioButton x:Name="rotation90Button" Grid.Column="1" Tag="1"
                                                      GroupName="ScreenRotation" Style="{StaticResource AngleRadioStyle}"
-                                                     Margin="0,0,6,0" ToolTip="90° · 左横屏"
+                                                     Margin="0,0,6,0" ToolTip="{DynamicResource S0612}"
                                                      Click="rotationButton_Click">
                                             <Canvas Width="28" Height="38" SnapsToDevicePixels="True"
                                                     RenderTransformOrigin="0.5,0.5">
@@ -321,7 +330,7 @@
                                         </RadioButton>
                                         <RadioButton x:Name="rotation180Button" Grid.Column="2" Tag="2"
                                                      GroupName="ScreenRotation" Style="{StaticResource AngleRadioStyle}"
-                                                     Margin="0,0,6,0" ToolTip="180° · 倒置竖屏"
+                                                     Margin="0,0,6,0" ToolTip="{DynamicResource S0613}"
                                                      Click="rotationButton_Click">
                                             <Canvas Width="28" Height="38" SnapsToDevicePixels="True"
                                                     RenderTransformOrigin="0.5,0.5">
@@ -344,7 +353,7 @@
                                         </RadioButton>
                                         <RadioButton x:Name="rotation270Button" Grid.Column="3" Tag="3"
                                                      GroupName="ScreenRotation" Style="{StaticResource AngleRadioStyle}"
-                                                     ToolTip="270° · 右横屏"
+                                                     ToolTip="{DynamicResource S0614}"
                                                      Click="rotationButton_Click">
                                             <Canvas Width="28" Height="38" SnapsToDevicePixels="True"
                                                     RenderTransformOrigin="0.5,0.5">
@@ -367,20 +376,21 @@
                                         </RadioButton>
                                     </Grid>
                                     <TextBlock Grid.Column="1" Grid.Row="1"
-                                               Text="点击手机图标会关闭自动旋转并锁定该旋转角度，听筒槽朝上即屏幕顶部。"
+                                               Text="{DynamicResource S0615}"
                                                Style="{StaticResource RowHintStyle}" Margin="0,7,0,0"/>
                                 </Grid>
                                 <Rectangle Style="{StaticResource CardDividerStyle}" Margin="0,10,0,8"/>
                                 <Grid>
                                     <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="72"/>
+                                        <ColumnDefinition Width="125"/>
                                         <ColumnDefinition Width="*"/>
                                     </Grid.ColumnDefinitions>
-                                    <TextBlock Grid.Column="0" Text="强制固定" Style="{StaticResource RowLabelStyle}"/>
+                                    <TextBlock Grid.Column="0" Text="{DynamicResource S0616}" Style="{StaticResource RowLabelStyle}"/>
                                     <CheckBox x:Name="fixedRotationCheck" Grid.Column="1"
-                                              Content="强制所有窗口按上方角度显示" FontSize="12.5"
-                                              Foreground="#FF374151" VerticalAlignment="Center"
-                                              ToolTip="默认关闭，只锁定系统旋转偏好，应用可自行决定方向。&#x0a;开启后忽略应用自身的方向请求，所有窗口都按上方旋转角度显示，横屏应用可能被压进竖屏画布，出现居中、黑边或裁剪。"
+                                              Content="{DynamicResource S0617}"
+                                              ContentTemplate="{StaticResource EllipsisContentTemplate}"
+                                              FontSize="12.5" Foreground="#FF374151" VerticalAlignment="Center"
+                                              ToolTip="{DynamicResource S0618}"
                                               Click="fixedRotationCheck_Click"/>
                                 </Grid>
                             </StackPanel>
@@ -389,32 +399,37 @@
                         <!-- 屏幕与电源：保持常亮与一键息屏唤醒 -->
                         <Border Style="{StaticResource SectionCardStyle}" Margin="0,10,0,0">
                             <StackPanel>
-                                <TextBlock Text="屏幕与电源" Style="{StaticResource SectionTitleStyle}"/>
+                                <TextBlock Text="{DynamicResource S0470}" Style="{StaticResource SectionTitleStyle}"/>
                                 <Grid Margin="0,8,0,0">
                                     <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="72"/>
+                                        <ColumnDefinition Width="125"/>
                                         <ColumnDefinition Width="*"/>
                                     </Grid.ColumnDefinitions>
-                                    <TextBlock Grid.Column="0" Text="屏幕常亮" Style="{StaticResource RowLabelStyle}"/>
+                                    <TextBlock Grid.Column="0" Text="{DynamicResource S0619}" Style="{StaticResource RowLabelStyle}"/>
                                     <CheckBox x:Name="stayOnCheck" Grid.Column="1"
-                                              Content="保持屏幕常亮（充电时不自动息屏）" FontSize="12.5"
-                                              Foreground="#FF374151" VerticalAlignment="Center"
+                                              Content="{DynamicResource S0620}"
+                                              ContentTemplate="{StaticResource EllipsisContentTemplate}"
+                                              FontSize="12.5" Foreground="#FF374151" VerticalAlignment="Center"
                                               Click="stayOnCheck_Click"
-                                              ToolTip="对应 svc power stayon，仅在接入电源时保持屏幕常亮"/>
+                                              ToolTip="{DynamicResource S0621}"/>
                                 </Grid>
                                 <Rectangle Style="{StaticResource CardDividerStyle}" Margin="0,10,0,8"/>
                                 <Grid>
                                     <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="72"/>
+                                        <ColumnDefinition Width="125"/>
                                         <ColumnDefinition Width="*"/>
                                     </Grid.ColumnDefinitions>
-                                    <TextBlock Grid.Column="0" Text="快捷操作" Style="{StaticResource RowLabelStyle}"/>
+                                    <TextBlock Grid.Column="0" Text="{DynamicResource S0622}" Style="{StaticResource RowLabelStyle}"/>
                                     <UniformGrid Grid.Column="1" Columns="2">
-                                        <Button x:Name="sleepButton" Content="一键息屏" Style="{StaticResource PowerActionButtonStyle}"
-                                                Margin="0,0,5,0" ToolTip="发送 KEYCODE_SLEEP，立即关闭屏幕"
+                                        <Button x:Name="sleepButton" Content="{DynamicResource S0623}"
+                                                ContentTemplate="{StaticResource EllipsisContentTemplate}"
+                                                Style="{StaticResource PowerActionButtonStyle}"
+                                                Margin="0,0,5,0" ToolTip="{DynamicResource S0624}"
                                                 Click="sleepButton_Click"/>
-                                        <Button x:Name="wakeButton" Content="一键唤醒" Style="{StaticResource PowerActionButtonStyle}"
-                                                Margin="5,0,0,0" ToolTip="发送 KEYCODE_WAKEUP，点亮屏幕"
+                                        <Button x:Name="wakeButton" Content="{DynamicResource S0625}"
+                                                ContentTemplate="{StaticResource EllipsisContentTemplate}"
+                                                Style="{StaticResource PowerActionButtonStyle}"
+                                                Margin="5,0,0,0" ToolTip="{DynamicResource S0626}"
                                                 Click="wakeButton_Click"/>
                                     </UniformGrid>
                                 </Grid>
@@ -434,11 +449,11 @@
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
                         <Button x:Name="resetButton" Grid.Column="0" Style="{StaticResource ResetButtonStyle}"
-                                Content="恢复默认"
-                                ToolTip="删除亮度、自动亮度、休眠时间、自动旋转、旋转角度与保持常亮的系统覆盖值，回到设备默认设置"
+                                Content="{DynamicResource S0409}"
+                                ToolTip="{DynamicResource S0627}"
                                 Click="resetButton_Click"/>
                         <Button x:Name="closeButtonFooter" Grid.Column="2" Style="{StaticResource DialogButtonStyle}"
-                                Content="关闭" Background="#FF2A9FFF" Foreground="White"
+                                Content="{DynamicResource S0023}" Background="#FF2A9FFF" Foreground="White"
                                 Click="closeButton_Click"/>
                     </Grid>
                 </Border>

@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:av="http://schemas.microsoft.com/expression/blend/2008" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" mc:Ignorable="av" x:Class="AdbTools.Windows.ApkInstallWindow"
         xmlns:customcontrol="clr-namespace:AdbTools.CustomControl"
-        Title="安装应用" Width="820" SizeToContent="Height"
+        Title="{DynamicResource S0201}" Width="820" SizeToContent="Height"
         WindowStartupLocation="CenterScreen" WindowStyle="None" AllowsTransparency="True"
         Background="Transparent" FontSize="13"
         ShowInTaskbar="False" UseLayoutRounding="True" SnapsToDevicePixels="True"
@@ -172,11 +172,11 @@
                     <Border Width="3" Height="16" CornerRadius="1.5" Background="#FF2A9FFF"
                             VerticalAlignment="Center" />
                     <TextBlock Text="{Binding DisplayName}" FontWeight="SemiBold" FontSize="13"
-                               Foreground="#FF0F172A" MaxWidth="300" TextTrimming="CharacterEllipsis"
+                               Foreground="#FF0F172A" MaxWidth="380" TextTrimming="CharacterEllipsis"
                                VerticalAlignment="Center" Margin="8,0,0,0" />
                     <Border Background="#FFF1F5F9" CornerRadius="9" Padding="7,2"
                             VerticalAlignment="Center" Margin="10,0,0,0">
-                        <TextBlock Text="{Binding InstallStateText}" FontSize="11.5"
+                        <TextBlock Text="{Binding SdkIncompatibleText}" FontSize="11.5"
                                    FontWeight="SemiBold" Foreground="#FF475569" />
                     </Border>
                 </StackPanel>
@@ -217,32 +217,32 @@
                                 <Trigger SourceName="message" Property="Text" Value="">
                                     <Setter TargetName="message" Property="Visibility" Value="Collapsed" />
                                 </Trigger>
-                                <DataTrigger Binding="{Binding StatusText}" Value="成功">
+                                <DataTrigger Binding="{Binding StatusKey}" Value="Success">
                                     <Setter TargetName="row" Property="Background" Value="#FFF0FDF4" />
                                     <Setter TargetName="dot" Property="Fill" Value="#FF10B981" />
                                     <Setter TargetName="badge" Property="Background" Value="#FFDCFCE7" />
                                     <Setter TargetName="status" Property="Foreground" Value="#FF047857" />
                                 </DataTrigger>
-                                <DataTrigger Binding="{Binding StatusText}" Value="失败">
+                                <DataTrigger Binding="{Binding StatusKey}" Value="Failed">
                                     <Setter TargetName="row" Property="Background" Value="#FFFEF2F2" />
                                     <Setter TargetName="dot" Property="Fill" Value="#FFEF4444" />
                                     <Setter TargetName="badge" Property="Background" Value="#FFFEE2E2" />
                                     <Setter TargetName="status" Property="Foreground" Value="#FFB91C1C" />
                                     <Setter TargetName="message" Property="Foreground" Value="#FFB91C1C" />
                                 </DataTrigger>
-                                <DataTrigger Binding="{Binding StatusText}" Value="部分失败">
+                                <DataTrigger Binding="{Binding StatusKey}" Value="PartiallyFailed">
                                     <Setter TargetName="row" Property="Background" Value="#FFFFF7ED" />
                                     <Setter TargetName="dot" Property="Fill" Value="#FFF59E0B" />
                                     <Setter TargetName="badge" Property="Background" Value="#FFFED7AA" />
                                     <Setter TargetName="status" Property="Foreground" Value="#FFC2410C" />
                                 </DataTrigger>
-                                <DataTrigger Binding="{Binding StatusText}" Value="安装中">
+                                <DataTrigger Binding="{Binding StatusKey}" Value="Installing">
                                     <Setter TargetName="row" Property="Background" Value="#FFFFFBE8" />
                                     <Setter TargetName="dot" Property="Fill" Value="#FFF59E0B" />
                                     <Setter TargetName="badge" Property="Background" Value="#FFFEF3C7" />
                                     <Setter TargetName="status" Property="Foreground" Value="#FF92400E" />
                                 </DataTrigger>
-                                <DataTrigger Binding="{Binding StatusText}" Value="跳过">
+                                <DataTrigger Binding="{Binding StatusKey}" Value="Skip">
                                     <Setter TargetName="row" Property="Background" Value="#FFF8FAFC" />
                                     <Setter TargetName="dot" Property="Fill" Value="#FF9CA3AF" />
                                     <Setter TargetName="badge" Property="Background" Value="#FFE2E8F0" />
@@ -304,7 +304,7 @@
                         </Grid>
 
                         <StackPanel Grid.Column="1" Margin="10,0,12,0" VerticalAlignment="Center">
-                            <TextBlock Style="{StaticResource TitleBarTextStyle}" Text="安装应用"/>
+                            <TextBlock Style="{StaticResource TitleBarTextStyle}" Text="{DynamicResource S0201}"/>
                             <TextBlock x:Name="deviceText" Style="{StaticResource TitleBarSubTextStyle}"
                                        ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
                         </StackPanel>
@@ -318,7 +318,7 @@
                         </Border>
 
                         <Button x:Name="windowCloseButton" Grid.Column="3" Margin="8,0,0,0"
-                                Style="{StaticResource WindowCloseButton}" VerticalAlignment="Center" ToolTip="关闭">
+                                Style="{StaticResource WindowCloseButton}" VerticalAlignment="Center" ToolTip="{DynamicResource S0023}">
                             <Path Style="{StaticResource WindowIconClose}"/>
                         </Button>
                     </Grid>
@@ -418,7 +418,7 @@
                                                 Margin="0,4,0,0" VerticalAlignment="Center">
                                         <Border Background="#FFDCFCE7" CornerRadius="4" Padding="7,2">
                                             <TextBlock FontSize="12" Foreground="#FF166534">
-                                                <Run Text="大小 " />
+                                                <Run Text="{DynamicResource S0077}" />
                                                 <Run Text="{Binding SizeText}" />
                                             </TextBlock>
                                         </Border>
@@ -436,7 +436,7 @@
                                             </Border.ToolTip>
                                             <TextBlock FontSize="12" Foreground="White" MaxWidth="150"
                                                        TextTrimming="CharacterEllipsis" TextWrapping="NoWrap">
-                                                <Run Text="版本 " />
+                                                <Run Text="{DynamicResource S0206}" />
                                                 <Run Text="{Binding VersionText, Mode=OneWay}" />
                                             </TextBlock>
                                         </Border>
@@ -449,7 +449,7 @@
                                         <Border Background="#FFFEF3C7" CornerRadius="4" Padding="7,2"
                                                 Margin="8,0,0,0">
                                             <TextBlock FontSize="12" Foreground="#FF92400E">
-                                                <Run Text="解析 " />
+                                                <Run Text="{DynamicResource S0207}" />
                                                 <Run Text="{Binding ParseState}" />
                                             </TextBlock>
                                         </Border>
@@ -469,39 +469,39 @@
                                         </Border.ToolTip>
                                         <TextBlock x:Name="statusText" FontSize="14" FontWeight="SemiBold"
                                                    TextAlignment="Center"
-                                                   Text="{Binding InstallStateText}"
+                                                   Text="{Binding SdkIncompatibleText}"
                                                    Foreground="#FF334155" />
                                     </Border>
                                 </Grid>
                             </Border>
 
                             <DataTemplate.Triggers>
-                                <DataTrigger Binding="{Binding InstallStateText}" Value="未选择">
+                                <DataTrigger Binding="{Binding InstallState}" Value="Unselected">
                                     <Setter TargetName="statusChip" Property="Border.Background" Value="#FFF8FAFC" />
                                     <Setter TargetName="statusChip" Property="Border.BorderBrush" Value="#FFE2E8F0" />
                                     <Setter TargetName="statusText" Property="TextBlock.Foreground" Value="#FF475569" />
                                 </DataTrigger>
-                                <DataTrigger Binding="{Binding InstallStateText}" Value="安装中">
+                                <DataTrigger Binding="{Binding InstallState}" Value="Installing">
                                     <Setter TargetName="statusChip" Property="Border.Background" Value="#FFFEF3C7" />
                                     <Setter TargetName="statusChip" Property="Border.BorderBrush" Value="#FFFDE68A" />
                                     <Setter TargetName="statusText" Property="TextBlock.Foreground" Value="#FF92400E" />
                                 </DataTrigger>
-                                <DataTrigger Binding="{Binding InstallStateText}" Value="成功">
+                                <DataTrigger Binding="{Binding InstallState}" Value="Success">
                                     <Setter TargetName="statusChip" Property="Border.Background" Value="#FFECFDF5" />
                                     <Setter TargetName="statusChip" Property="Border.BorderBrush" Value="#FFA7F3D0" />
                                     <Setter TargetName="statusText" Property="TextBlock.Foreground" Value="#FF047857" />
                                 </DataTrigger>
-                                <DataTrigger Binding="{Binding InstallStateText}" Value="失败">
+                                <DataTrigger Binding="{Binding InstallState}" Value="Failed">
                                     <Setter TargetName="statusChip" Property="Border.Background" Value="#FFFEE2E2" />
                                     <Setter TargetName="statusChip" Property="Border.BorderBrush" Value="#FFFECACA" />
                                     <Setter TargetName="statusText" Property="TextBlock.Foreground" Value="#FFB91C1C" />
                                 </DataTrigger>
-                                <DataTrigger Binding="{Binding InstallStateText}" Value="部分失败">
+                                <DataTrigger Binding="{Binding InstallState}" Value="PartiallyFailed">
                                     <Setter TargetName="statusChip" Property="Border.Background" Value="#FFFFF7ED" />
                                     <Setter TargetName="statusChip" Property="Border.BorderBrush" Value="#FFFED7AA" />
                                     <Setter TargetName="statusText" Property="TextBlock.Foreground" Value="#FFC2410C" />
                                 </DataTrigger>
-                                <DataTrigger Binding="{Binding InstallStateText}" Value="跳过">
+                                <DataTrigger Binding="{Binding InstallState}" Value="Skip">
                                     <Setter TargetName="statusChip" Property="Border.Background" Value="#FFF1F5F9" />
                                     <Setter TargetName="statusChip" Property="Border.BorderBrush" Value="#FFE2E8F0" />
                                     <Setter TargetName="statusText" Property="TextBlock.Foreground" Value="#FF475569" />
@@ -514,7 +514,6 @@
                                     <Setter TargetName="statusChip" Property="Border.Background" Value="#FFFEE2E2" />
                                     <Setter TargetName="statusChip" Property="Border.BorderBrush" Value="#FFFECACA" />
                                     <Setter TargetName="statusText" Property="TextBlock.Foreground" Value="#FFB91C1C" />
-                                    <Setter TargetName="statusText" Property="TextBlock.Text" Value="不兼容" />
                                 </DataTrigger>
                             </DataTemplate.Triggers>
                         </DataTemplate>
@@ -535,10 +534,10 @@
                                                Foreground="#FF059669" HorizontalAlignment="Center"
                                                VerticalAlignment="Center" Margin="0,-4,0,0" />
                                 </Grid>
-                                <TextBlock Text="暂无 APK 文件" FontSize="16" FontWeight="SemiBold"
+                                <TextBlock Text="{DynamicResource S0210}" FontSize="16" FontWeight="SemiBold"
                                            Foreground="#FF334155" HorizontalAlignment="Center"
                                            Margin="0,14,0,0" />
-                                <TextBlock Text="点击下方「添加」按钮选择 APK，或将 APK 文件拖放到此处"
+                                <TextBlock Text="{DynamicResource S0211}"
                                            FontSize="13" Foreground="#FF6B7280"
                                            HorizontalAlignment="Center" TextWrapping="Wrap"
                                            TextAlignment="Center" Margin="0,6,0,0" />
@@ -581,15 +580,15 @@
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
 
-                    <!-- 下排左：文件操作；全选/反选已移到上排功能行最左侧 -->
+                    <!-- 下排左：文件操作；全选已移到上排功能行最左侧 -->
                     <StackPanel Grid.Row="1" Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                        <Button x:Name="addButton" Content="添加" MinWidth="56"
+                        <Button x:Name="addButton" Content="{DynamicResource S0212}" MinWidth="56"
                                 Style="{StaticResource AddToolButtonStyle}"
-                                ToolTip="选择 APK 文件或文件夹，添加到安装列表"
+                                ToolTip="{DynamicResource S0213}"
                                 Click="AddButton_Click" />
-                        <Button x:Name="removeButton" Content="删除" MinWidth="56"
+                        <Button x:Name="removeButton" Content="{DynamicResource S0119}" MinWidth="56"
                                 Style="{StaticResource RemoveToolButtonStyle}"
-                                ToolTip="从安装列表中移除当前勾选的 APK（Delete）"
+                                ToolTip="{DynamicResource S0214}"
                                 Click="RemoveButton_Click" />
                     </StackPanel>
 
@@ -599,15 +598,28 @@
                                TextWrapping="Wrap"
                                ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" />
 
-                    <!-- 下排右：安装操作 -->
+                    <!-- 下排右：分发目标 + 安装操作 -->
                     <StackPanel Grid.Row="1" Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                        <Button x:Name="startButton" Content="开始安装" MinWidth="90"
+                        <Button x:Name="distributionButton" MinWidth="150" Margin="0,0,10,0"
+                                Style="{StaticResource UserSecondaryButtonStyle}"
+                                Height="28" Padding="10,2" FontSize="12.5" VerticalAlignment="Center"
+                                Click="DistributionButton_Click"
+                                ToolTip="{DynamicResource S0230}">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock x:Name="distributionButtonText" Text="{DynamicResource S0231}"
+                                           VerticalAlignment="Center" TextTrimming="None" />
+                                <Path Data="M0,3 L4,7 L8,3" Stroke="#FF6B7280" StrokeThickness="1.4"
+                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                      Margin="6,1,0,0" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="startButton" Content="{DynamicResource S0215}" MinWidth="90"
                                 Style="{StaticResource StartButtonStyle}"
                                 IsEnabled="False" Click="Start_Click"
-                                ToolTip="安装当前勾选的 APK（Enter）" />
-                        <Button x:Name="cancelButton" Content="取消" MinWidth="64"
+                                ToolTip="{DynamicResource S0216}" />
+                        <Button x:Name="cancelButton" Content="{DynamicResource S0009}" MinWidth="64"
                                 Style="{StaticResource CancelButtonStyle}"
-                                Click="Cancel_Click" ToolTip="安装中停止后续安装，否则关闭窗口（Esc）" />
+                                Click="Cancel_Click" ToolTip="{DynamicResource S0217}" />
                     </StackPanel>
 
                     <!-- 上排：安装选项，浅色配置条与下排操作按钮分组 -->
@@ -616,67 +628,33 @@
                             CornerRadius="6">
                         <Grid VerticalAlignment="Center">
                             <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="6"/>
                                 <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="Auto"/>
-                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="*"/>
                             </Grid.ColumnDefinitions>
 
-                            <!-- 选项多时自动换行，不再把右侧的分发按钮挤到显示不全 -->
-                            <WrapPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center"
-                                       HorizontalAlignment="Left">
-                                <!-- 全选/反选放在功能行最左侧，便于批量选择后立即设置安装选项 -->
-                                <CheckBox x:Name="selectAllCheck" Content="全选"
-                                          Style="{StaticResource SelectAllCheckBoxStyle}"
-                                          Click="SelectAll_Click"
-                                          ToolTip="全选 / 取消全选（Ctrl+A）；部分选中时显示短横" />
-                                <Button x:Name="invertButton" Style="{StaticResource InvertOptionButtonStyle}"
-                                        Click="Invert_Click" ToolTip="反转当前勾选状态">
-                                    <StackPanel Orientation="Horizontal">
-                                        <Path Data="M2,5 L12,5 M9,2 L12,5 L9,8 M14,11 L4,11 M7,8 L4,11 L7,14"
-                                              Stroke="#FF2A9FFF" StrokeThickness="1.5"
-                                              StrokeStartLineCap="Round" StrokeEndLineCap="Round"
-                                              StrokeLineJoin="Round" Width="14" Height="14"
-                                              Margin="0,0,6,0" VerticalAlignment="Center" />
-                                        <TextBlock Text="反选" VerticalAlignment="Center" />
-                                    </StackPanel>
-                                </Button>
-                                <Rectangle Width="1" Height="16" Fill="#FFE5E7EB" Margin="12,0"
-                                           VerticalAlignment="Center" />
-                                <!-- 四个安装选项合成一组，组内不再插分隔线，只靠间距区分 -->
-                                <CheckBox x:Name="overwriteCheck" Content="覆盖安装" FontSize="12.5"
-                                          Foreground="#FF374151" VerticalAlignment="Center" Cursor="Hand"
-                                          ToolTip="adb install -r：设备上已存在同包名应用时保留数据覆盖安装"/>
-                                <CheckBox x:Name="grantCheck" Content="授予全部权限" FontSize="12.5"
-                                          Foreground="#FF374151" VerticalAlignment="Center" Cursor="Hand"
-                                          Margin="18,0,0,0"
-                                          ToolTip="adb install -g：安装时授予该应用声明的全部运行时权限（Android 6.0 及以上）"/>
-                                <CheckBox x:Name="downgradeCheck" Content="允许降级" FontSize="12.5"
-                                          Foreground="#FF374151" VerticalAlignment="Center" Cursor="Hand"
-                                          Margin="18,0,0,0"
-                                          ToolTip="adb install -d：允许安装版本号低于设备已有版本的同包名应用，数据保留"/>
-                                <CheckBox x:Name="testOnlyCheck" Content="允许测试包" FontSize="12.5"
-                                          Foreground="#FF374151" VerticalAlignment="Center" Cursor="Hand"
-                                          Margin="18,0,0,0"
-                                          ToolTip="adb install -t：允许安装 manifest 声明了 testOnly 的调试测试包"/>
-                            </WrapPanel>
+                            <CheckBox x:Name="selectAllCheck" Grid.Column="0" Content="{DynamicResource S0218}"
+                                      Style="{StaticResource SelectAllCheckBoxStyle}"
+                                      VerticalAlignment="Center"
+                                      Click="SelectAll_Click"
+                                      ToolTip="{DynamicResource S0219}" />
 
-                            <!-- 选项组与分发按钮之间的分组线，固定在按钮左侧，不随选项换行移位 -->
-                            <Rectangle Grid.Column="1" Width="1" Height="16" Fill="#FFE5E7EB"
-                                       Margin="14,0" VerticalAlignment="Center" />
-
-                            <Button x:Name="distributionButton" Grid.Column="2" MinWidth="150"
-                                    Style="{StaticResource UserSecondaryButtonStyle}"
-                                    Height="28" Padding="10,2" FontSize="12.5" VerticalAlignment="Center"
-                                    Click="DistributionButton_Click"
-                                    ToolTip="主设备安装成功后，把同一批安装成功的应用按相同参数再装到所选设备">
-                                <StackPanel Orientation="Horizontal">
-                                    <TextBlock x:Name="distributionButtonText" Text="分发到其他设备（0）"
-                                               VerticalAlignment="Center" TextTrimming="None" />
-                                    <Path Data="M0,3 L4,7 L8,3" Stroke="#FF6B7280" StrokeThickness="1.4"
-                                          StrokeStartLineCap="Round" StrokeEndLineCap="Round"
-                                          Margin="6,1,0,0" VerticalAlignment="Center" />
-                                </StackPanel>
-                            </Button>
+                            <!-- 四个安装选项等宽一行排齐，英文完整显示不截断 -->
+                            <CheckBox x:Name="overwriteCheck" Grid.Column="2" Content="{DynamicResource S0222}" FontSize="12.5"
+                                      Foreground="#FF374151" VerticalAlignment="Center" HorizontalAlignment="Left"
+                                      Cursor="Hand" ToolTip="{DynamicResource S0223}"/>
+                            <CheckBox x:Name="grantCheck" Grid.Column="3" Content="{DynamicResource S0224}" FontSize="12.5"
+                                      Foreground="#FF374151" VerticalAlignment="Center" HorizontalAlignment="Left"
+                                      Cursor="Hand" ToolTip="{DynamicResource S0225}"/>
+                            <CheckBox x:Name="downgradeCheck" Grid.Column="4" Content="{DynamicResource S0226}" FontSize="12.5"
+                                      Foreground="#FF374151" VerticalAlignment="Center" HorizontalAlignment="Left"
+                                      Cursor="Hand" ToolTip="{DynamicResource S0227}"/>
+                            <CheckBox x:Name="testOnlyCheck" Grid.Column="5" Content="{DynamicResource S0228}" FontSize="12.5"
+                                      Foreground="#FF374151" VerticalAlignment="Center" HorizontalAlignment="Left"
+                                      Cursor="Hand" ToolTip="{DynamicResource S0229}"/>
                         </Grid>
                     </Border>
 
@@ -698,14 +676,14 @@
                                         <Border Width="3" Height="20" CornerRadius="1.5"
                                                 Background="#FF2A9FFF" VerticalAlignment="Center" />
                                         <StackPanel Grid.Column="1" Margin="9,0,8,0">
-                                            <TextBlock Text="选择分发设备" FontSize="13" FontWeight="SemiBold"
+                                            <TextBlock Text="{DynamicResource S0232}" FontSize="13" FontWeight="SemiBold"
                                                        Foreground="#FF1F2937" />
-                                            <TextBlock Text="同一设备按硬件去重，优先 USB · 默认不分发"
+                                            <TextBlock Text="{DynamicResource S0233}"
                                                        FontSize="11.5" Foreground="#FF5F6B7C" Margin="0,2,0,0" />
                                         </StackPanel>
                                         <Border Grid.Column="2" Background="#FFEFF6FF" CornerRadius="9"
                                                 Padding="8,2" VerticalAlignment="Center">
-                                            <TextBlock x:Name="distributionCountText" Text="已选 0"
+                                            <TextBlock x:Name="distributionCountText" Text="{DynamicResource S0234}"
                                                        FontSize="11.5" FontWeight="SemiBold"
                                                        Foreground="#FF2A9FFF" />
                                         </Border>
@@ -720,11 +698,11 @@
                                     <Rectangle Height="1" Fill="#FFE3E7ED" Margin="8,0" />
                                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right"
                                                 Margin="10,8,10,10">
-                                        <Button Content="全选其他" Style="{StaticResource DistributionMiniButtonStyle}"
+                                        <Button Content="{DynamicResource S0235}" Style="{StaticResource DistributionMiniButtonStyle}"
                                                 Click="DistributionSelectAll_Click" />
-                                        <Button Content="清空" Style="{StaticResource DistributionClearButtonStyle}"
+                                        <Button Content="{DynamicResource S0236}" Style="{StaticResource DistributionClearButtonStyle}"
                                                 Click="DistributionClear_Click" />
-                                        <Button Content="完成" Style="{StaticResource DistributionDoneButtonStyle}"
+                                        <Button Content="{DynamicResource S0237}" Style="{StaticResource DistributionDoneButtonStyle}"
                                                 Click="DistributionDone_Click" />
                                     </StackPanel>
                                 </StackPanel>

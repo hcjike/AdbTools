@@ -140,7 +140,7 @@ namespace AdbTools.Windows
                 string name = string.IsNullOrEmpty(DeviceInfo.ShowDeviceName)
                     ? DeviceInfo.DeviceMark
                     : DeviceInfo.ShowDeviceName;
-                Title = string.IsNullOrEmpty(name) ? "应用列表" : "应用列表 - " + name;
+                Title = string.IsNullOrEmpty(name) ? L.Get("S0251") : L.Get("S0871") + " " + name;
                 deviceText.Text = name;
             }
 
@@ -177,8 +177,8 @@ namespace AdbTools.Windows
             }
 
             _loading = true;
-            SetLoading(true, "正在读取应用列表…");
-            SetStatus("正在读取应用列表…", NormalBrush, false);
+            SetLoading(true, L.Get("S0309"));
+            SetStatus(L.Get("S0309"), NormalBrush, false);
             progressText.Text = string.Empty;
 
             // 已拿到硬件序列号时直接复用，省一次 adb 调用；
@@ -272,7 +272,7 @@ namespace AdbTools.Windows
                     }
 
                     _listAttempts = 0;
-                    FinishLoad("读取应用列表失败：" + FirstLine(err));
+                    FinishLoad(L.Get("S0872") + FirstLine(err));
                     return true;
                 });
         }
@@ -298,7 +298,7 @@ namespace AdbTools.Windows
                 err =>
                 {
                     LoadInstalledPackages(allOutput, systemOutput, null,
-                        "未能读取已停用应用列表，停用状态可能不准确");
+                        L.Get("S0873"));
                     return true;
                 });
         }
@@ -770,7 +770,7 @@ namespace AdbTools.Windows
 
             if (_apps.Count == 0)
             {
-                SetStatus(string.IsNullOrEmpty(warning) ? "没有读到应用列表，请检查设备是否在线" : warning, ErrorBrush);
+                SetStatus(string.IsNullOrEmpty(warning) ? L.Get("S1795") : warning, ErrorBrush);
                 return;
             }
 
@@ -784,7 +784,7 @@ namespace AdbTools.Windows
             }
             else
             {
-                SetStatus("共 " + _apps.Count + " 个应用，正在获取应用名…", NormalBrush);
+                SetStatus(L.Get("S0729") + " " + _apps.Count + " " + L.Get("S1796"), NormalBrush);
             }
         }
 
@@ -898,7 +898,7 @@ namespace AdbTools.Windows
             _resolver.ItemIconResolved += Resolver_IconResolved;
             _resolver.Aborted += Resolver_Aborted;
 
-            progressText.Text = "应用名 0/" + pending.Count;
+            progressText.Text = L.Get("S2565") + pending.Count;
             stopResolveButton.Visibility = Visibility.Visible;
             _resolver.Start(pending);
         }
@@ -932,7 +932,7 @@ namespace AdbTools.Windows
             }
             else
             {
-                progressText.Text = "应用名 " + done + "/" + total;
+                progressText.Text = L.Get("S1797") + " " + done + "/" + total;
             }
         }
 
@@ -961,7 +961,7 @@ namespace AdbTools.Windows
             _resolveStoppedByUser = true;
             SuspendResolving();
             progressText.Text = string.Empty;
-            SetStatus("已停止获取应用名，未解析的仍显示包名（下次打开会继续）", NormalBrush);
+            SetStatus(L.Get("S1798"), NormalBrush);
         }
 
         private void ReResolveName(AppInfo app)
@@ -993,11 +993,11 @@ namespace AdbTools.Windows
                 if (!string.IsNullOrEmpty(label))
                 {
                     target.DisplayName = label;
-                    SetStatus("已获取应用名：" + label + "（" + done + "/" + total + "）", OkBrush);
+                    SetStatus(L.Get("S1799") + label + "（" + done + "/" + total + "）", OkBrush);
                 }
                 else
                 {
-                    SetStatus("未能获取应用名，仍显示包名：" + target.PackageName + "（" + done + "/" + total + "）", ErrorBrush);
+                    SetStatus(L.Get("S1800") + target.PackageName + "（" + done + "/" + total + "）", ErrorBrush);
                 }
             };
 
@@ -1020,7 +1020,7 @@ namespace AdbTools.Windows
             string confirmText = !string.IsNullOrEmpty(title)
                 && title.StartsWith("确认", StringComparison.Ordinal)
                 ? title.Substring(2)
-                : "确定";
+                : L.Get("S0010");
 
             return Dialogs.Confirm(BuildConfirmText(app, normal, risk), title, this,
                 confirmText, danger: normalIcon == MessageBoxImage.Warning, icon: icon);
@@ -1039,8 +1039,8 @@ namespace AdbTools.Windows
 
             StringBuilder text = new StringBuilder();
             text.AppendLine(app.IsService
-                ? "注意：【" + app.Title + "】是系统服务（没有桌面入口的预装组件）。"
-                : "注意：【" + app.Title + "】是系统应用（随系统预装）。");
+                ? L.Get("S1801") + app.Title + L.Get("S1802")
+                : L.Get("S1801") + app.Title + L.Get("S1803"));
             text.AppendLine(risk);
             text.AppendLine();
             text.Append(normal);
@@ -1076,19 +1076,19 @@ namespace AdbTools.Windows
             Style itemStyle = TryFindResource("UserMenuItemStyle") as Style;
             ContextMenu menu = new ContextMenu();
 
-            menu.Items.Add(CreateMenuItem("应用详情与权限", itemStyle, () => OpenAppDetail(app), "IconInfo"));
-            menu.Items.Add(CreateMenuItem("打开应用", itemStyle, () => OpenApp(app), "IconPlay"));
-            menu.Items.Add(CreateMenuItem("打开系统设置页", itemStyle, () => OpenSystemSettings(app), "IconGear"));
-            menu.Items.Add(CreateMenuItem("清除数据", itemStyle, () => ClearData(app), "IconEraser"));
-            menu.Items.Add(CreateMenuItem("强制停止", itemStyle, () => ForceStop(app), "IconStop"));
+            menu.Items.Add(CreateMenuItem(L.Get("S1804"), itemStyle, () => OpenAppDetail(app), "IconInfo"));
+            menu.Items.Add(CreateMenuItem(L.Get("S1805"), itemStyle, () => OpenApp(app), "IconPlay"));
+            menu.Items.Add(CreateMenuItem(L.Get("S1806"), itemStyle, () => OpenSystemSettings(app), "IconGear"));
+            menu.Items.Add(CreateMenuItem(L.Get("S0278"), itemStyle, () => ClearData(app), "IconEraser"));
+            menu.Items.Add(CreateMenuItem(L.Get("S0280"), itemStyle, () => ForceStop(app), "IconStop"));
             menu.Items.Add(new Separator());
-            menu.Items.Add(CreateMenuItem("复制包名", itemStyle, () => CopyText(app.PackageName, "包名"), "IconCopy"));
-            menu.Items.Add(CreateMenuItem("复制 APK 路径", itemStyle, () => CopyText(app.ApkPath, "APK 路径"), "IconCopy"));
-            menu.Items.Add(CreateMenuItem("复制应用信息", itemStyle, () => CopyAppInfo(app), "IconCopy"));
+            menu.Items.Add(CreateMenuItem(L.Get("S1807"), itemStyle, () => CopyText(app.PackageName, L.Get("S1387")), "IconCopy"));
+            menu.Items.Add(CreateMenuItem(L.Get("S1808"), itemStyle, () => CopyText(app.ApkPath, L.Get("S1809")), "IconCopy"));
+            menu.Items.Add(CreateMenuItem(L.Get("S1810"), itemStyle, () => CopyAppInfo(app), "IconCopy"));
             menu.Items.Add(new Separator());
-            menu.Items.Add(CreateMenuItem("导出 APK", itemStyle, () => ExportApk(app), "IconDownload"));
-            menu.Items.Add(CreateMenuItem("启动并测速", itemStyle, () => LaunchTimed(app), "IconPulse"));
-            menu.Items.Add(CreateMenuItem("解析应用", itemStyle, () => ReResolveName(app), "IconSearch"));
+            menu.Items.Add(CreateMenuItem(L.Get("S0282"), itemStyle, () => ExportApk(app), "IconDownload"));
+            menu.Items.Add(CreateMenuItem(L.Get("S1811"), itemStyle, () => LaunchTimed(app), "IconPulse"));
+            menu.Items.Add(CreateMenuItem(L.Get("S0124"), itemStyle, () => ReResolveName(app), "IconSearch"));
 
             menu.PlacementTarget = button;
             menu.Placement = PlacementMode.Bottom;
@@ -1118,12 +1118,12 @@ namespace AdbTools.Windows
 
             if (app.IsUninstalled)
             {
-                SetStatus("应用已卸载，请先恢复再打开", ErrorBrush);
-                ShowActionTip("该应用已卸载，先用「恢复」装回来", false);
+                SetStatus(L.Get("S1812"), ErrorBrush);
+                ShowActionTip(L.Get("S1813"), false);
                 return;
             }
 
-            SetStatus("正在解析启动组件…", NormalBrush, false);
+            SetStatus(L.Get("S1814"), NormalBrush, false);
             CmdExecutor.ExecuteCommandAndReturnAsync(
                 Command("shell cmd package resolve-activity --brief -c android.intent.category.LAUNCHER "
                     + app.PackageName),
@@ -1132,8 +1132,8 @@ namespace AdbTools.Windows
                     string component = FindLauncherComponent(result);
                     if (component == null)
                     {
-                        SetStatus("没有找到可启动的界面", ErrorBrush);
-                        ShowActionTip("该应用没有可启动的界面，可能是服务或已卸载", false);
+                        SetStatus(L.Get("S1815"), ErrorBrush);
+                        ShowActionTip(L.Get("S1816"), false);
                         return;
                     }
 
@@ -1142,15 +1142,15 @@ namespace AdbTools.Windows
                 err =>
                 {
                     string reason = FirstMeaningfulLine(err);
-                    SetStatus("解析启动组件失败：" + reason, ErrorBrush);
-                    ShowActionTip("解析启动组件失败：" + reason, false);
+                    SetStatus(L.Get("S1817") + reason, ErrorBrush);
+                    ShowActionTip(L.Get("S1817") + reason, false);
                     return true;
                 });
         }
 
         private void LaunchComponent(AppInfo app, string component)
         {
-            SetStatus("正在打开 " + app.Title + "…", NormalBrush, false);
+            SetStatus(L.Get("S1818") + " " + app.Title + "…", NormalBrush, false);
             CmdExecutor.ExecuteCommandAndReturnAsync(
                 Command("shell am start -n " + component),
                 result =>
@@ -1158,27 +1158,27 @@ namespace AdbTools.Windows
                     if (LooksLikeFailure(result))
                     {
                         string reason = FirstMeaningfulLine(result);
-                        SetStatus("打开失败：" + reason, ErrorBrush);
-                        ShowActionTip("打开失败：" + reason, false);
+                        SetStatus(L.Get("S1819") + reason, ErrorBrush);
+                        ShowActionTip(L.Get("S1819") + reason, false);
                         return;
                     }
 
-                    SetStatus("已打开 " + app.Title, OkBrush);
-                    ShowActionTip("已打开 " + app.Title, true);
+                    SetStatus(L.Get("S1157") + " " + app.Title, OkBrush);
+                    ShowActionTip(L.Get("S1157") + app.Title, true);
                 },
                 err =>
                 {
                     // 应用已经在前台时部分 ROM 把 am 的 Warning 写到 stderr，界面确实已经切过去
                     if (IsDeliveredWarningOnly(err))
                     {
-                        SetStatus("已打开 " + app.Title, OkBrush);
-                        ShowActionTip("已打开 " + app.Title, true);
+                        SetStatus(L.Get("S1157") + " " + app.Title, OkBrush);
+                        ShowActionTip(L.Get("S1157") + app.Title, true);
                         return true;
                     }
 
                     string reason = FirstMeaningfulLine(err);
-                    SetStatus("打开失败：" + reason, ErrorBrush);
-                    ShowActionTip("打开失败：" + reason, false);
+                    SetStatus(L.Get("S1819") + reason, ErrorBrush);
+                    ShowActionTip(L.Get("S1819") + reason, false);
                     return true;
                 });
         }
@@ -1191,7 +1191,7 @@ namespace AdbTools.Windows
         {
             if (app == null || string.IsNullOrWhiteSpace(app.PackageName)) return;
 
-            SetStatus("正在打开系统设置页…", NormalBrush, false);
+            SetStatus(L.Get("S1820"), NormalBrush, false);
             CmdExecutor.ExecuteCommandAndReturnAsync(
                 Command("shell am start -a android.settings.APPLICATION_DETAILS_SETTINGS -d package:"
                     + app.PackageName),
@@ -1200,26 +1200,26 @@ namespace AdbTools.Windows
                     if (LooksLikeFailure(result))
                     {
                         string reason = FirstMeaningfulLine(result);
-                        SetStatus("系统设置页打开失败：" + reason, ErrorBrush);
-                        ShowActionTip("系统设置页打开失败：" + reason, false);
+                        SetStatus(L.Get("S1821") + reason, ErrorBrush);
+                        ShowActionTip(L.Get("S1821") + reason, false);
                         return;
                     }
 
-                    SetStatus("已跳转到系统设置", OkBrush);
-                    ShowActionTip("已在设备上打开该应用的系统设置页", true);
+                    SetStatus(L.Get("S1822"), OkBrush);
+                    ShowActionTip(L.Get("S1823"), true);
                 },
                 err =>
                 {
                     if (IsDeliveredWarningOnly(err))
                     {
-                        SetStatus("已跳转到系统设置", OkBrush);
-                        ShowActionTip("已在设备上打开该应用的系统设置页", true);
+                        SetStatus(L.Get("S1822"), OkBrush);
+                        ShowActionTip(L.Get("S1823"), true);
                         return true;
                     }
 
                     string reason = FirstMeaningfulLine(err);
-                    SetStatus("系统设置页打开失败：" + reason, ErrorBrush);
-                    ShowActionTip("系统设置页打开失败：" + reason, false);
+                    SetStatus(L.Get("S1821") + reason, ErrorBrush);
+                    ShowActionTip(L.Get("S1821") + reason, false);
                     return true;
                 });
         }
@@ -1230,16 +1230,16 @@ namespace AdbTools.Windows
             if (app == null) return;
 
             StringBuilder text = new StringBuilder();
-            text.AppendLine("应用：" + app.Title);
-            text.AppendLine("包名：" + app.PackageName);
-            text.AppendLine("版本：" + (app.HasVersion ? app.VersionName : "未读取"));
-            text.AppendLine("类型：" + app.TypeText);
-            text.AppendLine("状态：" + app.StatusText);
-            text.AppendLine("Debug：" + (app.IsDebug ? "是" : "否"));
-            text.AppendLine("APK 路径：" + (string.IsNullOrWhiteSpace(app.ApkPath) ? "未读取" : app.ApkPath));
-            text.AppendLine("APK 体积：" + (app.HasSize ? app.SizeText : "未读取"));
+            text.AppendLine(L.Get("S1824") + app.Title);
+            text.AppendLine(L.Get("S1825") + app.PackageName);
+            text.AppendLine(L.Get("S1826") + (app.HasVersion ? app.VersionName : L.Get("S1412")));
+            text.AppendLine(L.Get("S1827") + app.TypeText);
+            text.AppendLine(L.Get("S1521") + app.StatusText);
+            text.AppendLine("Debug：" + (app.IsDebug ? L.Get("S1393") : L.Get("S1394")));
+            text.AppendLine(L.Get("S1828") + (string.IsNullOrWhiteSpace(app.ApkPath) ? L.Get("S1412") : app.ApkPath));
+            text.AppendLine(L.Get("S1829") + (app.HasSize ? app.SizeText : L.Get("S1412")));
 
-            CopyText(text.ToString().TrimEnd(), "应用信息");
+            CopyText(text.ToString().TrimEnd(), L.Get("S1830"));
         }
 
         /// <summary>am / pm 的失败信息写在 stdout 里，只挑首行用于状态与提示。</summary>
@@ -1312,13 +1312,13 @@ namespace AdbTools.Windows
             try
             {
                 Clipboard.SetText(text ?? string.Empty);
-                SetStatus("已复制" + name, OkBrush);
-                ShowActionTip("已复制" + name, true);
+                SetStatus(L.Get("S1214") + name, OkBrush);
+                ShowActionTip(L.Get("S1214") + name, true);
             }
             catch (Exception)
             {
-                SetStatus("复制" + name + "失败", ErrorBrush);
-                ShowActionTip("复制" + name + "失败", false);
+                SetStatus(L.Get("S0112") + name + L.Get("S0203"), ErrorBrush);
+                ShowActionTip(L.Get("S0112") + name + L.Get("S0203"), false);
             }
         }
 
@@ -1341,14 +1341,14 @@ namespace AdbTools.Windows
             AppInfo[] targets = apps.Where(a => a != null).Distinct().ToArray();
             if (targets.Length == 0)
             {
-                SetStatus("请先选择应用", ErrorBrush);
+                SetStatus(L.Get("S1831"), ErrorBrush);
                 return;
             }
 
             if (!targets.Any(a => !string.IsNullOrWhiteSpace(a.ApkPath)))
             {
-                SetStatus("所选应用没有可导出的 APK 路径", ErrorBrush);
-                ShowActionTip("所选应用没有可导出的 APK 路径，可能已被卸载", false);
+                SetStatus(L.Get("S1832"), ErrorBrush);
+                ShowActionTip(L.Get("S1833"), false);
                 return;
             }
 
@@ -1356,8 +1356,8 @@ namespace AdbTools.Windows
             using (var dialog = new System.Windows.Forms.FolderBrowserDialog())
             {
                 dialog.Description = targets.Length > 1
-                    ? "选择 APK 导出位置，共 " + targets.Length + " 个安装包"
-                    : "选择 APK 导出位置";
+                    ? L.Get("S1834") + " " + targets.Length + " " + L.Get("S1835")
+                    : L.Get("S1836");
                 dialog.ShowNewFolderButton = true;
                 if (dialog.ShowDialog() != System.Windows.Forms.DialogResult.OK) return;
                 folder = dialog.SelectedPath;
@@ -1389,20 +1389,20 @@ namespace AdbTools.Windows
         {
             if (app == null)
             {
-                done(AppExportOutcome.Failed, "应用信息为空");
+                done(AppExportOutcome.Failed, L.Get("S1837"));
                 return;
             }
 
             string package = (app.PackageName ?? string.Empty).Trim();
             if (package.Length == 0)
             {
-                done(AppExportOutcome.Failed, "缺少包名，无法读取安装包路径");
+                done(AppExportOutcome.Failed, L.Get("S1838"));
                 return;
             }
 
             if (string.IsNullOrWhiteSpace(_exportFolder))
             {
-                done(AppExportOutcome.Failed, "没有选择导出目录");
+                done(AppExportOutcome.Failed, L.Get("S1839"));
                 return;
             }
 
@@ -1432,7 +1432,7 @@ namespace AdbTools.Windows
                     }
                     else
                     {
-                        done(AppExportOutcome.Failed, "读取安装包路径失败：" + FirstLine(err));
+                        done(AppExportOutcome.Failed, L.Get("S1840") + FirstLine(err));
                     }
                     return true;
                 },
@@ -1480,9 +1480,9 @@ namespace AdbTools.Windows
             string line = FirstMeaningfulLine(result);
             if (string.IsNullOrWhiteSpace(line) || line == "未知错误")
             {
-                return "未找到安装包，可能已被卸载";
+                return L.Get("S1841");
             }
-            return "读取安装包路径失败：" + line;
+            return L.Get("S1840") + line;
         }
 
         private static string SafeExportFileName(string name)
@@ -1516,7 +1516,7 @@ namespace AdbTools.Windows
         {
             if (_closed) return;
 
-            string text = "导出 APK " + (index + 1) + "/" + total;
+            string text = L.Get("S0282") + " " + (index + 1) + "/" + total;
             if (!string.IsNullOrWhiteSpace(title)) text += " · " + title;
             if (!string.IsNullOrWhiteSpace(detail)) text += " " + detail;
             progressText.Text = text;
@@ -1533,7 +1533,7 @@ namespace AdbTools.Windows
             }
             catch (Exception ex)
             {
-                done(AppExportOutcome.Failed, "无法覆盖同名文件：" + ex.Message);
+                done(AppExportOutcome.Failed, L.Get("S1842") + ex.Message);
                 return;
             }
 
@@ -1549,7 +1549,7 @@ namespace AdbTools.Windows
 
                     TryDeleteFile(destination);
                     string detail = string.IsNullOrWhiteSpace(result)
-                        ? "文件未写入本地，请检查磁盘空间与设备连接"
+                        ? L.Get("S1843")
                         : FirstMeaningfulLine(result);
                     done(AppExportOutcome.Failed, detail);
                 },
@@ -1564,7 +1564,7 @@ namespace AdbTools.Windows
                     {
                         TryDeleteFile(destination);
                         done(AppExportOutcome.Failed,
-                            string.IsNullOrWhiteSpace(err) ? "导出失败" : FirstLine(err));
+                            string.IsNullOrWhiteSpace(err) ? L.Get("S1844") : FirstLine(err));
                     }
                     return true;
                 },
@@ -1583,7 +1583,7 @@ namespace AdbTools.Windows
             catch (Exception ex)
             {
                 TryDeleteDirectory(tempDir);
-                done(AppExportOutcome.Failed, "无法准备导出目录：" + ex.Message);
+                done(AppExportOutcome.Failed, L.Get("S1845") + ex.Message);
                 return;
             }
 
@@ -1619,7 +1619,7 @@ namespace AdbTools.Windows
                     return;
                 }
 
-                UpdateExportProgress(index, total, title, "分片 " + (i + 1) + "/" + files.Count);
+                UpdateExportProgress(index, total, title, L.Get("S1846") + " " + (i + 1) + "/" + files.Count);
                 string remote = files[i].Key;
                 string local = files[i].Value;
                 string entryName = Path.GetFileName(local);
@@ -1632,9 +1632,9 @@ namespace AdbTools.Windows
                         {
                             TryDeleteDirectory(tempDir);
                             string detail = string.IsNullOrWhiteSpace(result)
-                                ? "文件未写入本地，请检查磁盘空间与设备连接"
+                                ? L.Get("S1843")
                                 : FirstMeaningfulLine(result);
-                            done(AppExportOutcome.Failed, "分片 " + entryName + " 拉取失败：" + detail);
+                            done(AppExportOutcome.Failed, L.Get("S1846") + " " + entryName + " " + L.Get("S1847") + detail);
                             return;
                         }
                         pullNext(i + 1);
@@ -1649,7 +1649,7 @@ namespace AdbTools.Windows
                         {
                             TryDeleteDirectory(tempDir);
                             done(AppExportOutcome.Failed,
-                                "分片 " + entryName + " 拉取失败：" + FirstLine(err));
+                                L.Get("S1846") + " " + entryName + " " + L.Get("S1847") + FirstLine(err));
                         }
                         return true;
                     },
@@ -1669,7 +1669,7 @@ namespace AdbTools.Windows
                 return;
             }
 
-            UpdateExportProgress(index, total, title, "正在打包 " + files.Count + " 个分片");
+            UpdateExportProgress(index, total, title, L.Get("S1848") + " " + files.Count + " " + L.Get("S1849"));
             string partialPath = archivePath + ".part";
 
             Task.Run(() =>
@@ -1716,7 +1716,7 @@ namespace AdbTools.Windows
                         if (_closed) return;
                         if (error != null)
                         {
-                            done(AppExportOutcome.Failed, "打包 .apks 失败：" + error);
+                            done(AppExportOutcome.Failed, L.Get("S2566") + error);
                         }
                         else
                         {
@@ -1751,7 +1751,7 @@ namespace AdbTools.Windows
         {
             if (app == null) return;
 
-            SetStatus("正在解析启动组件…", NormalBrush, false);
+            SetStatus(L.Get("S1814"), NormalBrush, false);
             CmdExecutor.ExecuteCommandAndReturnAsync(
                 Command("shell cmd package resolve-activity --brief -c android.intent.category.LAUNCHER "
                     + app.PackageName),
@@ -1760,8 +1760,8 @@ namespace AdbTools.Windows
                     string component = FindLauncherComponent(result);
                     if (component == null)
                     {
-                        SetStatus("没有找到可启动的界面", ErrorBrush);
-                        ShowActionTip("该应用没有可启动的界面，可能是服务或已卸载", false);
+                        SetStatus(L.Get("S1815"), ErrorBrush);
+                        ShowActionTip(L.Get("S1816"), false);
                         return;
                     }
 
@@ -1770,15 +1770,15 @@ namespace AdbTools.Windows
                 err =>
                 {
                     string reason = FirstMeaningfulLine(err);
-                    SetStatus("解析启动组件失败：" + reason, ErrorBrush);
-                    ShowActionTip("解析启动组件失败：" + reason, false);
+                    SetStatus(L.Get("S1817") + reason, ErrorBrush);
+                    ShowActionTip(L.Get("S1817") + reason, false);
                     return true;
                 });
         }
 
         private void StopAndLaunchTimed(AppInfo app, string component)
         {
-            SetStatus("正在停止应用以便重新测速…", NormalBrush, false);
+            SetStatus(L.Get("S1850"), NormalBrush, false);
             CmdExecutor.ExecuteCommandAndReturnAsync(
                 Command("shell am force-stop \"" + app.PackageName + "\""),
                 result => StartTimed(app, component),
@@ -1791,7 +1791,7 @@ namespace AdbTools.Windows
 
         private void StartTimed(AppInfo app, string component)
         {
-            SetStatus("正在启动并测速…", NormalBrush, false);
+            SetStatus(L.Get("S1851"), NormalBrush, false);
             CmdExecutor.ExecuteCommandAndReturnAsync(
                 Command("shell am start -W -n " + component),
                 launchResult =>
@@ -1804,35 +1804,35 @@ namespace AdbTools.Windows
                     if (!started)
                     {
                         string reason = FirstMeaningfulLine(launchResult);
-                        SetStatus("启动失败：" + reason, ErrorBrush);
-                        ShowActionTip("启动失败：" + reason, false);
+                        SetStatus(L.Get("S1852") + reason, ErrorBrush);
+                        ShowActionTip(L.Get("S1852") + reason, false);
                         return;
                     }
 
                     string state = ExtractWord(launchResult, "LaunchState:");
                     StringBuilder text = new StringBuilder();
-                    text.AppendLine("应用：" + DescribeAppLabel(app.PackageName));
-                    text.AppendLine("组件：" + component);
+                    text.AppendLine(L.Get("S1824") + DescribeAppLabel(app.PackageName));
+                    text.AppendLine(L.Get("S1853") + component);
                     if (!string.IsNullOrEmpty(state))
                     {
-                        text.AppendLine("启动方式：" + DescribeLaunchState(state));
+                        text.AppendLine(L.Get("S1854") + DescribeLaunchState(state));
                     }
                     text.AppendLine(total > 0
-                        ? "TotalTime：" + total + " ms（应用自身启动耗时）"
-                        : "TotalTime：本次未返回计时数据");
+                        ? "TotalTime：" + total + " " + L.Get("S1855")
+                        : L.Get("S1856"));
                     text.AppendLine(wait > 0
-                        ? "WaitTime：" + wait + " ms（包含系统调度与首帧）"
-                        : "WaitTime：本次未返回计时数据");
+                        ? "WaitTime：" + wait + " " + L.Get("S1857")
+                        : L.Get("S1858"));
 
-                    SetStatus(total > 0 ? "启动完成：TotalTime " + total + " ms" : "启动完成", OkBrush);
-                    Dialogs.Show(text.ToString().TrimEnd(), "启动测速",
+                    SetStatus(total > 0 ? L.Get("S1859") + " " + total + " ms" : L.Get("S1860"), OkBrush);
+                    Dialogs.Show(text.ToString().TrimEnd(), L.Get("S1861"),
                         MessageBoxImage.Information, this);
                 },
                 err =>
                 {
                     string reason = FirstMeaningfulLine(err);
-                    SetStatus("启动失败：" + reason, ErrorBrush);
-                    ShowActionTip("启动失败：" + reason, false);
+                    SetStatus(L.Get("S1852") + reason, ErrorBrush);
+                    ShowActionTip(L.Get("S1852") + reason, false);
                     return true;
                 });
         }
@@ -1914,9 +1914,9 @@ namespace AdbTools.Windows
         {
             switch ((state ?? string.Empty).Trim().ToUpperInvariant())
             {
-                case "COLD": return "冷启动";
-                case "WARM": return "温启动";
-                case "HOT": return "热启动（已在前台）";
+                case "COLD": return L.Get("S1862");
+                case "WARM": return L.Get("S1863");
+                case "HOT": return L.Get("S1864");
                 default: return state;
             }
         }
@@ -1924,7 +1924,7 @@ namespace AdbTools.Windows
         /// <summary>挑一行适合放进提示的错误信息。</summary>
         private static string FirstMeaningfulLine(string text)
         {
-            if (string.IsNullOrWhiteSpace(text)) return "未知错误";
+            if (string.IsNullOrWhiteSpace(text)) return L.Get("S0916");
 
             foreach (string raw in text.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
             {
@@ -1944,8 +1944,8 @@ namespace AdbTools.Windows
             if (targets.Length == 0)
             {
                 SetStatus(apps.Any(a => a != null)
-                    ? "所选应用正在处理中，请稍后再试"
-                    : "请先选择应用", ErrorBrush);
+                    ? L.Get("S1865")
+                    : L.Get("S1831"), ErrorBrush);
                 return;
             }
 
@@ -1977,23 +1977,23 @@ namespace AdbTools.Windows
                 UpdateSelectionText();
                 progressText.Text = string.Empty;
 
-                string summary = actionName + "完成：成功 " + successCount
-                    + "，失败 " + failures.Count
-                    + (skippedCount > 0 ? "，跳过 " + skippedCount : "");
+                string summary = actionName + L.Get("S1866") + " " + successCount
+                    + L.Get("S1194") + failures.Count
+                    + (skippedCount > 0 ? L.Get("S1867") + skippedCount : "");
                 if (action == AppAction.Export && !string.IsNullOrEmpty(_exportFolder))
                 {
-                    summary += "，保存到 " + _exportFolder;
+                    summary += L.Get("S1868") + " " + _exportFolder;
                 }
                 if (failures.Count > 0)
                 {
-                    summary += "。失败：" + string.Join("；", failures);
+                    summary += L.Get("S1869") + string.Join("；", failures);
                     SetStatus(summary, ErrorBrush, false);
-                    ShowActionTip(actionName + "完成：成功 " + successCount
-                        + "，失败 " + failures.Count
-                        + (skippedCount > 0 ? "，跳过 " + skippedCount : ""), false);
+                    ShowActionTip(actionName + L.Get("S1866") + " " + successCount
+                        + L.Get("S1194") + failures.Count
+                        + (skippedCount > 0 ? L.Get("S1867") + skippedCount : ""), false);
                     if (!_batchCancelled)
                     {
-                        Dialogs.Show(summary, "操作结果", MessageBoxImage.Warning, this);
+                        Dialogs.Show(summary, L.Get("S1870"), MessageBoxImage.Warning, this);
                     }
                 }
                 else
@@ -2023,7 +2023,7 @@ namespace AdbTools.Windows
                 if (action == AppAction.Export)
                 {
                     app.IsBusy = true;
-                    progressText.Text = "导出 APK " + (index + 1) + "/" + targets.Length + " · " + app.Title;
+                    progressText.Text = L.Get("S0282") + " " + (index + 1) + "/" + targets.Length + " · " + app.Title;
                     ExportAppAsync(app, index, targets.Length, (outcome, failure) =>
                     {
                         app.IsBusy = false;
@@ -2039,7 +2039,7 @@ namespace AdbTools.Windows
                         }
                         else
                         {
-                            failures.Add(app.Title + "：" + (string.IsNullOrWhiteSpace(failure) ? "导出失败" : failure));
+                            failures.Add(app.Title + "：" + (string.IsNullOrWhiteSpace(failure) ? L.Get("S1844") : failure));
                         }
                         runNext(index + 1);
                     });
@@ -2078,7 +2078,7 @@ namespace AdbTools.Windows
                         app.IsBusy = false;
                         if (err != null && err.IndexOf("命令执行超时", StringComparison.Ordinal) >= 0)
                         {
-                            failures.Add(app.Title + "：命令超时，设备端可能仍在处理");
+                            failures.Add(app.Title + L.Get("S1871"));
                         }
                         else
                         {
@@ -2116,7 +2116,7 @@ namespace AdbTools.Windows
                     {
                         App = app,
                         Action = effective,
-                        Name = disable ? "停用" : "启用",
+                        Name = disable ? L.Get("S0272") : L.Get("S0274"),
                         Command = disable
                             ? Command("shell pm disable-user --user 0 " + app.PackageName)
                             : Command("shell pm enable " + app.PackageName),
@@ -2130,7 +2130,7 @@ namespace AdbTools.Windows
                     {
                         App = app,
                         Action = effective,
-                        Name = "恢复",
+                        Name = L.Get("S0961"),
                         Command = Command("shell pm install-existing --user 0 " + app.PackageName),
                         CheckFailure = RestoreFailure,
                         TimeoutSeconds = 60,
@@ -2145,7 +2145,7 @@ namespace AdbTools.Windows
                     {
                         App = app,
                         Action = effective,
-                        Name = "卸载",
+                        Name = L.Get("S0276"),
                         Command = app.IsSystem
                             ? Command("shell pm uninstall --user 0 " + app.PackageName)
                             : Command("uninstall " + app.PackageName),
@@ -2158,7 +2158,7 @@ namespace AdbTools.Windows
                     {
                         App = app,
                         Action = effective,
-                        Name = "强制停止",
+                        Name = L.Get("S0280"),
                         Command = Command("shell am force-stop " + app.PackageName),
                         CheckFailure = CheckPmFailure,
                         TimeoutSeconds = 60
@@ -2168,7 +2168,7 @@ namespace AdbTools.Windows
                     {
                         App = app,
                         Action = effective,
-                        Name = "清除数据",
+                        Name = L.Get("S0278"),
                         Command = Command("shell pm clear " + app.PackageName),
                         CheckFailure = CheckPmFailure,
                         TimeoutSeconds = 180,
@@ -2186,13 +2186,13 @@ namespace AdbTools.Windows
             if (failure.IndexOf("unknown", StringComparison.OrdinalIgnoreCase) >= 0
                 || failure.IndexOf("usage", StringComparison.OrdinalIgnoreCase) >= 0)
             {
-                return "当前系统不支持恢复命令，请用应用商店重新安装";
+                return L.Get("S1872");
             }
             if (failure.IndexOf("doesn't exist", StringComparison.OrdinalIgnoreCase) >= 0
                 || failure.IndexOf("not found", StringComparison.OrdinalIgnoreCase) >= 0
                 || failure.IndexOf("no such", StringComparison.OrdinalIgnoreCase) >= 0)
             {
-                return "系统里找不到该应用的安装文件，无法恢复，请重新安装";
+                return L.Get("S1873");
             }
             return failure;
         }
@@ -2201,14 +2201,14 @@ namespace AdbTools.Windows
         {
             switch (action)
             {
-                case AppAction.Disable: return "停用";
-                case AppAction.Enable: return "启用";
-                case AppAction.Restore: return "恢复";
-                case AppAction.Uninstall: return "卸载";
-                case AppAction.ForceStop: return "强制停止";
-                case AppAction.ClearData: return "清除数据";
-                case AppAction.Export: return "导出 APK";
-                default: return "停用/启用";
+                case AppAction.Disable: return L.Get("S0272");
+                case AppAction.Enable: return L.Get("S0274");
+                case AppAction.Restore: return L.Get("S0961");
+                case AppAction.Uninstall: return L.Get("S0276");
+                case AppAction.ForceStop: return L.Get("S0280");
+                case AppAction.ClearData: return L.Get("S0278");
+                case AppAction.Export: return L.Get("S0282");
+                default: return L.Get("S2567");
             }
         }
 
@@ -2218,13 +2218,13 @@ namespace AdbTools.Windows
 
             string name = ActionName(action);
             bool sensitive = targets.Any(a => a.IsSystem || a.IsService);
-            string text = "确认对选中的 " + targets.Length + " 个应用执行「" + name + "」？\r\n";
+            string text = L.Get("S1874") + " " + targets.Length + " " + L.Get("S1875") + name + L.Get("S2592") + "?\r\n";
             text += sensitive
-                ? "其中包含系统应用或系统服务，请确认已了解风险。"
-                : "操作将按顺序逐个执行，完成后统一汇总结果。";
+                ? L.Get("S1876")
+                : L.Get("S1877");
             if (action == AppAction.Uninstall || action == AppAction.ClearData)
             {
-                text += "\r\n该操作不可撤销。";
+                text += L.Get("S1878");
             }
 
             bool danger = action == AppAction.Uninstall || action == AppAction.ClearData;
@@ -2239,45 +2239,45 @@ namespace AdbTools.Windows
             switch (action)
             {
                 case AppAction.Disable:
-                    return ConfirmAction(app, "确认停用",
-                        "停用后应用图标将被隐藏且无法启动，用户数据仍保留，可随时重新启用。",
-                        "停用系统组件可能导致依赖它的功能异常、桌面或系统界面异常，严重时需要刷机恢复。");
+                    return ConfirmAction(app, L.Get("S1879"),
+                        L.Get("S1880"),
+                        L.Get("S1881"));
                 case AppAction.Enable:
-                    return ConfirmAction(app, "确认启用",
-                        "启用后应用将恢复可用。",
-                        "启用系统组件一般无风险，但可能使之前被有意屏蔽的功能重新生效。");
+                    return ConfirmAction(app, L.Get("S1882"),
+                        L.Get("S1883"),
+                        L.Get("S1884"));
                 case AppAction.Restore:
-                    return ConfirmAction(app, "确认恢复",
-                        "将重新安装该应用，安装后可以正常使用。",
-                        "恢复系统组件一般没有风险，恢复后会重新出现在桌面上。");
+                    return ConfirmAction(app, L.Get("S1885"),
+                        L.Get("S1886"),
+                        L.Get("S1887"));
                 case AppAction.Uninstall:
-                    return ConfirmAction(app, "确认卸载",
+                    return ConfirmAction(app, L.Get("S1888"),
                         app.IsSystem
-                            ? "从手机上移除，系统自带的安装文件仍保留在系统分区。\r\n" +
-                              "刷新列表后，可在「已卸载应用」里点「恢复」重新装回来，但账号与数据已被清除。\r\n" +
-                              "若只想暂时隐藏并保留数据，建议改用「停用」。"
-                            : "将卸载该应用并删除本地数据，不可撤销。",
-                        "卸载系统组件可能导致系统功能缺失或桌面异常，之后需要重新安装才能恢复。",
+                            ? L.Get("S1889") +
+                              L.Get("S1890") +
+                              L.Get("S1891")
+                            : L.Get("S1892"),
+                        L.Get("S1893"),
                         MessageBoxImage.Warning);
                 case AppAction.ForceStop:
-                    return ConfirmAction(app, "确认强制停止",
-                        "将结束该应用的进程，正在进行的任务会被中断。",
-                        "强制停止系统组件可能导致相关功能短暂异常，部分组件会自动重启。");
+                    return ConfirmAction(app, L.Get("S1894"),
+                        L.Get("S1895"),
+                        L.Get("S1896"));
                 case AppAction.ClearData:
-                    return ConfirmAction(app, "确认清除数据",
-                        "会删除该应用的账号、登录状态、设置与缓存，不可撤销。",
-                        "清除系统组件的数据可能导致系统设置丢失或组件首次启动异常。",
+                    return ConfirmAction(app, L.Get("S1897"),
+                        L.Get("S1898"),
+                        L.Get("S1899"),
                         MessageBoxImage.Warning);
                 default:
                     bool disable = !app.IsDisabled;
                     return ConfirmAction(app,
-                        disable ? "确认停用" : "确认启用",
+                        disable ? L.Get("S1879") : L.Get("S1882"),
                         disable
-                            ? "停用后应用图标将被隐藏且无法启动，用户数据仍保留，可随时重新启用。"
-                            : "启用后应用将恢复可用。",
+                            ? L.Get("S1880")
+                            : L.Get("S1883"),
                         disable
-                            ? "停用系统组件可能导致依赖它的功能异常、桌面或系统界面异常，严重时需要刷机恢复。"
-                            : "启用系统组件一般无风险，但可能使之前被有意屏蔽的功能重新生效。");
+                            ? L.Get("S1881")
+                            : L.Get("S1884"));
             }
         }
 
@@ -2310,7 +2310,7 @@ namespace AdbTools.Windows
             // 三态复选：全选打勾、部分选中显示短横、未选为空框，与安装列表一致
             bool anyVisibleSelected = visibleApps.Any(a => a.IsSelected);
             selectAllCheck.IsChecked = !anyVisibleSelected ? false : (allVisibleSelected ? true : (bool?)null);
-            selectionText.Text = "已选 " + GetSelectedApps().Length + " 项";
+            selectionText.Text = L.Get("S1291") + " " + GetSelectedApps().Length + " " + L.Get("S0704");
         }
 
         private void Selection_Changed(object sender, RoutedEventArgs e)
@@ -2392,14 +2392,6 @@ namespace AdbTools.Windows
             UpdateSelectionText();
         }
 
-        private void InvertSelection_Click(object sender, RoutedEventArgs e)
-        {
-            if (_batchBusy) return;
-            foreach (AppInfo app in _view) app.IsSelected = !app.IsSelected;
-            SyncListSelectionFromModel();
-            UpdateSelectionText();
-        }
-
         private void SelectionCheckBox_Click(object sender, RoutedEventArgs e)
         {
             CheckBox box = sender as CheckBox;
@@ -2456,12 +2448,12 @@ namespace AdbTools.Windows
             AppInfo[] targets = GetSelectedApps();
             if (targets.Length == 0)
             {
-                SetStatus("请先选择应用", ErrorBrush);
+                SetStatus(L.Get("S1831"), ErrorBrush);
                 return;
             }
 
             ReResolveNames(targets);
-            SetStatus("正在解析 " + targets.Length + " 个应用名…", NormalBrush, false);
+            SetStatus(L.Get("S1900") + " " + targets.Length + " " + L.Get("S1901"), NormalBrush, false);
         }
 
         private void StopBatch_Click(object sender, RoutedEventArgs e)
@@ -2470,7 +2462,7 @@ namespace AdbTools.Windows
 
             _batchCancelled = true;
             stopBatchButton.IsEnabled = false;
-            SetStatus("正在停止操作，当前命令执行完后不再继续…", NormalBrush, false);
+            SetStatus(L.Get("S1902"), NormalBrush, false);
         }
 
         /// <summary>
@@ -2610,7 +2602,7 @@ namespace AdbTools.Windows
         {
             if (string.IsNullOrWhiteSpace(text))
             {
-                return "未知错误";
+                return L.Get("S0916");
             }
 
             foreach (string raw in text.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
@@ -2620,7 +2612,7 @@ namespace AdbTools.Windows
                 return line.Length > 200 ? line.Substring(0, 200) : line;
             }
 
-            return "未知错误";
+            return L.Get("S0916");
         }
 
         // ------------------------------------------------------------ 过滤与状态
@@ -2669,8 +2661,8 @@ namespace AdbTools.Windows
             sortDirectionButton.IsEnabled = enabled;
             sortDirectionText.Text = _sortDescending ? "↓" : "↑";
             sortDirectionButton.ToolTip = enabled
-                ? (_sortDescending ? "当前倒序，点击切换为正序" : "当前正序，点击切换为倒序")
-                : "选择具体排序字段后可切换正序 / 倒序";
+                ? (_sortDescending ? L.Get("S1903") : L.Get("S1904"))
+                : L.Get("S2568");
         }
 
         /// <summary>
@@ -2747,7 +2739,7 @@ namespace AdbTools.Windows
         {
             if (_apps.Count == 0)
             {
-                statusText.Text = "尚未读取到应用";
+                statusText.Text = L.Get("S1905");
                 statusText.Foreground = NormalBrush;
                 return;
             }
@@ -2772,7 +2764,7 @@ namespace AdbTools.Windows
                 if (app.IsUninstalled) uninstalled++;
             }
 
-            string text = string.Format("共 {0} 个应用 · 第三方 {1} · 系统 {2} · 系统服务 {3} · 已停用 {4} · 已卸载 {5}",
+            string text = string.Format(L.Get("S1906"),
                 _apps.Count, _apps.Count - system - service, system, service, disabled, uninstalled);
 
             int visible = 0;
@@ -2782,7 +2774,7 @@ namespace AdbTools.Windows
             }
             if (visible != _apps.Count)
             {
-                text += " · 当前显示 " + visible;
+                text += " " + L.Get("S1907") + " " + visible;
             }
 
             statusText.Text = text;

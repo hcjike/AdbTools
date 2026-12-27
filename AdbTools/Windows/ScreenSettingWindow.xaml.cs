@@ -79,7 +79,7 @@ namespace AdbTools.Windows
 
             subtitleText.Text = _deviceName ?? string.Empty;
 
-            Title = string.IsNullOrEmpty(deviceName) ? "显示设置" : "显示设置 - " + deviceName;
+            Title = string.IsNullOrEmpty(deviceName) ? L.Get("S0464") : L.Get("S0940") + " " + deviceName;
         }
 
         /// <summary>用户确认后的编辑结果：分辨率与 DPI 都带上，未改动由调用方比较后跳过。</summary>
@@ -250,7 +250,7 @@ namespace AdbTools.Windows
         private void Window_Loaded(object sender, RoutedEventArgs e)
         {
             // 可见标题只显示用途：设备名已在提示区展示，标题里再拼一次会被截断
-            titleText.Text = "显示设置";
+            titleText.Text = L.Get("S0464");
 
             // 范围提示写在输入项标题后面，数字与校验共用同一组常量
             string sizeRange = "  " + MinSize + "~" + MaxSize;
@@ -271,19 +271,19 @@ namespace AdbTools.Windows
         {
             hintText.Inlines.Clear();
 
-            AppendHint("物理 ");
+            AppendHint(L.Get("S0941") + " ");
             AppendHint(DescribeSize(_info.PhysicalSize), true);
             AppendHint(" · ");
             AppendHint(DescribeDensity(_info.PhysicalDensity), true);
             AppendHintLineBreak();
 
-            AppendHint("当前 ");
+            AppendHint(L.Get("S0942") + " ");
             AppendHint(DescribeSize(_info.CurrentSize), true);
             AppendHint(" · ");
             AppendHint(DescribeDensity(_info.CurrentDensity), true);
             AppendHintLineBreak();
 
-            AppendHint("重启后仍然生效；改 DPI 时系统界面会重启、屏幕短暂闪烁。");
+            AppendHint(L.Get("S0943"));
 
             FillResolution(_info.CurrentSize);
             densityInput.Text = _info.CurrentDensity ?? string.Empty;
@@ -297,7 +297,7 @@ namespace AdbTools.Windows
         {
             if (string.IsNullOrWhiteSpace(value))
             {
-                return "未知";
+                return L.Get("S0944");
             }
 
             string[] parts = value.Split(new[] { 'x', 'X' });
@@ -306,7 +306,7 @@ namespace AdbTools.Windows
 
         private static string DescribeDensity(string value)
         {
-            return string.IsNullOrWhiteSpace(value) ? "未知" : value + " dpi";
+            return string.IsNullOrWhiteSpace(value) ? L.Get("S0944") : value + " dpi";
         }
 
         /// <summary>提示区追加一段文字：普通内容灰色，关键值用蓝色加粗。</summary>
@@ -376,11 +376,11 @@ namespace AdbTools.Windows
 
             // 三个字段分别校验：不通过的自己描红并挂一行说明，这里不能短路，否则后一个不会提示
             bool sizeOk = FormField.Check(widthInput, TryParseRange(widthInput.Text, MinSize, MaxSize, out width),
-                "宽度必须是 " + MinSize + " ~ " + MaxSize + " 之间的整数");
+                L.Get("S2542") + " " + MinSize + " ~ " + MaxSize + " " + L.Get("S2543"));
             bool heightOk = FormField.Check(heightInput, TryParseRange(heightInput.Text, MinSize, MaxSize, out height),
-                "高度必须是 " + MinSize + " ~ " + MaxSize + " 之间的整数");
+                L.Get("S2544") + " " + MinSize + " ~ " + MaxSize + " " + L.Get("S2543"));
             bool densityOk = FormField.Check(densityInput, TryParseRange(densityInput.Text, MinDensity, MaxDensity, out density),
-                "DPI 必须是 " + MinDensity + " ~ " + MaxDensity + " 之间的整数");
+                L.Get("S2545") + " " + MinDensity + " ~ " + MaxDensity + " " + L.Get("S2543"));
 
             if (!sizeOk || !heightOk || !densityOk)
             {
@@ -417,8 +417,8 @@ namespace AdbTools.Windows
         /// </summary>
         private void resetButton_Click(object sender, RoutedEventArgs e)
         {
-            if (!Dialogs.Confirm("确定要恢复默认分辨率与 DPI 吗？两项覆盖值都会被删除，屏幕可能短暂闪烁。",
-                "提示", this, "恢复默认", icon: MessageBoxImage.Question))
+            if (!Dialogs.Confirm(L.Get("S2546"),
+                L.Get("S0007"), this, L.Get("S0409"), icon: MessageBoxImage.Question))
             {
                 return;
             }

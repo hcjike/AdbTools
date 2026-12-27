@@ -14,7 +14,7 @@ namespace AdbTools
     internal static class AppStore
     {
         /// <summary>库结构版本。新增表/字段时 +1，并在 Upgrade 里补对应分支。</summary>
-        public const int SchemaVersion = 5;
+        public const int SchemaVersion = 6;
 
         /// <summary>旧版本用过的库文件名，启动时清理，避免残留占空间。</summary>
         private static readonly string[] LegacyDatabaseNames = { "app.db", "apps.db", "database.db" };
@@ -158,6 +158,18 @@ namespace AdbTools
                 }
             }
 
+            // v6：app_label 增加名称语言列，记录应用名是按哪种界面语言解析的，
+            // 切换语言后按新语言重新解析，而不是一直沿用旧语言的缓存。
+            if (fromVersion < 6 && TableExists(connection, "app_label")
+                && !ColumnExists(connection, "app_label", "label_lang"))
+            {
+                using (SQLiteCommand command = connection.CreateCommand())
+                {
+                    command.CommandText = "ALTER TABLE app_label ADD COLUMN label_lang TEXT;";
+                    command.ExecuteNonQuery();
+                }
+            }
+
             // user_version 不能放在事务里回滚，单独写入
             using (SQLiteCommand command = connection.CreateCommand())
             {
@@ -181,6 +193,7 @@ namespace AdbTools
                     "device_key TEXT NOT NULL," +
                     "package TEXT NOT NULL," +
                     "label TEXT," +
+                    "label_lang TEXT," +
                     "label_resolved INTEGER NOT NULL DEFAULT 0," +
                     "version_name TEXT," +
                     "is_service INTEGER," +
@@ -259,6 +272,7 @@ namespace AdbTools
                 && TableExists(connection, "remote_window")
                 && TableExists(connection, "file_favorite")
                 && ColumnExists(connection, "app_label", "device_key")
+                && ColumnExists(connection, "app_label", "label_lang")
                 && ColumnExists(connection, "app_label", "label_resolved")
                 && ColumnExists(connection, "app_label", "version_name")
                 && ColumnExists(connection, "app_label", "is_service")

@@ -25,6 +25,7 @@ using Hardcodet.Wpf.TaskbarNotification;
 
 using AdbTools;
 using AdbTools.Common;
+using AdbTools.Localization;
 
 namespace AdbTools.Windows
 {
@@ -198,7 +199,7 @@ namespace AdbTools.Windows
         {
             this.Title = $"{this.Title} V{App.Version}";
             // 关于 → 版本信息：当前版本直接显示在菜单里
-            currentVersionText.Text = "当前版本 V" + App.Version;
+            currentVersionText.Text = L.Get("S0920") + App.Version;
             // 更新源是全局配置，启动时先把对号同步到上次的选择
             UpdateUpdateSourceUi();
 
@@ -270,8 +271,8 @@ namespace AdbTools.Windows
         private void StartAppCacheCleanup()
         {
             int days = Globals.AppSettings.APP_CACHE_RETENTION_DAYS;
-            OperationScope operation = OperationHub.Begin("清理应用缓存",
-                "正在清理超过 " + days + " 天未使用的应用缓存", null, AppCacheCleanupLockKey);
+            OperationScope operation = OperationHub.Begin(L.Get("S0921"),
+                L.Get("S0922") + " " + days + " " + L.Get("S0923"), null, AppCacheCleanupLockKey);
             if (operation == null) return;
 
             Task.Run(() =>
@@ -292,13 +293,13 @@ namespace AdbTools.Windows
                     if (error != null)
                     {
                         AppLog.Write("启动清理应用缓存失败：{0}", error);
-                        operation.Fail("清理应用缓存", "启动时清理过期的应用缓存", error);
+                        operation.Fail(L.Get("S0921"), L.Get("S0924"), error);
                         return;
                     }
 
                     if (result != null && result.Total > 0)
                     {
-                        operation.Succeed("已清理过期应用缓存");
+                        operation.Succeed(L.Get("S0925"));
                     }
                     else
                     {
@@ -379,14 +380,14 @@ namespace AdbTools.Windows
                 if (!Globals.AppSettings.TRAY_TIP_SHOWN)
                 {
                     Globals.AppSettings.TRAY_TIP_SHOWN = true;
-                    App.Notify("程序已最小化到系统托盘，继续在后台刷新设备。\r\n右键托盘图标可退出。");
+                    App.Notify(L.Get("S2287"));
                 }
                 return;
             }
 
             if (!Dialogs.Confirm(
-                "确定要退出 Adb 连接工具吗？已打开的远程控制与应用列表窗口会一并关闭。",
-                "退出确认", this, "退出", icon: MessageBoxImage.Question))
+                L.Get("S2288"),
+                L.Get("S2289"), this, L.Get("S0825"), icon: MessageBoxImage.Question))
             {
                 e.Cancel = true;
             }
@@ -470,7 +471,7 @@ namespace AdbTools.Windows
             refreshPending = false;
 
             OperationScope operation = showAnimation
-                ? OperationHub.Begin("刷新设备列表", "正在读取已连接设备（adb devices -l）", null, RefreshLockKey)
+                ? OperationHub.Begin(L.Get("S2290"), L.Get("S2291"), null, RefreshLockKey)
                 : null;
 
             // 带 -l 取 product/model 字段：设备一出现就能显示型号，不必等 getprop 返回
@@ -482,7 +483,7 @@ namespace AdbTools.Windows
             {
                 if (operation != null)
                 {
-                    operation.Fail("刷新设备列表失败", "adb devices -l", FirstLine(err), err);
+                    operation.Fail(L.Get("S2292"), "adb devices -l", FirstLine(err), err);
                 }
                 FinishRefresh(null);
                 return true;
@@ -835,17 +836,17 @@ namespace AdbTools.Windows
                     // 掉线打断了正在看的远程控制：优先用专门的提示
                     if (notifyRemote)
                     {
-                        App.Notify("远程控制已断开\r\n" + name + "\r\n设备连接已中断",
+                        App.Notify(L.Get("S2293") + name + L.Get("S2294"),
                             BalloonIcon.Error);
                     }
                     else if (notifyDevice)
                     {
-                        App.Notify("设备已断开\r\n" + name + "\r\n" + mark);
+                        App.Notify(L.Get("S1328") + name + "\r\n" + mark);
                     }
                 }
                 else if (notifyDevice)
                 {
-                    App.Notify("设备已断开\r\n" + name + "\r\n" + mark);
+                    App.Notify(L.Get("S1328") + name + "\r\n" + mark);
                 }
             }
 
@@ -893,7 +894,7 @@ namespace AdbTools.Windows
                     if (attempts < maxListAttempts) return;
 
                     timer.Stop();
-                    App.Notify("设备已连接\r\n" + mark + "\r\n" + mark);
+                    App.Notify(L.Get("S2295") + mark + "\r\n" + mark);
                     return;
                 }
 
@@ -910,7 +911,7 @@ namespace AdbTools.Windows
                 {
                     confirmedDevices[mark] = name;
                 }
-                App.Notify("设备已连接\r\n" + name + "\r\n" + mark);
+                App.Notify(L.Get("S2295") + name + "\r\n" + mark);
             };
             timer.Start();
         }
@@ -922,18 +923,18 @@ namespace AdbTools.Windows
 
             // 校验直接标在字段上（红框 + 下方一行红字），不再用 Dialog 打断
             if (!FormField.Check(deviceAddress, Globals.IsValidIPEndPoint(address),
-                    "连接地址格式不对，应形如 192.168.0.1:5555"))
+                    L.Get("S2296")))
             {
                 deviceAddress.Focus();
                 return;
             }
 
             // 同一地址只允许一个连接操作，避免连点产生并发的 adb connect
-            OperationScope operation = OperationHub.Begin("连接设备", "正在连接 " + address, null, address);
+            OperationScope operation = OperationHub.Begin(L.Get("S2297"), L.Get("S2298") + " " + address, null, address);
             if (operation == null)
             {
                 // 同一地址重复点击静默；被其它操作挡住时提示一次
-                ReportOperationBusy("连接设备", address, address, null);
+                ReportOperationBusy(L.Get("S2297"), address, address, null);
                 return;
             }
 
@@ -958,7 +959,7 @@ namespace AdbTools.Windows
 
                 // 先发起刷新（状态位再登记一条），再结束连接，避免状态位瞬间闪断
                 Timer_Tick(null, null);
-                operation.Succeed("连接成功");
+                operation.Succeed(L.Get("S2299"));
             }, err =>
             {
                 DiagnoseConnectFailure(operation, address, err);
@@ -976,8 +977,8 @@ namespace AdbTools.Windows
 
             return Globals.ContainsAny(text,
                 "failed to connect", "failed to authenticate", "cannot connect", "unable to connect",
-                "connection refused", "actively refused", "积极拒绝", "拒绝",
-                "timed out", "timeout", "没有正确答复", "超时",
+                "connection refused", "actively refused", L.Get("S2300"), L.Get("S2301"),
+                "timed out", "timeout", L.Get("S2302"), L.Get("S0322"),
                 "no route to host", "network is unreachable", "unreachable",
                 "unable to resolve host", "name or service not known",
                 "unauthorized", "protocol fault", "connection reset",
@@ -1000,61 +1001,61 @@ namespace AdbTools.Windows
             if (Globals.ContainsAny(lower, "failed to authenticate", "authentication", "unauthorized", "not authorized"))
             {
                 needsPairing = true;
-                title = "设备未配对";
-                detail = "adb 拒绝认证：这台设备还没有和本机配对，或配对密钥已失效。\r\n"
-                    + "请在手机「开发者选项 → 无线调试 → 使用配对码配对设备」里取得配对码，点「配对」完成后再连接；"
-                    + "配对后端口可能变化，可以重新点「发现」获取新地址。";
+                title = L.Get("S2303");
+                detail = L.Get("S2304")
+                    + L.Get("S2305")
+                    + L.Get("S2306");
                 return;
             }
 
             // 2. 端口未监听：无线调试关闭、设备重启、端口变了
             //    老版本 adb 只输出 "failed to connect to x" 不带原因，归到这里最常见；
             //    未配对时部分 adb 版本也会报 10061，所以这里不能直接断定，交给 TCP 探测再定性
-            if (Globals.ContainsAny(lower, "(10061)", "connection refused", "actively refused", "积极拒绝", "failed to connect"))
+            if (Globals.ContainsAny(lower, "(10061)", "connection refused", "actively refused", L.Get("S2300"), "failed to connect"))
             {
-                title = "端口未开放";
-                detail = "目标端口没有在监听，adb 无法建立连接。\r\n"
-                    + "常见原因：无线调试已关闭、设备重启后端口变化，或填写的是上一次的旧端口；"
-                    + "如果刚「发现」到这台设备，也可能是还没有与本机配对。"
-                    + "请重新点「发现」获取当前地址，或在手机上重新查看「无线调试」里的端口。";
+                title = L.Get("S2307");
+                detail = L.Get("S2308")
+                    + L.Get("S2309")
+                    + L.Get("S2310")
+                    + L.Get("S2311");
                 return;
             }
 
             // 3. 超时：IP 不可达或防火墙拦截
-            if (Globals.ContainsAny(lower, "(10060)", "timed out", "timeout", "没有正确答复", "超时"))
+            if (Globals.ContainsAny(lower, "(10060)", "timed out", "timeout", L.Get("S2302"), L.Get("S0322")))
             {
-                title = "连接超时";
-                detail = "网络能解析到地址，但设备一直没有响应。\r\n"
-                    + "请确认手机与电脑在同一个 Wi-Fi、IP 没有变化，并检查电脑防火墙是否拦截了 adb。"
-                    + "USB 连接的设备可以先点设备右键「USB 转无线调试」。";
+                title = L.Get("S2312");
+                detail = L.Get("S2313")
+                    + L.Get("S2314")
+                    + L.Get("S2315");
                 return;
             }
 
             // 4. 网络不可达/地址解析失败
             if (Globals.ContainsAny(lower, "no route to host", "network is unreachable", "unreachable"))
             {
-                title = "网络不可达";
-                detail = "本机到该地址没有可用路由：检查是否连错 Wi-Fi、手机是否开了热点隔离（AP 隔离）或 VPN。";
+                title = L.Get("S2316");
+                detail = L.Get("S2317");
                 return;
             }
             if (Globals.ContainsAny(lower, "unable to resolve host", "name or service not known", "unknown host"))
             {
-                title = "地址无法解析";
-                detail = "地址里的主机名解析失败，请改成手机当前局域网 IP，或重新点「发现」获取地址。";
+                title = L.Get("S2318");
+                detail = L.Get("S2319");
                 return;
             }
 
             // 5. adb 自身异常：协议错误、连接被重置、服务版本冲突
             if (Globals.ContainsAny(lower, "protocol fault", "connection reset", "adb server version", "daemon"))
             {
-                title = "adb 服务异常";
-                detail = "adb 服务在握手阶段出了问题，建议右键设备菜单选择「重启 adb 服务」后重试。";
+                title = L.Get("S2320");
+                detail = L.Get("S2321");
                 return;
             }
 
-            title = "设备连接失败";
-            detail = "请检查 IP 与端口是否正确、手机是否开启无线调试并已配对。"
-                + (string.IsNullOrEmpty(firstLine) ? string.Empty : "\r\nadb 输出：" + firstLine);
+            title = L.Get("S2322");
+            detail = L.Get("S2323")
+                + (string.IsNullOrEmpty(firstLine) ? string.Empty : L.Get("S2324") + firstLine);
         }
 
         /// <summary>
@@ -1064,11 +1065,11 @@ namespace AdbTools.Windows
         private void OfferPairing(string address)
         {
             bool go = Dialogs.Confirm(
-                "这台设备还没有和本机配对（或配对已失效），adb 拒绝了连接。\r\n\r\n"
-                + "是否现在打开配对窗口？\r\n"
-                + "手机路径：开发者选项 → 无线调试 → 使用配对码配对设备。\r\n"
-                + "配对端口与连接端口不同，请以手机上的显示为准；配对成功后会自动尝试连接。",
-                "需要先配对", this, "去配对", icon: MessageBoxImage.Question);
+                L.Get("S2325")
+                + L.Get("S2326")
+                + L.Get("S2327")
+                + L.Get("S2328"),
+                L.Get("S2329"), this, L.Get("S2330"), icon: MessageBoxImage.Question);
 
             if (!go) return;
 
@@ -1113,10 +1114,10 @@ namespace AdbTools.Windows
                 {
                     if (open)
                     {
-                        operation.Fail("设备未配对", address,
-                            "端口可以连通，但 adb 认证被拒绝：这台电脑还没有与该设备配对，或配对密钥已失效。\r\n"
-                            + "请在手机「开发者选项 → 无线调试 → 使用配对码配对设备」里完成配对后再连接，"
-                            + "配对成功后会自动尝试连接。", output);
+                        operation.Fail(L.Get("S2303"), address,
+                            L.Get("S2331")
+                            + L.Get("S2332")
+                            + L.Get("S2333"), output);
                         OfferPairing(address);
                         return;
                     }
@@ -1139,9 +1140,9 @@ namespace AdbTools.Windows
                     string pairing = FindMdnsEndpointForHost(result, "_adb-tls-pairing._tcp", host);
                     if (pairing != null)
                     {
-                        operation.Fail("设备正在配对", address,
-                            "设备正处于配对模式（还在显示配对码或二维码），此时还连不上。\r\n"
-                            + "请先在配对窗口完成配对，配对成功后会自动尝试连接。", output);
+                        operation.Fail(L.Get("S2334"), address,
+                            L.Get("S2335")
+                            + L.Get("S2336"), output);
                         OfferPairing(address);
                         return;
                     }
@@ -1159,17 +1160,17 @@ namespace AdbTools.Windows
                         refreshDeviceAddressHistory();
                         deviceAddress.Text = connectEndpoint;
 
-                        operation.Fail("端口已变化", address,
-                            "设备仍在广播无线调试服务，但端口已经变了（常见于关闭再打开无线调试、或设备重启）。\r\n"
-                            + "已把最新地址填入输入框：" + connectEndpoint + "，请再点「连接」。", output);
+                        operation.Fail(L.Get("S2337"), address,
+                            L.Get("S2338")
+                            + L.Get("S2339") + connectEndpoint + L.Get("S2340"), output);
                         return;
                     }
 
                     if (connectEndpoint != null)
                     {
-                        operation.Fail("设备未配对", address,
-                            "端口与设备广播的一致，但连接被拒绝：这台电脑还没有与该设备配对。\r\n"
-                            + "请在手机「无线调试 → 使用配对码配对设备」完成配对后再连接。", output);
+                        operation.Fail(L.Get("S2303"), address,
+                            L.Get("S2341")
+                            + L.Get("S2342"), output);
                         OfferPairing(address);
                         return;
                     }
@@ -1178,24 +1179,24 @@ namespace AdbTools.Windows
                     {
                         // mDNS 一条服务都没查到：可能被防火墙挡了，也可能没收开无线调试，
                         // 这时不能断言原因，把两种可能都说清楚
-                        operation.Fail("端口未开放", address,
-                            "目标端口没有在监听，局域网里也没有发现任何无线调试服务。\r\n"
-                            + "请确认手机「无线调试」已开启且与本机同一 Wi-Fi；"
-                            + "如果设备是刚刚「发现」到的，也可能还没有与本机配对，可以点「配对」后再试。", output);
+                        operation.Fail(L.Get("S2307"), address,
+                            L.Get("S2343")
+                            + L.Get("S2344")
+                            + L.Get("S2345"), output);
                         return;
                     }
 
-                    operation.Fail("无线调试未开启", address,
-                        "局域网里有其它无线调试服务，但没有这台设备：无线调试可能已关闭、设备已休眠，或 IP 变了。\r\n"
-                        + "请在手机上确认「无线调试」处于开启状态，再点「发现」重新获取地址。", output);
+                    operation.Fail(L.Get("S2346"), address,
+                        L.Get("S2347")
+                        + L.Get("S2348"), output);
                 },
                 err =>
                 {
                     // mDNS 查询失败（被防火墙拦或 adb 不支持）时退回文本结论，并把两种常见原因都写清楚
-                    operation.Fail("端口未开放", address,
-                        "目标端口没有在监听。常见原因：无线调试已关闭、设备重启后端口变化；"
-                        + "如果刚「发现」到这台设备，也可能是还没有与本机配对。\r\n"
-                        + "可以点「发现」重新获取地址，或点「配对」完成配对后再试。", output);
+                    operation.Fail(L.Get("S2307"), address,
+                        L.Get("S2349")
+                        + L.Get("S2310")
+                        + L.Get("S2350"), output);
                     return true;
                 }, 15);
         }
@@ -1332,7 +1333,7 @@ namespace AdbTools.Windows
             OpenFileDialog openFileDialog = new OpenFileDialog
             {
                 // 只认标准 APK、分批改名文件（xxx.apk.1）与拆分包（.apks/.xapk/.apkm），不提供"所有文件"
-                Filter = "安装包 (*.apk;*.apk.*;*.apks;*.xapk;*.apkm)|*.apk;*.apk.*;*.apks;*.xapk;*.apkm",
+                Filter = L.Get("S1712"),
                 FilterIndex = 1,
                 Multiselect = true,
                 RestoreDirectory = true
@@ -1456,7 +1457,7 @@ namespace AdbTools.Windows
                 int sdk = ParseSdkVersion(result);
                 if (sdk > 0 && sdk < 24)
                 {
-                    Dialogs.Show("当前设备系统版本过低（需要 Android 7.0 及以上），暂不支持远程控制。", "提示", MessageBoxImage.Warning, this);
+                    Dialogs.Show(L.Get("S2351"), L.Get("S0007"), MessageBoxImage.Warning, this);
                     return;
                 }
 
@@ -1498,7 +1499,7 @@ namespace AdbTools.Windows
                 return;
             }
 
-            if (!Dialogs.Confirm($"确定要断开设备【{device.ShowDeviceName}】的连接吗？", "提示", this, "断开", icon: MessageBoxImage.Question))
+            if (!Dialogs.Confirm(L.Format("S2352", device.ShowDeviceName), L.Get("S0007"), this, L.Get("S2353"), icon: MessageBoxImage.Question))
             {
                 return;
             }
@@ -1514,28 +1515,28 @@ namespace AdbTools.Windows
             }
 
             // 断开是“独占设备”操作：会移除 transport，必须等该设备上正在跑的其它命令结束
-            OperationScope operation = OperationHub.Begin("断开设备", "正在断开 " + device.ShowDeviceName,
+            OperationScope operation = OperationHub.Begin(L.Get("S0487"), L.Get("S2354") + " " + device.ShowDeviceName,
                 device.ShowDeviceName, null, device.DeviceMark);
             if (operation == null)
             {
-                ReportOperationBusy("断开设备", device.ShowDeviceName, null, device.DeviceMark);
+                ReportOperationBusy(L.Get("S0487"), device.ShowDeviceName, null, device.DeviceMark);
                 return;
             }
 
             CmdExecutor.ExecuteCommandAndReturnAsync($"{adbPath} disconnect {device.SerialArg}", result =>
             {
                 RefreshDevices(false);
-                operation.Succeed("已断开");
+                operation.Succeed(L.Get("S2355"));
             }, err =>
             {
-                operation.Fail("断开设备失败", device.ShowDeviceName, FirstLine(err), err);
+                operation.Fail(L.Get("S2356"), device.ShowDeviceName, FirstLine(err), err);
                 return true;
             });
         }
 
         private void disconnectAllDeviceItem_Click(object sender, RoutedEventArgs e)
         {
-            if (Dialogs.Confirm("确定要【断开所有设备】吗？", "提示", this, "全部断开", icon: MessageBoxImage.Question))
+            if (Dialogs.Confirm(L.Get("S2357"), L.Get("S0007"), this, L.Get("S2358"), icon: MessageBoxImage.Question))
             {
                 DisconnectAllDevices();
             }
@@ -1544,21 +1545,21 @@ namespace AdbTools.Windows
         /// <summary>断开所有设备（主界面右键与托盘菜单共用）。</summary>
         internal void DisconnectAllDevices()
         {
-            OperationScope operation = OperationHub.Begin("断开所有设备", "正在断开全部已连接设备",
+            OperationScope operation = OperationHub.Begin(L.Get("S0488"), L.Get("S2359"),
                 null, null, OperationHub.AllDevicesKey);
             if (operation == null)
             {
-                ReportOperationBusy("断开所有设备", "全部设备", null, OperationHub.AllDevicesKey);
+                ReportOperationBusy(L.Get("S0488"), L.Get("S2360"), null, OperationHub.AllDevicesKey);
                 return;
             }
 
             CmdExecutor.ExecuteCommandAndReturnAsync($"{adbPath} disconnect", result =>
             {
                 RefreshDevices(false);
-                operation.Succeed("已断开全部设备");
+                operation.Succeed(L.Get("S2361"));
             }, err =>
             {
-                operation.Fail("断开所有设备失败", "adb disconnect", FirstLine(err), err);
+                operation.Fail(L.Get("S2362"), "adb disconnect", FirstLine(err), err);
                 return true;
             });
         }
@@ -1568,7 +1569,7 @@ namespace AdbTools.Windows
             var menuItem = (MenuItem)sender;
             var contextMenu = (ContextMenu)menuItem.Parent;
             var textBlock = (TextBlock)contextMenu.PlacementTarget;
-            if (!Dialogs.Confirm($"确定要删除记录【{textBlock.Text}】吗？", "提示", this, "删除", icon: MessageBoxImage.Warning))
+            if (!Dialogs.Confirm(L.Format("S2363", textBlock.Text), L.Get("S0007"), this, L.Get("S0119"), icon: MessageBoxImage.Warning))
             {
                 return;
             }
@@ -1579,7 +1580,7 @@ namespace AdbTools.Windows
 
         private void deleteAllHistory_Click(object sender, RoutedEventArgs e)
         {
-            if (Dialogs.Confirm("确定要【清空所有历史纪录】吗？", "提示", this, "清空", danger: true, icon: MessageBoxImage.Warning))
+            if (Dialogs.Confirm(L.Get("S2364"), L.Get("S0007"), this, L.Get("S0236"), danger: true, icon: MessageBoxImage.Warning))
             {
                 Globals.AppSettings.DEVICE_ADDRESS_HISTORY.Clear();
                 Globals.AppSettings.DEVICE_ADDRESS_HISTORY = Globals.AppSettings.DEVICE_ADDRESS_HISTORY;
@@ -1649,7 +1650,7 @@ namespace AdbTools.Windows
             }
 
             int count = deviceAddressList == null ? 0 : deviceAddressList.Count;
-            deviceCountText.Text = count > 0 ? "已连接 " + count + " 台设备" : "未连接设备";
+            deviceCountText.Text = count > 0 ? L.Get("S0827") + " " + count + " " + L.DeviceUnit(count) : L.Get("S0571");
             deviceCountDot.Fill = count > 0 ? OperationSuccessBrush : OperationIdleBrush;
         }
 
@@ -1702,11 +1703,11 @@ namespace AdbTools.Windows
                 // 只有一个操作时直接说明在做什么（“正在连接设备”），比统一的“处理中”更直观
                 if (running > 1)
                 {
-                    text = "处理中 (" + running + ")";
+                    text = L.Get("S2365") + running + ")";
                 }
                 else
                 {
-                    text = "正在" + OperationHub.RunningOperations[0].Title;
+                    text = L.Get("S1770") + OperationHub.RunningOperations[0].Title;
                 }
                 color = OperationBusyBrush;
                 background = OperationBusyBackground;
@@ -1719,13 +1720,13 @@ namespace AdbTools.Windows
                     OperationFailure last = OperationHub.RecentFailures.Count > 0
                         ? OperationHub.RecentFailures[OperationHub.RecentFailures.Count - 1]
                         : null;
-                    text = last != null ? last.Title : unread + " 项失败";
+                    text = last != null ? last.Title : unread + " " + L.Get("S2366");
                     color = OperationFailedBrush;
                     background = OperationFailedBackground;
                 }
                 else
                 {
-                    text = "空闲";
+                    text = L.Get("S0572");
                     color = OperationMutedBrush;
                 }
             }
@@ -1738,7 +1739,7 @@ namespace AdbTools.Windows
             else
             {
                 // 常驻空闲态：绿点 + 灰字，几乎不占视觉重量
-                text = "空闲";
+                text = L.Get("S0572");
                 color = OperationMutedBrush;
             }
 
@@ -1762,7 +1763,7 @@ namespace AdbTools.Windows
 
             if (running.Count > 0)
             {
-                operationPopupPanel.Children.Add(CreateOperationSectionHeader("进行中", OperationBusyBrush));
+                operationPopupPanel.Children.Add(CreateOperationSectionHeader(L.Get("S2367"), OperationBusyBrush));
                 for (int i = 0; i < running.Count; i++)
                 {
                     RunningOperation operation = running[i];
@@ -1774,7 +1775,7 @@ namespace AdbTools.Windows
 
             if (failures.Count > 0)
             {
-                operationPopupPanel.Children.Add(CreateOperationSectionHeader("最近失败", OperationFailedBrush, showClear: true));
+                operationPopupPanel.Children.Add(CreateOperationSectionHeader(L.Get("S2368"), OperationFailedBrush, showClear: true));
                 for (int i = failures.Count - 1; i >= 0; i--)
                 {
                     OperationFailure failure = failures[i];
@@ -1789,7 +1790,7 @@ namespace AdbTools.Windows
             {
                 operationPopupPanel.Children.Add(new TextBlock
                 {
-                    Text = "暂无后台操作",
+                    Text = L.Get("S2369"),
                     FontSize = 11.5,
                     Foreground = OperationMutedBrush,
                     Margin = new Thickness(2, 2, 2, 0)
@@ -1854,7 +1855,7 @@ namespace AdbTools.Windows
         {
             TextBlock label = new TextBlock
             {
-                Text = "清除",
+                Text = L.Get("S0100"),
                 FontSize = 11,
                 Foreground = OperationMutedBrush
             };
@@ -1867,7 +1868,7 @@ namespace AdbTools.Windows
                 Cursor = Cursors.Hand,
                 VerticalAlignment = VerticalAlignment.Center,
                 Margin = new Thickness(8, 0, 0, 0),
-                ToolTip = "清除所有失败记录",
+                ToolTip = L.Get("S2370"),
                 Child = label
             };
 
@@ -1965,7 +1966,7 @@ namespace AdbTools.Windows
             if (failure != null)
             {
                 row.ContextMenu = CreateFailureContextMenu(failure);
-                row.ToolTip = "右键复制错误信息";
+                row.ToolTip = L.Get("S2371");
             }
 
             return row;
@@ -1993,10 +1994,10 @@ namespace AdbTools.Windows
                 StartOperationPopupHideTimer();
             };
 
-            MenuItem copyAll = new MenuItem { Header = "复制完整信息" };
+            MenuItem copyAll = new MenuItem { Header = L.Get("S2372") };
             MenuIcon.SetIcon(copyAll, "IconCopy");
             copyAll.Click += (s, e) => CopyTextToClipboard(BuildFailureCopyText(failure));
-            MenuItem copyError = new MenuItem { Header = "仅复制错误内容" };
+            MenuItem copyError = new MenuItem { Header = L.Get("S2373") };
             MenuIcon.SetIcon(copyError, "IconCopy");
             copyError.Click += (s, e) => CopyTextToClipboard(errorText ?? string.Empty);
             menu.Items.Add(copyAll);
@@ -2011,12 +2012,12 @@ namespace AdbTools.Windows
             sb.AppendLine(failure.Title + "  " + failure.TimeText);
             if (!string.IsNullOrWhiteSpace(failure.Detail))
             {
-                sb.AppendLine("操作对象：" + failure.Detail);
+                sb.AppendLine(L.Get("S2374") + failure.Detail);
             }
             string errorText = string.IsNullOrWhiteSpace(failure.FullError) ? failure.Error : failure.FullError;
             if (!string.IsNullOrWhiteSpace(errorText))
             {
-                sb.AppendLine("错误详情：");
+                sb.AppendLine(L.Get("S2375"));
                 sb.AppendLine(errorText.TrimEnd());
             }
             return sb.ToString().TrimEnd();
@@ -2192,7 +2193,7 @@ namespace AdbTools.Windows
         /// <summary>取错误信息首行，避免把整段 cmd 输出塞进状态位。</summary>
         private static string FirstLine(string text)
         {
-            const string fallback = "命令执行失败，请检查设备连接状态。";
+            string fallback = L.Get("S2376");
             if (string.IsNullOrWhiteSpace(text))
             {
                 return fallback;
@@ -2317,7 +2318,7 @@ namespace AdbTools.Windows
         /// <summary>托盘菜单：断开全部设备，与主界面右键菜单一样先确认一次。</summary>
         internal void TrayDisconnectAll()
         {
-            if (Dialogs.Confirm("确定要【断开所有设备】吗？", "提示", this, "全部断开",
+            if (Dialogs.Confirm(L.Get("S2357"), L.Get("S0007"), this, L.Get("S2358"),
                 icon: MessageBoxImage.Question))
             {
                 DisconnectAllDevices();
@@ -2338,7 +2339,7 @@ namespace AdbTools.Windows
                 string.Equals(d.DeviceMark, device.DeviceMark, StringComparison.OrdinalIgnoreCase));
             if (target == null)
             {
-                Dialogs.Show("该设备已断开，无法执行此操作。", "提示", MessageBoxImage.Warning, this);
+                Dialogs.Show(L.Get("S2377"), L.Get("S0007"), MessageBoxImage.Warning, this);
                 return;
             }
 
@@ -2401,7 +2402,7 @@ namespace AdbTools.Windows
             int index = deviceList.SelectedIndex;
             if (index < 0 || index >= deviceAddressList.Count)
             {
-                Dialogs.Show("请先选择一个设备！", "提示", MessageBoxImage.Warning, this);
+                Dialogs.Show(L.Get("S2378"), L.Get("S0007"), MessageBoxImage.Warning, this);
                 return null;
             }
             return deviceAddressList[index];
@@ -2435,8 +2436,8 @@ namespace AdbTools.Windows
             bool usb = device != null && !device.IsWifiConnect;
             wifiSwitch.IsEnabled = usb;
             wifiSwitch.ToolTip = usb
-                ? "让 USB 连接的设备开启 5555 无线端口，并自动连接"
-                : "仅 USB 连接的设备可用：当前设备已经是无线连接";
+                ? L.Get("S0486")
+                : L.Get("S0831");
         }
 
         /// <summary>
@@ -2458,14 +2459,14 @@ namespace AdbTools.Windows
             {
                 return;
             }
-            if (!Dialogs.Confirm($"确定要对设备【{device.ShowDeviceName}】执行【{actionName}】吗？", "提示", this, "确定", icon: MessageBoxImage.Question))
+            if (!Dialogs.Confirm(L.Format("S2379", device.ShowDeviceName, actionName), L.Get("S0007"), this, L.Get("S0010"), icon: MessageBoxImage.Question))
             {
                 return;
             }
 
             // wm 设置只改设备内的分辨率/DPI，与抓日志等只读命令无冲突，只需同类互斥
             OperationScope operation = OperationHub.Begin(actionName,
-                "正在对 " + device.ShowDeviceName + " 执行" + actionName,
+                L.Get("S2380") + " " + device.ShowDeviceName + " " + L.Get("S0344") + actionName,
                 device.ShowDeviceName, WmLockPrefix + device.DeviceMark);
             if (operation == null)
             {
@@ -2477,12 +2478,12 @@ namespace AdbTools.Windows
             CmdExecutor.ExecuteCommandAndReturnAsync(commandsFactory(device),
                 result =>
                 {
-                    operation.Succeed(actionName + "成功");
+                    operation.Succeed(actionName + L.Get("S0202"));
                     RefreshOpenScreenInfo(device);
                 },
                 err =>
                 {
-                    operation.Fail(actionName + "失败", "设备【" + device.ShowDeviceName + "】",
+                    operation.Fail(actionName + L.Get("S0203"), L.Get("S2381") + device.ShowDeviceName + L.Get("S2592"),
                         FirstLine(err) + "\r\n" + failTip, err);
                     return true;
                 });
@@ -2502,8 +2503,8 @@ namespace AdbTools.Windows
                 return;
             }
 
-            OperationHub.RecordFailure("无法" + actionTitle, deviceName ?? string.Empty,
-                "该设备正在执行【" + conflict.Title + "】，请等待完成后再试。");
+            OperationHub.RecordFailure(L.Get("S2382") + actionTitle, deviceName ?? string.Empty,
+                L.Get("S2383") + conflict.Title + L.Get("S2384"));
         }
 
         /// <summary>
@@ -2529,10 +2530,10 @@ namespace AdbTools.Windows
             Device device = GetSelectedDevice();
             if (device == null) return;
 
-            string actionName = copyToClipboard ? "截屏并复制" : "一键截屏";
+            string actionName = copyToClipboard ? L.Get("S2385") : L.Get("S0465");
             string lockKey = ScreenCaptureLockPrefix + device.DeviceMark;
             OperationScope operation = OperationHub.Begin(actionName,
-                "正在截取 " + device.ShowDeviceName + " 的屏幕",
+                L.Get("S2386") + " " + device.ShowDeviceName + " " + L.Get("S2387"),
                 device.ShowDeviceName, lockKey);
             if (operation == null)
             {
@@ -2563,32 +2564,32 @@ namespace AdbTools.Windows
                         if (result == null || !result.Success)
                         {
                             string error = result == null || string.IsNullOrWhiteSpace(result.Error)
-                                ? "未获取到截图"
+                                ? L.Get("S2388")
                                 : result.Error;
-                            operation.Fail(actionName + "失败", device.ShowDeviceName, error);
+                            operation.Fail(actionName + L.Get("S0203"), device.ShowDeviceName, error);
                             return;
                         }
 
                         if (!copyToClipboard)
                         {
-                            operation.Succeed("截屏已保存");
-                            ShowCollectedResult("截屏已保存：", result.Path);
+                            operation.Succeed(L.Get("S2389"));
+                            ShowCollectedResult(L.Get("S2390"), result.Path);
                             return;
                         }
 
                         string copyError;
                         if (ImageClipboard.TryCopyFile(result.Path, out copyError))
                         {
-                            operation.Succeed("截图已复制到剪贴板");
-                            Dialogs.Show("已复制截图到剪贴板：\r\n" + result.Path,
-                                "完成", MessageBoxImage.Information, this);
+                            operation.Succeed(L.Get("S2391"));
+                            Dialogs.Show(L.Get("S2392") + result.Path,
+                                L.Get("S0237"), MessageBoxImage.Information, this);
                         }
                         else
                         {
-                            operation.Fail(actionName + "失败", device.ShowDeviceName,
-                                "图片已保存，但复制到剪贴板失败：" + copyError);
-                            Dialogs.Show("截图已保存，但复制到剪贴板失败：\r\n" + copyError
-                                + "\r\n\r\n文件：" + result.Path, "提示", MessageBoxImage.Warning, this);
+                            operation.Fail(actionName + L.Get("S0203"), device.ShowDeviceName,
+                                L.Get("S2393") + copyError);
+                            Dialogs.Show(L.Get("S2394") + copyError
+                                + L.Get("S2395") + result.Path, L.Get("S0007"), MessageBoxImage.Warning, this);
                         }
                     }));
                 }
@@ -2664,17 +2665,17 @@ namespace AdbTools.Windows
         private void setScreenItem_Click(object sender, RoutedEventArgs e)
         {
             Device device = GetSelectedDevice();
-            if (device == null || !CheckWmSupported(device, "修改显示参数"))
+            if (device == null || !CheckWmSupported(device, L.Get("S2396")))
             {
                 return;
             }
 
-            OperationScope operation = OperationHub.Begin("读取显示参数",
-                "正在读取 " + device.ShowDeviceName + " 的分辨率与 DPI",
+            OperationScope operation = OperationHub.Begin(L.Get("S2397"),
+                L.Get("S1127") + " " + device.ShowDeviceName + " " + L.Get("S2398"),
                 device.ShowDeviceName, WmLockPrefix + device.DeviceMark);
             if (operation == null)
             {
-                ReportOperationBusy("读取显示参数", device.ShowDeviceName, WmLockPrefix + device.DeviceMark, null);
+                ReportOperationBusy(L.Get("S2397"), device.ShowDeviceName, WmLockPrefix + device.DeviceMark, null);
                 return;
             }
 
@@ -2697,7 +2698,7 @@ namespace AdbTools.Windows
                 },
                 err =>
                 {
-                    operation.Fail("读取显示参数失败", device.ShowDeviceName, FirstLine(err), err);
+                    operation.Fail(L.Get("S2399"), device.ShowDeviceName, FirstLine(err), err);
                     return true;
                 });
         }
@@ -2732,12 +2733,12 @@ namespace AdbTools.Windows
                 return;
             }
 
-            string actionName = sizeChanged && densityChanged ? "修改显示参数"
-                : sizeChanged ? "设置分辨率" : "设置 DPI";
-            const string failTip = "检查输入的分辨率 / DPI 是否超出设备支持范围。";
+            string actionName = sizeChanged && densityChanged ? L.Get("S2396")
+                : sizeChanged ? L.Get("S2400") : L.Get("S2401");
+            string failTip = L.Get("S2579");
 
             OperationScope operation = OperationHub.Begin(actionName,
-                "正在对 " + device.ShowDeviceName + " 执行" + actionName,
+                L.Get("S2380") + " " + device.ShowDeviceName + " " + L.Get("S0344") + actionName,
                 device.ShowDeviceName, WmLockPrefix + device.DeviceMark);
             if (operation == null)
             {
@@ -2748,12 +2749,12 @@ namespace AdbTools.Windows
             CmdExecutor.ExecuteCommandAndReturnAsync(commands.ToArray(),
                 result2 =>
                 {
-                    operation.Succeed(actionName + "成功");
+                    operation.Succeed(actionName + L.Get("S0202"));
                     RefreshOpenScreenInfo(device);
                 },
                 err =>
                 {
-                    operation.Fail(actionName + "失败", device.ShowDeviceName, FirstLine(err) + "\r\n" + failTip, err);
+                    operation.Fail(actionName + L.Get("S0203"), device.ShowDeviceName, FirstLine(err) + "\r\n" + failTip, err);
                     return true;
                 });
         }
@@ -2803,8 +2804,8 @@ namespace AdbTools.Windows
         {
             if (device.SdkVersion > 0 && device.SdkVersion < 19)
             {
-                OperationHub.RecordFailure("无法" + actionName, device.ShowDeviceName,
-                    "设备系统版本过低（需要 Android 4.4 及以上），不支持 wm 命令。");
+                OperationHub.RecordFailure(L.Get("S2382") + actionName, device.ShowDeviceName,
+                    L.Get("S2402"));
                 return false;
             }
             return true;
@@ -2812,12 +2813,12 @@ namespace AdbTools.Windows
 
         private void resetPXItem_Click(object sender, RoutedEventArgs e)
         {
-            ExecuteDeviceSetting("恢复默认分辨率", d => $"{adbPath} -s {d.SerialArg} shell wm size reset", "检查设备是否已离线。");
+            ExecuteDeviceSetting(L.Get("S0472"), d => $"{adbPath} -s {d.SerialArg} shell wm size reset", L.Get("S2403"));
         }
 
         private void resetDPIItem_Click(object sender, RoutedEventArgs e)
         {
-            ExecuteDeviceSetting("恢复默认DPI", d => $"{adbPath} -s {d.SerialArg} shell wm density reset", "检查设备是否已离线。");
+            ExecuteDeviceSetting(L.Get("S0473"), d => $"{adbPath} -s {d.SerialArg} shell wm density reset", L.Get("S2403"));
         }
 
         /// <summary>
@@ -2832,7 +2833,7 @@ namespace AdbTools.Windows
             {
                 return;
             }
-            if (!Dialogs.Confirm($"确定要对设备【{device.ShowDeviceName}】执行【恢复默认显示】吗？", "提示", this, "确定", icon: MessageBoxImage.Question))
+            if (!Dialogs.Confirm(L.Format("S2404", device.ShowDeviceName), L.Get("S0007"), this, L.Get("S0010"), icon: MessageBoxImage.Question))
             {
                 return;
             }
@@ -2851,9 +2852,9 @@ namespace AdbTools.Windows
                 return;
             }
 
-            const string actionName = "恢复默认显示";
+            string actionName = L.Get("S0474");
             OperationScope operation = OperationHub.Begin(actionName,
-                "正在对 " + device.ShowDeviceName + " 执行" + actionName,
+                L.Get("S2380") + " " + device.ShowDeviceName + " " + L.Get("S0344") + actionName,
                 device.ShowDeviceName, WmLockPrefix + device.DeviceMark);
             if (operation == null)
             {
@@ -2869,19 +2870,19 @@ namespace AdbTools.Windows
                     string residual;
                     if (TryFindResidualOverride(result, out residual))
                     {
-                        operation.Fail(actionName + "未完全生效", device.ShowDeviceName,
-                            "以下项仍有覆盖值：" + residual + "。\r\n可稍等几秒重试，或先单独执行「恢复默认分辨率 / 恢复默认DPI」。", null);
+                        operation.Fail(actionName + L.Get("S2405"), device.ShowDeviceName,
+                            L.Get("S2406") + residual + L.Get("S2580"), null);
                         RefreshOpenScreenInfo(device);
                         return;
                     }
 
-                    operation.Succeed(actionName + "成功");
+                    operation.Succeed(actionName + L.Get("S0202"));
                     RefreshOpenScreenInfo(device);
                 },
                 err =>
                 {
-                    operation.Fail(actionName + "失败", device.ShowDeviceName,
-                        FirstLine(err) + "\r\n检查设备是否已离线。", err);
+                    operation.Fail(actionName + L.Get("S0203"), device.ShowDeviceName,
+                        FirstLine(err) + L.Get("S2403"), err);
                     return true;
                 });
         }
@@ -2918,7 +2919,7 @@ namespace AdbTools.Windows
                 int colon = line.IndexOf(':');
                 string value = colon > 0 ? line.Substring(colon + 1).Trim() : line;
                 residual = (residual == null ? string.Empty : residual + "、")
-                    + (densitySection ? "DPI " : "分辨率 ") + value;
+                    + (densitySection ? "DPI " : L.Get("S2173") + " ") + value;
             }
 
             return residual != null;
@@ -2996,12 +2997,12 @@ namespace AdbTools.Windows
                 return;
             }
 
-            OperationScope operation = OperationHub.Begin("读取屏幕设置",
-                "正在读取 " + device.ShowDeviceName + " 的屏幕与电源设置",
+            OperationScope operation = OperationHub.Begin(L.Get("S2407"),
+                L.Get("S1127") + " " + device.ShowDeviceName + " " + L.Get("S2408"),
                 device.ShowDeviceName, ScreenLockPrefix + device.DeviceMark);
             if (operation == null)
             {
-                ReportOperationBusy("读取屏幕设置", device.ShowDeviceName, ScreenLockPrefix + device.DeviceMark, null);
+                ReportOperationBusy(L.Get("S2407"), device.ShowDeviceName, ScreenLockPrefix + device.DeviceMark, null);
                 return;
             }
 
@@ -3020,7 +3021,7 @@ namespace AdbTools.Windows
                 },
                 err =>
                 {
-                    operation.Fail("读取屏幕设置失败", device.ShowDeviceName, FirstLine(err), err);
+                    operation.Fail(L.Get("S2409"), device.ShowDeviceName, FirstLine(err), err);
                     return true;
                 });
         }
@@ -3038,12 +3039,12 @@ namespace AdbTools.Windows
             }
 
             string lockKey = DeveloperOptionsLockPrefix + device.DeviceMark;
-            OperationScope operation = OperationHub.Begin("读取开发者选项",
-                "正在读取 " + device.ShowDeviceName + " 的开发者选项",
+            OperationScope operation = OperationHub.Begin(L.Get("S2410"),
+                L.Get("S1127") + " " + device.ShowDeviceName + " " + L.Get("S2411"),
                 device.ShowDeviceName, lockKey);
             if (operation == null)
             {
-                ReportOperationBusy("读取开发者选项", device.ShowDeviceName, lockKey, null);
+                ReportOperationBusy(L.Get("S2410"), device.ShowDeviceName, lockKey, null);
                 return;
             }
 
@@ -3062,33 +3063,33 @@ namespace AdbTools.Windows
                 },
                 err =>
                 {
-                    operation.Fail("读取开发者选项失败", device.ShowDeviceName, FirstLine(err), err);
+                    operation.Fail(L.Get("S2412"), device.ShowDeviceName, FirstLine(err), err);
                     return true;
                 });
         }
 
         private void rebootItem_Click(object sender, RoutedEventArgs e)
         {
-            ExecutePowerAction("重启设备", d => $"{adbPath} -s {d.SerialArg} reboot",
-                "重启后设备的 adb 连接会短暂断开，稍后刷新即可重新出现。", false);
+            ExecutePowerAction(L.Get("S0477"), d => $"{adbPath} -s {d.SerialArg} reboot",
+                L.Get("S2413"), false);
         }
 
         private void rebootRecoveryItem_Click(object sender, RoutedEventArgs e)
         {
-            ExecutePowerAction("重启到 Recovery", d => $"{adbPath} -s {d.SerialArg} reboot recovery",
-                "设备会进入恢复模式，需要在手机上手动操作才能重新进入系统。", true);
+            ExecutePowerAction(L.Get("S0479"), d => $"{adbPath} -s {d.SerialArg} reboot recovery",
+                L.Get("S2414"), true);
         }
 
         private void rebootBootloaderItem_Click(object sender, RoutedEventArgs e)
         {
-            ExecutePowerAction("重启到 Bootloader", d => $"{adbPath} -s {d.SerialArg} reboot bootloader",
-                "设备会进入 Bootloader，本工具将无法再连接它，需要用按键或 fastboot 退出。", true);
+            ExecutePowerAction(L.Get("S0481"), d => $"{adbPath} -s {d.SerialArg} reboot bootloader",
+                L.Get("S2415"), true);
         }
 
         private void shutdownItem_Click(object sender, RoutedEventArgs e)
         {
-            ExecutePowerAction("关机", d => $"{adbPath} -s {d.SerialArg} shell svc power shutdown",
-                "设备会立即关机，需要手动按电源键才能开机。", true);
+            ExecutePowerAction(L.Get("S0483"), d => $"{adbPath} -s {d.SerialArg} shell svc power shutdown",
+                L.Get("S2416"), true);
         }
 
         /// <summary>
@@ -3104,14 +3105,14 @@ namespace AdbTools.Windows
                 return;
             }
 
-            if (!Dialogs.Confirm($"确定要对设备【{device.ShowDeviceName}】执行【{actionName}】吗？\r\n" + confirmTip,
-                "提示", this, actionName, danger: danger, icon: MessageBoxImage.Warning))
+            if (!Dialogs.Confirm(L.Format("S2379", device.ShowDeviceName, actionName) + confirmTip,
+                L.Get("S0007"), this, actionName, danger: danger, icon: MessageBoxImage.Warning))
             {
                 return;
             }
 
             OperationScope operation = OperationHub.Begin(actionName,
-                "正在对 " + device.ShowDeviceName + " 执行" + actionName,
+                L.Get("S2380") + " " + device.ShowDeviceName + " " + L.Get("S0344") + actionName,
                 device.ShowDeviceName, null, device.DeviceMark);
             if (operation == null)
             {
@@ -3122,13 +3123,13 @@ namespace AdbTools.Windows
             CmdExecutor.ExecuteCommandAndReturnAsync(commandFactory(device),
                 result =>
                 {
-                    operation.Succeed(actionName + "命令已发送");
+                    operation.Succeed(actionName + L.Get("S2417"));
                     // 设备即将或已经离线，刷新一次让列表尽快反映真实状态
                     RefreshDevices(false);
                 },
                 err =>
                 {
-                    operation.Fail(actionName + "失败", device.ShowDeviceName, FirstLine(err), err);
+                    operation.Fail(actionName + L.Get("S0203"), device.ShowDeviceName, FirstLine(err), err);
                     return true;
                 });
         }
@@ -3147,24 +3148,24 @@ namespace AdbTools.Windows
 
             if (device.IsWifiConnect)
             {
-                Dialogs.Show("当前设备已经是无线连接，不需要再切换。", "提示", MessageBoxImage.Information, this);
+                Dialogs.Show(L.Get("S2418"), L.Get("S0007"), MessageBoxImage.Information, this);
                 return;
             }
 
             if (!Dialogs.Confirm(
-                "确定要让设备【" + device.ShowDeviceName + "】切换到无线调试吗？\r\n"
-                + "需要设备已连上与本机同一局域网的 WiFi；切换过程中 adb 连接会短暂中断。",
-                "提示", this, "切换", icon: MessageBoxImage.Question))
+                L.Get("S2419") + device.ShowDeviceName + L.Get("S2420")
+                + L.Get("S2421"),
+                L.Get("S0007"), this, L.Get("S2422"), icon: MessageBoxImage.Question))
             {
                 return;
             }
 
-            OperationScope operation = OperationHub.Begin("USB 转无线调试",
-                "正在读取 " + device.ShowDeviceName + " 的局域网地址",
+            OperationScope operation = OperationHub.Begin(L.Get("S0485"),
+                L.Get("S1127") + " " + device.ShowDeviceName + " " + L.Get("S2423"),
                 device.ShowDeviceName, null, device.DeviceMark);
             if (operation == null)
             {
-                ReportOperationBusy("USB 转无线调试", device.ShowDeviceName, null, device.DeviceMark);
+                ReportOperationBusy(L.Get("S0485"), device.ShowDeviceName, null, device.DeviceMark);
                 return;
             }
 
@@ -3175,8 +3176,8 @@ namespace AdbTools.Windows
                     string address = TryGetLanAddress(result);
                     if (address == null)
                     {
-                        operation.Fail("USB 转无线调试失败", device.ShowDeviceName,
-                            "没有取到设备的局域网 IP，请先让设备连上 WiFi 再试。");
+                        operation.Fail(L.Get("S2424"), device.ShowDeviceName,
+                            L.Get("S2425"));
                         return;
                     }
 
@@ -3186,7 +3187,7 @@ namespace AdbTools.Windows
                         {
                             if (Globals.ContainsAny(result2, "error", "cannot", "not found"))
                             {
-                                operation.Fail("USB 转无线调试失败", device.ShowDeviceName, FirstLine(result2), result2);
+                                operation.Fail(L.Get("S2424"), device.ShowDeviceName, FirstLine(result2), result2);
                                 return;
                             }
 
@@ -3204,13 +3205,13 @@ namespace AdbTools.Windows
                         },
                         err2 =>
                         {
-                            operation.Fail("USB 转无线调试失败", device.ShowDeviceName, FirstLine(err2), err2);
+                            operation.Fail(L.Get("S2424"), device.ShowDeviceName, FirstLine(err2), err2);
                             return true;
                         });
                 },
                 err =>
                 {
-                    operation.Fail("USB 转无线调试失败", device.ShowDeviceName, FirstLine(err), err);
+                    operation.Fail(L.Get("S2424"), device.ShowDeviceName, FirstLine(err), err);
                     return true;
                 });
         }
@@ -3230,18 +3231,18 @@ namespace AdbTools.Windows
                         bool needsPairing;
                         DescribeConnectFailure(result, out title, out detail, out needsPairing);
 
-                        operation.Fail("USB 转无线调试失败", device.ShowDeviceName,
-                            "已开启无线端口，但连接 " + endpoint + " 失败。\r\n" + detail);
+                        operation.Fail(L.Get("S2424"), device.ShowDeviceName,
+                            L.Get("S2426") + " " + endpoint + " " + L.Get("S2427") + detail);
                         return;
                     }
 
-                    operation.Succeed("已切换到无线调试");
+                    operation.Succeed(L.Get("S2428"));
                     RefreshDevices(false);
                     Dialogs.Show(
-                        "已开启无线调试：" + endpoint + "\r\n"
-                        + "现在可以拔掉 USB 线，设备会保留在列表中；"
-                        + "若拔线后掉线，用这个地址手动连接即可。",
-                        "完成", MessageBoxImage.Information, this);
+                        L.Get("S2429") + endpoint + "\r\n"
+                        + L.Get("S2430")
+                        + L.Get("S2431"),
+                        L.Get("S0237"), MessageBoxImage.Information, this);
                 },
                 err =>
                 {
@@ -3250,8 +3251,8 @@ namespace AdbTools.Windows
                     bool needsPairing;
                     DescribeConnectFailure(err, out title, out detail, out needsPairing);
 
-                    operation.Fail("USB 转无线调试失败", device.ShowDeviceName,
-                        "已开启无线端口，但连接 " + endpoint + " 失败。\r\n" + detail, err);
+                    operation.Fail(L.Get("S2424"), device.ShowDeviceName,
+                        L.Get("S2426") + " " + endpoint + " " + L.Get("S2427") + detail, err);
                     return true;
                 });
         }
@@ -3343,8 +3344,8 @@ namespace AdbTools.Windows
         private void RestartAdbServerWithConfirm()
         {
             if (!Dialogs.Confirm(
-                "重启 adb 服务会中断所有设备的连接，USB 设备会自动恢复，无线设备可能需要重新连接。\r\n确定继续吗？",
-                "提示", this, "重启", icon: MessageBoxImage.Warning))
+                L.Get("S1693"),
+                L.Get("S0007"), this, L.Get("S1694"), icon: MessageBoxImage.Warning))
             {
                 return;
             }
@@ -3357,11 +3358,11 @@ namespace AdbTools.Windows
         /// </summary>
         private void RestartAdbServer()
         {
-            OperationScope operation = OperationHub.Begin("重启 adb 服务",
-                "正在重启 adb 服务", null, null, OperationHub.AllDevicesKey);
+            OperationScope operation = OperationHub.Begin(L.Get("S0199"),
+                L.Get("S2432"), null, null, OperationHub.AllDevicesKey);
             if (operation == null)
             {
-                ReportOperationBusy("重启 adb 服务", "全部设备", null, OperationHub.AllDevicesKey);
+                ReportOperationBusy(L.Get("S0199"), L.Get("S2360"), null, OperationHub.AllDevicesKey);
                 return;
             }
 
@@ -3369,12 +3370,12 @@ namespace AdbTools.Windows
                 new[] { $"{adbPath} kill-server", $"{adbPath} start-server" },
                 result =>
                 {
-                    operation.Succeed("adb 服务已重启");
+                    operation.Succeed(L.Get("S2433"));
                     RefreshDevices(false);
                 },
                 err =>
                 {
-                    operation.Fail("重启 adb 服务失败", "全部设备", FirstLine(err), err);
+                    operation.Fail(L.Get("S2434"), L.Get("S2360"), FirstLine(err), err);
                     return true;
                 });
         }
@@ -3400,12 +3401,12 @@ namespace AdbTools.Windows
             Device device = GetSelectedDevice();
             if (device == null) return;
 
-            OperationScope operation = OperationHub.Begin("抓取崩溃日志",
-                "正在从 " + device.ShowDeviceName + " 抓取崩溃日志", device.ShowDeviceName,
+            OperationScope operation = OperationHub.Begin(L.Get("S0459"),
+                L.Get("S2435") + " " + device.ShowDeviceName + " " + L.Get("S0459"), device.ShowDeviceName,
                 LogLockPrefix + device.DeviceMark);
             if (operation == null)
             {
-                ReportOperationBusy("抓取崩溃日志", device.ShowDeviceName, LogLockPrefix + device.DeviceMark, null);
+                ReportOperationBusy(L.Get("S0459"), device.ShowDeviceName, LogLockPrefix + device.DeviceMark, null);
                 return;
             }
 
@@ -3414,11 +3415,11 @@ namespace AdbTools.Windows
                 {
                     if (!ok)
                     {
-                        operation.Fail("抓取崩溃日志失败", device.ShowDeviceName, error);
+                        operation.Fail(L.Get("S2436"), device.ShowDeviceName, error);
                         return;
                     }
                     operation.Succeed();
-                    ShowCollectedResult("崩溃日志已保存：", path);
+                    ShowCollectedResult(L.Get("S2437"), path);
                 });
         }
 
@@ -3427,12 +3428,12 @@ namespace AdbTools.Windows
             Device device = GetSelectedDevice();
             if (device == null) return;
 
-            OperationScope operation = OperationHub.Begin("抓取诊断包",
-                "正在从 " + device.ShowDeviceName + " 抓取诊断包", device.ShowDeviceName,
+            OperationScope operation = OperationHub.Begin(L.Get("S0460"),
+                L.Get("S2435") + " " + device.ShowDeviceName + " " + L.Get("S0460"), device.ShowDeviceName,
                 LogLockPrefix + device.DeviceMark);
             if (operation == null)
             {
-                ReportOperationBusy("抓取诊断包", device.ShowDeviceName, LogLockPrefix + device.DeviceMark, null);
+                ReportOperationBusy(L.Get("S0460"), device.ShowDeviceName, LogLockPrefix + device.DeviceMark, null);
                 return;
             }
 
@@ -3441,11 +3442,11 @@ namespace AdbTools.Windows
                 {
                     if (!ok)
                     {
-                        operation.Fail("抓取诊断包失败", device.ShowDeviceName, error);
+                        operation.Fail(L.Get("S2438"), device.ShowDeviceName, error);
                         return;
                     }
                     operation.Succeed();
-                    ShowCollectedResult("诊断包已保存：", path);
+                    ShowCollectedResult(L.Get("S2439"), path);
                 });
         }
 
@@ -3459,19 +3460,19 @@ namespace AdbTools.Windows
             if (device == null) return;
 
             if (!Dialogs.Confirm(
-                "完整报告包含设备全部日志与系统转储，体积可能达到几十 MB，抓取通常需要 1 到 3 分钟。\r\n"
-                + "抓取期间请保持设备连接。确定继续吗？",
-                "提示", this, "开始抓取", icon: MessageBoxImage.Question))
+                L.Get("S2440")
+                + L.Get("S2441"),
+                L.Get("S0007"), this, L.Get("S2442"), icon: MessageBoxImage.Question))
             {
                 return;
             }
 
-            OperationScope operation = OperationHub.Begin("抓取完整报告",
-                "正在从 " + device.ShowDeviceName + " 抓取完整报告", device.ShowDeviceName,
+            OperationScope operation = OperationHub.Begin(L.Get("S0461"),
+                L.Get("S2435") + " " + device.ShowDeviceName + " " + L.Get("S0461"), device.ShowDeviceName,
                 LogLockPrefix + device.DeviceMark);
             if (operation == null)
             {
-                ReportOperationBusy("抓取完整报告", device.ShowDeviceName, LogLockPrefix + device.DeviceMark, null);
+                ReportOperationBusy(L.Get("S0461"), device.ShowDeviceName, LogLockPrefix + device.DeviceMark, null);
                 return;
             }
 
@@ -3480,11 +3481,11 @@ namespace AdbTools.Windows
                 {
                     if (!ok)
                     {
-                        operation.Fail("抓取完整报告失败", device.ShowDeviceName, error);
+                        operation.Fail(L.Get("S2443"), device.ShowDeviceName, error);
                         return;
                     }
                     operation.Succeed();
-                    ShowCollectedResult("完整报告已保存：", path);
+                    ShowCollectedResult(L.Get("S2444"), path);
                 });
         }
 
@@ -3504,7 +3505,7 @@ namespace AdbTools.Windows
             }
             catch (Exception ex)
             {
-                Dialogs.Show("打开配置文件夹失败：" + ex.Message, "错误", MessageBoxImage.Error, this);
+                Dialogs.Show(L.Get("S2445") + ex.Message, L.Get("S0992"), MessageBoxImage.Error, this);
             }
         }
 
@@ -3521,14 +3522,14 @@ namespace AdbTools.Windows
             }
             catch (Exception ex)
             {
-                Dialogs.Show("打开目录失败：" + ex.Message, "错误", MessageBoxImage.Error, this);
+                Dialogs.Show(L.Get("S2446") + ex.Message, L.Get("S0992"), MessageBoxImage.Error, this);
             }
         }
 
         private void ShowCollectedResult(string title, string path)
         {
-            string message = title + "\r\n" + path + "\r\n是否打开所在位置？";
-            if (Dialogs.Confirm(message, "完成", this, "打开", icon: MessageBoxImage.Information))
+            string message = title + "\r\n" + path + L.Get("S2447");
+            if (Dialogs.Confirm(message, L.Get("S0237"), this, L.Get("S0102"), icon: MessageBoxImage.Information))
             {
                 try
                 {
@@ -3606,7 +3607,7 @@ namespace AdbTools.Windows
 
             // 登记为后台任务：查询发布信息要走网络，期间主界面状态位显示「正在检查更新」，
             // 结束无论成功失败都要收尾，避免状态位卡在处理中。
-            OperationScope operation = OperationHub.Begin("检查更新", "正在查询更新源的最新版本信息",
+            OperationScope operation = OperationHub.Begin(L.Get("S0553"), L.Get("S2448"),
                 null, "check-update");
             if (operation == null)
             {
@@ -3619,7 +3620,7 @@ namespace AdbTools.Windows
                 githubReleases =>
                 {
                     updateChecking = false;
-                    operation.Succeed("检查更新完成");
+                    operation.Succeed(L.Get("S2449"));
                     UpdateVersion(githubReleases);
                 },
                 message =>
@@ -3629,13 +3630,13 @@ namespace AdbTools.Windows
                     {
                         // 已是最新版本：升级图标失去意义，直接隐藏
                         HideUpdateIcon();
-                        operation.Succeed("当前已是最新版本");
-                        Dialogs.Show("当前已是最新版本 V" + App.Version + "。", "检查更新",
+                        operation.Succeed(L.Get("S2450"));
+                        Dialogs.Show(L.Get("S2451") + App.Version + "。", L.Get("S0553"),
                             MessageBoxImage.Information, this);
                         return;
                     }
-                    operation.Fail("检查更新", "查询最新版本失败", "检查更新失败", message);
-                    Dialogs.Show(message, "检查更新", MessageBoxImage.Warning, this);
+                    operation.Fail(L.Get("S0553"), L.Get("S2452"), L.Get("S2453"), message);
+                    Dialogs.Show(message, L.Get("S0553"), MessageBoxImage.Warning, this);
                 });
         }
 
@@ -3682,7 +3683,7 @@ namespace AdbTools.Windows
                 .FirstOrDefault(a => RequestJson.IsInstallerAsset(a.Name));
             if (asset == null || string.IsNullOrEmpty(asset.browser_download_url))
             {
-                Dialogs.Show("该版本未提供安装程序附件，无法自动更新。", "提示", MessageBoxImage.Warning, this);
+                Dialogs.Show(L.Get("S0962"), L.Get("S0007"), MessageBoxImage.Warning, this);
                 return;
             }
 
@@ -3692,10 +3693,10 @@ namespace AdbTools.Windows
             // 已在后台下载中：不弹更新窗口，直接提示进度即可
             if (updateDownloading)
             {
-                Dialogs.Show($"正在后台下载更新… {updateDownloadPercent}%，请稍候。", "提示", MessageBoxImage.Information, this);
+                Dialogs.Show(L.Format("S2454", updateDownloadPercent), L.Get("S0007"), MessageBoxImage.Information, this);
                 return;
             }
-            updateVersion.ToolTip = "发现新版本，点击更新";
+            updateVersion.ToolTip = L.Get("S2455");
 
             // 新版本提示：可立即更新，也可直接打开该版本的 Release 页面查看更新说明
             UpdateWindow dialog = new UpdateWindow(githubReleases.tag_name,
@@ -3717,7 +3718,7 @@ namespace AdbTools.Windows
             // 避免网络较差时界面看起来像卡死。下载完成后的启动安装流程保持不变。
             updateDownloading = true;
             updateDownloadPercent = 0;
-            updateVersion.ToolTip = "正在下载更新… 0%";
+            updateVersion.ToolTip = L.Get("S2456");
             ShowUpdatePercent(0);
 
             WebClient client = new WebClient();
@@ -3726,7 +3727,7 @@ namespace AdbTools.Windows
             client.DownloadProgressChanged += (s, e) =>
             {
                 updateDownloadPercent = e.ProgressPercentage;
-                updateVersion.ToolTip = "正在下载更新… " + e.ProgressPercentage + "%";
+                updateVersion.ToolTip = L.Get("S2457") + " " + e.ProgressPercentage + "%";
                 ShowUpdatePercent(e.ProgressPercentage);
             };
 
@@ -3734,14 +3735,14 @@ namespace AdbTools.Windows
             {
                 client.Dispose();
                 updateDownloading = false;
-                updateVersion.ToolTip = "发现新版本，点击更新";
+                updateVersion.ToolTip = L.Get("S2455");
                 HideUpdatePercent();
 
                 if (e.Error != null)
                 {
                     // 失败时删掉半截安装包，不等下次启动才清
                     try { if (File.Exists(targetPath)) File.Delete(targetPath); } catch { }
-                    Dialogs.Show("下载更新失败：" + e.Error.Message, "错误", MessageBoxImage.Error, this);
+                    Dialogs.Show(L.Get("S2458") + e.Error.Message, L.Get("S0992"), MessageBoxImage.Error, this);
                     return;
                 }
 
@@ -3761,7 +3762,7 @@ namespace AdbTools.Windows
                 {
                     // 安装器没能启动，下载的安装包留着也没用，顺手清掉
                     try { if (File.Exists(targetPath)) File.Delete(targetPath); } catch { }
-                    Dialogs.Show("启动安装程序失败：" + ex.Message, "错误", MessageBoxImage.Error, this);
+                    Dialogs.Show(L.Get("S2459") + ex.Message, L.Get("S0992"), MessageBoxImage.Error, this);
                     return;
                 }
 
@@ -3780,7 +3781,7 @@ namespace AdbTools.Windows
                 updateVersion.ToolTip = null;
                 HideUpdatePercent();
                 try { if (File.Exists(targetPath)) File.Delete(targetPath); } catch { }
-                Dialogs.Show("下载更新失败：" + ex.Message, "错误", MessageBoxImage.Error, this);
+                Dialogs.Show(L.Get("S2458") + ex.Message, L.Get("S0992"), MessageBoxImage.Error, this);
             }
         }
 
@@ -3980,7 +3981,7 @@ namespace AdbTools.Windows
         private void UpdateUpdateSourceUi()
         {
             bool github = Globals.AppSettings.IS_GITHUB_UPDATE_SOURCE;
-            updateSourceMenuText.Text = github ? "更新源：GitHub" : "更新源：Gitea";
+            updateSourceMenuText.Text = github ? L.Get("S2460") : L.Get("S2461");
             MenuIcon.SetChecked(updateSourceGiteaItem, !github);
             MenuIcon.SetChecked(updateSourceGithubItem, github);
         }
@@ -4048,9 +4049,9 @@ namespace AdbTools.Windows
             if (!toTray && AutoStartManager.GetMode() == AutoStartMode.Silent)
             {
                 // 兜底：静默启动下该按钮已禁用，这里防止状态刚变化时仍能点进来
-                Dialogs.Show("已开启静默启动：程序需要在开机后常驻托盘。\r\n" +
-                    "请先在「开机自启」里改为不自动启动或正常启动，再选择直接退出。",
-                    "关闭方式不可修改", MessageBoxImage.Information, this, topmostWhenOwnerless: true);
+                Dialogs.Show(L.Get("S2462") +
+                    L.Get("S2463"),
+                    L.Get("S2464"), MessageBoxImage.Information, this, topmostWhenOwnerless: true);
                 UpdateExitModeUi();
                 return;
             }
@@ -4084,7 +4085,7 @@ namespace AdbTools.Windows
             if (!AutoStartManager.SetMode(mode, out string error))
             {
                 // 写注册表失败（组策略禁用启动项 / 安全软件拦截）：明确告知，避免用户以为已生效
-                Dialogs.Show("开机启动设置失败：" + error, "设置未生效",
+                Dialogs.Show(L.Get("S2465") + error, L.Get("S2466"),
                     MessageBoxImage.Warning, this, topmostWhenOwnerless: true);
                 UpdateAutoStartUi();
                 return;
@@ -4103,7 +4104,7 @@ namespace AdbTools.Windows
 
             if (exitModeChanged)
             {
-                App.Notify("已开启静默启动，关闭方式已自动改为“最小化到托盘”。");
+                App.Notify(L.Get("S2467"));
             }
         }
 
@@ -4158,8 +4159,8 @@ namespace AdbTools.Windows
             // 禁用的选项要能说明原因（ToolTipService.ShowOnDisabled 已在 XAML 打开）
             exitDirectItem.IsEnabled = !silentAutoStart;
             exitDirectItem.ToolTip = silentAutoStart
-                ? "已开启静默启动，程序需要常驻托盘。\r\n请先在「开机自启」里改为不自动启动或正常启动，再选择直接退出。"
-                : "点窗口的 × 时先确认，然后关闭所有窗口并退出程序。";
+                ? L.Get("S2468")
+                : L.Get("S0520");
         }
 
         /// <summary>标题栏置顶按钮：点一次切换一次，并立即写入配置</summary>
@@ -4175,8 +4176,8 @@ namespace AdbTools.Windows
         {
             windowTopmostButton.Tag = this.Topmost ? "on" : "off";
             windowTopmostButton.ToolTip = this.Topmost
-                ? "窗口已置顶，始终显示在最前。点击取消置顶。"
-                : "窗口未置顶，点击让窗口始终显示在最前。";
+                ? L.Get("S2469")
+                : L.Get("S2470");
         }
 
         /// <summary>当前展开的二级菜单及其对应的主菜单项</summary>
@@ -4257,6 +4258,51 @@ namespace AdbTools.Windows
             }
         }
 
+        /// <summary>鼠标进入「语言」：展开简/繁/英二级菜单</summary>
+        private void languageBtn_MouseEnter(object sender, MouseEventArgs e)
+        {
+            UpdateLanguageUi();
+            ShowOptionColumn(languageColumn, languageBtn);
+        }
+
+        /// <summary>选择界面语言，即时刷新资源并写入配置</summary>
+        private void language_Click(object sender, RoutedEventArgs e)
+        {
+            Button item = sender as Button;
+            if (item == null || item.Tag == null) return;
+
+            string code = item.Tag.ToString();
+            if (code != LocalizationManager.Auto
+                && code != LocalizationManager.ZhCn
+                && code != LocalizationManager.ZhTw
+                && code != LocalizationManager.EnUs) return;
+
+            LocalizationManager.SetLanguage(code);
+            UpdateLanguageUi();
+
+            HideOptionColumns();
+            setup_popup.IsOpen = false;
+
+            if (Dialogs.Confirm(L.Get("S2583"), L.Get("S0001"), this, L.Get("S2584"),
+                cancelText: L.Get("S2586")))
+            {
+                App.RestartApplication();
+            }
+        }
+
+        /// <summary>同步语言二级菜单的对号：当前选择打勾（单选）</summary>
+        private void UpdateLanguageUi()
+        {
+            if (languagePanel == null) return;
+            foreach (UIElement child in languagePanel.Children)
+            {
+                Button item = child as Button;
+                if (item == null || item.Tag == null) continue;
+                MenuIcon.SetChecked(item, string.Equals(item.Tag.ToString(), LocalizationManager.LanguageCode,
+                    StringComparison.OrdinalIgnoreCase));
+            }
+        }
+
         /// <summary>鼠标进入已展开的二级菜单：取消收起</summary>
         private void optionColumn_MouseEnter(object sender, MouseEventArgs e)
         {
@@ -4280,6 +4326,7 @@ namespace AdbTools.Windows
             if (exitColumn != column) exitColumn.Visibility = Visibility.Collapsed;
             if (autoStartColumn != column) autoStartColumn.Visibility = Visibility.Collapsed;
             if (cacheRetentionColumn != column) cacheRetentionColumn.Visibility = Visibility.Collapsed;
+            if (languageColumn != column) languageColumn.Visibility = Visibility.Collapsed;
 
             AlignOptionColumn(column, anchor);
             column.Visibility = Visibility.Visible;
@@ -4323,6 +4370,7 @@ namespace AdbTools.Windows
             exitColumn.Visibility = Visibility.Collapsed;
             autoStartColumn.Visibility = Visibility.Collapsed;
             cacheRetentionColumn.Visibility = Visibility.Collapsed;
+            languageColumn.Visibility = Visibility.Collapsed;
             _activeOptionColumn = null;
             _activeOptionAnchor = null;
         }
@@ -4526,7 +4574,7 @@ namespace AdbTools.Windows
                     ResetAllDragOverlays();
 
                     var result = ApkDropHelper.Analyze(
-                        files, maxFileCount, null, 0, Globals.DropLimits.MaxApkCount, false, "安装列表", null);
+                        files, maxFileCount, null, 0, Globals.DropLimits.MaxApkCount, false, L.Get("S2471"), null);
                     lastDropKey = key;
                     lastDropValid = result.Valid;
                     lastDropHint = result.HintText;

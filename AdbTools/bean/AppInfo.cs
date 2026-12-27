@@ -226,7 +226,7 @@ namespace AdbTools.bean
 
         public string TypeText
         {
-            get { return IsSystem ? "系统" : "第三方"; }
+            get { return IsSystem ? L.Get("S0956") : L.Get("S0957"); }
         }
 
         /// <summary>系统服务：系统应用里无桌面入口、常驻（persistent）或位于 priv-app 的包，由解析结果异步回填。</summary>
@@ -307,8 +307,8 @@ namespace AdbTools.bean
         {
             get
             {
-                if (_isUninstalled) return "已卸载";
-                return _isDisabled ? "已停用" : "已启用";
+                if (_isUninstalled) return L.Get("S0958");
+                return _isDisabled ? L.Get("S0959") : L.Get("S0960");
             }
         }
 
@@ -316,8 +316,8 @@ namespace AdbTools.bean
         {
             get
             {
-                if (_isUninstalled) return "恢复";
-                return _isDisabled ? "启用" : "停用";
+                if (_isUninstalled) return L.Get("S0961");
+                return _isDisabled ? L.Get("S0274") : L.Get("S0272");
             }
         }
 

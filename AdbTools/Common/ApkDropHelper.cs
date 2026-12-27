@@ -119,7 +119,7 @@ namespace AdbTools.Common
 
             if (locked)
             {
-                result.HintText = "正在安装，暂不能添加 APK";
+                result.HintText = L.Get("S0996");
                 showHint?.Invoke(result.HintText, false);
                 return result;
             }
@@ -134,17 +134,17 @@ namespace AdbTools.Common
             bool listFull = listLimit > 0 && currentItemCount >= listLimit;
             result.Valid = !listFull && result.NewCount > 0;
 
-            string duplicateHint = result.DuplicateCount > 0 ? "，" + result.DuplicateCount + " 个已添加过" : string.Empty;
-            string scannedHint = exceededMax ? "（仅扫描前 " + fileLimit + " 个文件）" : string.Empty;
+            string duplicateHint = result.DuplicateCount > 0 ? "，" + result.DuplicateCount + " " + L.Get("S0997") : string.Empty;
+            string scannedHint = exceededMax ? L.Get("S0998") + " " + fileLimit + " " + L.Get("S0999") : string.Empty;
             result.HintText = listFull
-                ? "列表已满（" + listLimit + " 个 APK），请先移除部分"
+                ? L.Get("S1000") + listLimit + " " + L.Get("S1001")
                 : result.NewCount > 0
-                    ? "松手添加 " + result.NewCount + " 个 APK 到" + targetName + duplicateHint + scannedHint
+                    ? L.Get("S1002") + " " + result.NewCount + " " + L.Get("S1003") + targetName + duplicateHint + scannedHint
                     : result.DuplicateCount > 0
-                        ? result.DuplicateCount + " 个 APK 已添加过" + scannedHint
+                        ? result.DuplicateCount + " " + L.Get("S1004") + scannedHint
                         : exceededMax
-                            ? "仅扫描前 " + fileLimit + " 个文件，未发现 APK"
-                            : "未检测到有效的 APK 文件!";
+                            ? L.Get("S1005") + " " + fileLimit + " " + L.Get("S1006")
+                            : L.Get("S1007");
 
             showHint?.Invoke(result.HintText, result.Valid);
             return result;

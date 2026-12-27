@@ -134,7 +134,7 @@ namespace AdbTools.RemoteControl
             Guid iid = IID_IMFTransform;
             object obj;
             int hr = CoCreateInstance(ref clsid, IntPtr.Zero, CLSCTX_INPROC_SERVER, ref iid, out obj);
-            Check(hr, "创建 H.264 解码器");
+            Check(hr, L.Get("S0773"));
 
             var transform = (IMFTransform)obj;
             try

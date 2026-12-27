@@ -5,7 +5,7 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:customcontrol="clr-namespace:AdbTools.CustomControl"
         mc:Ignorable="d"
-        Title="设备日志" Height="752" Width="1100" MinHeight="552" MinWidth="940"
+        Title="{DynamicResource S0425}" Height="752" Width="1200" MinHeight="552" MinWidth="1020"
         WindowStartupLocation="CenterScreen" Background="Transparent" FontSize="13"
         WindowStyle="None" AllowsTransparency="True" ResizeMode="CanResize"
         UseLayoutRounding="True" SnapsToDevicePixels="True"
@@ -248,23 +248,23 @@
                         </Border>
                     </Grid>
                     <StackPanel Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center">
-                        <TextBlock Style="{StaticResource TitleBarTextStyle}" Text="设备日志"/>
+                        <TextBlock Style="{StaticResource TitleBarTextStyle}" Text="{DynamicResource S0425}"/>
                         <TextBlock x:Name="deviceText" Style="{StaticResource TitleBarSubTextStyle}"
                                    ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
                     </StackPanel>
                 </Grid>
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Button x:Name="windowMinButton" Style="{StaticResource WindowMinButton}" ToolTip="最小化">
+                    <Button x:Name="windowMinButton" Style="{StaticResource WindowMinButton}" ToolTip="{DynamicResource S0021}">
                         <Path Style="{StaticResource WindowIconMinimize}"/>
                     </Button>
-                    <Button x:Name="windowMaxButton" Style="{StaticResource WindowMaxButton}" Margin="2,0,0,0" ToolTip="最大化">
+                    <Button x:Name="windowMaxButton" Style="{StaticResource WindowMaxButton}" Margin="2,0,0,0" ToolTip="{DynamicResource S0022}">
                         <Grid Width="12" Height="12">
                             <Path x:Name="maximizeIcon" Style="{StaticResource WindowIconMaximize}"/>
                             <Path x:Name="restoreIcon" Style="{StaticResource WindowIconRestore}" Visibility="Collapsed"/>
                         </Grid>
                     </Button>
                     <Button x:Name="windowCloseButton" Style="{StaticResource WindowCloseButton}"
-                            Margin="2,0,0,0" ToolTip="关闭">
+                            Margin="2,0,0,0" ToolTip="{DynamicResource S0023}">
                         <Path Style="{StaticResource WindowIconClose}"/>
                     </Button>
                 </StackPanel>
@@ -291,17 +291,18 @@
                 </Grid.ColumnDefinitions>
 
                 <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock Text="缓冲" Style="{StaticResource FieldLabel}"/>
-                    <ComboBox x:Name="bufferBox" Width="132" Height="28" Margin="0,0,16,0"
-                              IsEditable="False" ToolTipService.ShowDuration="20000"
+                    <TextBlock Text="{DynamicResource S0426}" Style="{StaticResource FieldLabel}"/>
+                    <ComboBox x:Name="bufferBox" Width="180" Height="28" Margin="0,0,16,0"
+                              Style="{StaticResource UserComboBox}" IsEditable="False"
+                              ToolTipService.ShowDuration="20000"
                               SelectionChanged="Buffer_SelectionChanged"/>
                 </StackPanel>
 
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock Text="应用" Style="{StaticResource FieldLabel}"/>
+                    <TextBlock Text="{DynamicResource S0427}" Style="{StaticResource FieldLabel}"/>
                     <!-- 输入框和候选列表分开：ComboBox 的可编辑模式在候选项变化时会重写自己的文本框，
                          光标会被顶回开头、输入也被打断，这里用独立 TextBox + Popup 列表，输入期间不碰它 -->
-                    <Grid Width="264" Height="28" Margin="0,0,16,0">
+                    <Grid Width="180" Height="28" Margin="0,0,16,0">
                         <TextBox x:Name="processInput" Style="{StaticResource UserTextBox}"
                                  Height="28" Padding="8,0" VerticalContentAlignment="Center"
                                  ToolTipService.ShowDuration="20000"
@@ -313,9 +314,10 @@
                 </StackPanel>
 
                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock Text="级别" Style="{StaticResource FieldLabel}"/>
-                    <ComboBox x:Name="levelBox" Width="132" Height="28" Margin="0,0,16,0"
-                              IsEditable="False" ToolTipService.ShowDuration="20000"
+                    <TextBlock Text="{DynamicResource S0428}" Style="{StaticResource FieldLabel}"/>
+                    <ComboBox x:Name="levelBox" Width="180" Height="28" Margin="0,0,16,0"
+                              Style="{StaticResource UserComboBox}" IsEditable="False"
+                              ToolTipService.ShowDuration="20000"
                               SelectionChanged="Level_SelectionChanged"/>
                 </StackPanel>
 
@@ -326,17 +328,17 @@
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
 
-                    <TextBlock Text="过滤" Style="{StaticResource FieldLabel}"/>
+                    <TextBlock Text="{DynamicResource S0429}" Style="{StaticResource FieldLabel}"/>
                     <TextBox x:Name="filterBox" Grid.Column="1" Height="26"
                              HorizontalAlignment="Stretch" Margin="0,0,6,0"
                              VerticalContentAlignment="Center" Style="{StaticResource SearchBox}"
                              TextChanged="Filter_TextChanged"
-                             ToolTip="按关键字过滤（不区分大小写）：空格分隔多个关键字时需全部命中；勾选右侧「正则」后按正则表达式匹配"/>
+                             ToolTip="{DynamicResource S0430}"/>
                     <!-- 正则开关紧贴过滤框，一眼能看出它管的就是这个输入框 -->
-                    <CheckBox x:Name="regexBox" Grid.Column="2" Content="正则"
+                    <CheckBox x:Name="regexBox" Grid.Column="2" Content="{DynamicResource S0431}"
                               FontSize="12.5" Foreground="#FF1F2937"
                               VerticalAlignment="Center" Margin="0,0,2,0" Padding="2,2"
-                              ToolTip="把左边的过滤框内容当作正则表达式，支持 .*、\b、[0-9]+ 等写法；取消后按空格分隔的多个关键字过滤"
+                              ToolTip="{DynamicResource S0432}"
                               Checked="Regex_Changed" Unchecked="Regex_Changed"/>
                 </Grid>
             </Grid>
@@ -390,25 +392,25 @@
             <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,10,0">
                 <Ellipse x:Name="statusDot" Width="7" Height="7" Fill="#FF34C38F"
                          VerticalAlignment="Center" Margin="0,1,6,0"/>
-                <TextBlock x:Name="statusText" Foreground="#FF4B5563" FontSize="13"
-                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                <TextBlock TextWrapping="Wrap" x:Name="statusText" Foreground="#FF4B5563" FontSize="13"
+                           VerticalAlignment="Center"/>
             </StackPanel>
 
             <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                <CheckBox x:Name="autoScrollBox" Content="自动滚动" IsChecked="True"
+                <CheckBox x:Name="autoScrollBox" Content="{DynamicResource S0433}" IsChecked="True"
                           Checked="AutoScroll_Changed" Unchecked="AutoScroll_Changed"
                           FontSize="13" Foreground="#FF1F2937"
                           VerticalAlignment="Center" Margin="0,0,8,0" Padding="2,3"/>
-                <CheckBox x:Name="autoWrapBox" Content="自动换行"
+                <CheckBox x:Name="autoWrapBox" Content="{DynamicResource S0434}"
                           FontSize="13" Foreground="#FF1F2937"
                           VerticalAlignment="Center" Margin="0,0,8,0" Padding="2,3"
-                          ToolTip="长日志按窗口宽度自动换行，不再出现横向滚动条"
+                          ToolTip="{DynamicResource S0435}"
                           Checked="AutoWrap_Changed" Unchecked="AutoWrap_Changed"/>
-                <Button x:Name="pauseButton" Content="暂停" Style="{StaticResource WarnButton}" Click="Pause_Click"/>
-                <Button Content="清空" Style="{StaticResource DangerButton}" Click="Clear_Click"/>
-                <Button Content="导出" Style="{StaticResource ExportButton}" Click="Export_Click"
-                        ToolTip="把当前显示的行导出到指定位置，只含日志正文"/>
-                <Button Content="重连" Style="{StaticResource SuccessButton}" Click="Restart_Click"/>
+                <Button x:Name="pauseButton" Content="{DynamicResource S0436}" Style="{StaticResource WarnButton}" Click="Pause_Click"/>
+                <Button Content="{DynamicResource S0236}" Style="{StaticResource DangerButton}" Click="Clear_Click"/>
+                <Button Content="{DynamicResource S0422}" Style="{StaticResource ExportButton}" Click="Export_Click"
+                        ToolTip="{DynamicResource S0437}"/>
+                <Button Content="{DynamicResource S0438}" Style="{StaticResource SuccessButton}" Click="Restart_Click"/>
             </StackPanel>
         </Grid>
         </Grid>

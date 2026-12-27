@@ -20,7 +20,7 @@ namespace AdbTools
         /// 找不到可用宿主窗口时是否置顶。程序收在托盘、没有任何窗口可见时，
         /// 提示窗口需要置顶才不会被其它程序盖住。
         /// </param>
-        public static void Show(string text, string caption = "提示",
+        public static void Show(string text, string caption = null,
             MessageBoxImage icon = MessageBoxImage.None, Window owner = null,
             bool topmostWhenOwnerless = false)
         {
@@ -33,14 +33,15 @@ namespace AdbTools
         /// <param name="buildContent">拼装正文 Inlines 的回调</param>
         /// <param name="plainText">纯文本版本，用于复制与自绘失败时回退系统对话框</param>
         public static void Show(Action<InlineCollection> buildContent, string plainText,
-            string caption = "提示", MessageBoxImage icon = MessageBoxImage.None,
+            string caption = null, MessageBoxImage icon = MessageBoxImage.None,
             Window owner = null, bool topmostWhenOwnerless = false)
         {
+            caption = caption ?? L.Get("S0007");
             Window host = ResolveOwner(owner);
             try
             {
                 MessageDialog dialog = Create(buildContent, plainText, caption, icon, false,
-                    "确定", "取消", false, host, topmostWhenOwnerless);
+                    L.Get("S0010"), L.Get("S0009"), false, host, topmostWhenOwnerless);
                 dialog.ShowDialog();
             }
             catch (Exception ex)
@@ -56,26 +57,29 @@ namespace AdbTools
         /// <param name="confirmText">主按钮文案，按动作定制，如“删除”“清空”“卸载”</param>
         /// <param name="danger">危险操作：主按钮显示红色</param>
         /// <returns>点主按钮返回 true，其余情况返回 false</returns>
-        public static bool Confirm(string text, string caption = "确认", Window owner = null,
-            string confirmText = "确定", bool danger = false,
-            MessageBoxImage icon = MessageBoxImage.None)
+        public static bool Confirm(string text, string caption = null, Window owner = null,
+            string confirmText = null, bool danger = false,
+            MessageBoxImage icon = MessageBoxImage.None, string cancelText = null)
         {
-            return Confirm(null, text, caption, owner, confirmText, danger, icon);
+            return Confirm(null, text, caption, owner, confirmText, danger, icon, cancelText);
         }
 
         /// <summary>
         /// 富文本确认框：正文可拼装彩色 Run 与链接，其余行为与纯文本确认框一致。
         /// </summary>
         public static bool Confirm(Action<InlineCollection> buildContent, string plainText,
-            string caption = "确认", Window owner = null,
-            string confirmText = "确定", bool danger = false,
-            MessageBoxImage icon = MessageBoxImage.None)
+            string caption = null, Window owner = null,
+            string confirmText = null, bool danger = false,
+            MessageBoxImage icon = MessageBoxImage.None, string cancelText = null)
         {
+            caption = caption ?? L.Get("S0658");
+            confirmText = confirmText ?? L.Get("S0010");
+            cancelText = cancelText ?? L.Get("S0009");
             Window host = ResolveOwner(owner);
             try
             {
                 MessageDialog dialog = Create(buildContent, plainText, caption, icon, true,
-                    confirmText, "取消", danger, host, false);
+                    confirmText, cancelText, danger, host, false);
                 return dialog.ShowDialog() == true;
             }
             catch (Exception ex)

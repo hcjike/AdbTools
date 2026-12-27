@@ -5,8 +5,8 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         mc:Ignorable="d"
         x:ClassModifier="internal"
-        Title="远程控制"
-        Width="532" Height="912" MinWidth="500" MinHeight="300"
+        Title="{DynamicResource S0174}"
+        Width="580" Height="912" MinWidth="500" MinHeight="300"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent" ResizeMode="CanResize"
         WindowStartupLocation="CenterScreen"
         Loaded="Window_Loaded"
@@ -15,13 +15,47 @@
         PreviewKeyDown="Window_PreviewKeyDown"
         PreviewMouseWheel="RemoteScreen_PreviewMouseWheel">
     <Window.Resources>
+        <!-- 下拉项内容：清晰度图标 + 档位名称，完整显示、必要时换行（图标几何由多个 Path 共用） -->
+        <DataTemplate x:Key="ResolutionItemTemplate">
+            <Grid Margin="0,1">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <Path Grid.Column="0" Data="{Binding Icon}" Width="14" Height="14" Margin="1,0,7,0"
+                      Stretch="Uniform" Stroke="#FFF2F2F2" StrokeThickness="1.5" Fill="Transparent"
+                      StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                      VerticalAlignment="Center" />
+                <TextBlock Grid.Column="1" Text="{Binding Name}" Foreground="#FFF2F2F2" FontSize="12"
+                           VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="220"
+                           ToolTip="{Binding Tip}" />
+            </Grid>
+        </DataTemplate>
+
+        <!-- 选中框内容：图标 + 单行省略号；Grid 星号列提供确定宽度约束，TextTrimming 才能生效 -->
+        <DataTemplate x:Key="ResolutionSelectionTemplate">
+            <Grid Margin="0,1">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <Path Grid.Column="0" Data="{Binding Icon}" Width="14" Height="14" Margin="1,0,7,0"
+                      Stretch="Uniform" Stroke="#FFF2F2F2" StrokeThickness="1.5" Fill="Transparent"
+                      StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                      VerticalAlignment="Center" />
+                <TextBlock Grid.Column="1" Text="{Binding Name}" Foreground="#FFF2F2F2" FontSize="12"
+                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"
+                           ToolTip="{Binding Tip}" />
+            </Grid>
+        </DataTemplate>
+
         <!-- 分辨率下拉框的深色模板：扁平圆角、自绘箭头，与远程控制窗口配色一致 -->
         <ControlTemplate x:Key="ResolutionComboTemplate" TargetType="ComboBox">
             <Grid>
                 <ToggleButton x:Name="Toggle" Focusable="False" ClickMode="Press"
                               Foreground="#FFF2F2F2" FontSize="12"
                               Content="{TemplateBinding SelectionBoxItem}"
-                              ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
+                              ContentTemplate="{StaticResource ResolutionSelectionTemplate}"
                               IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}">
                     <ToggleButton.Template>
                         <ControlTemplate TargetType="ToggleButton">
@@ -33,7 +67,7 @@
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <ContentPresenter Grid.Column="0" Margin="8,0,4,0"
-                                                      VerticalAlignment="Center" HorizontalAlignment="Left" />
+                                                      VerticalAlignment="Center" HorizontalAlignment="Stretch" />
                                     <Path Grid.Column="1" Margin="0,0,8,0" VerticalAlignment="Center"
                                           Data="M0,0 L8,0 L4,5 Z" Fill="#FFB9B9C2" />
                                 </Grid>
@@ -56,18 +90,6 @@
                 </Popup>
             </Grid>
         </ControlTemplate>
-
-        <!-- 下拉项内容：清晰度图标 + 档位名称（图标几何由多个 Path 共用） -->
-        <DataTemplate x:Key="ResolutionItemTemplate">
-            <StackPanel Orientation="Horizontal" Margin="0,1">
-                <Path Data="{Binding Icon}" Width="14" Height="14" Margin="1,0,7,0"
-                      Stretch="Uniform" Stroke="#FFF2F2F2" StrokeThickness="1.5" Fill="Transparent"
-                      StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
-                      VerticalAlignment="Center" />
-                <TextBlock Text="{Binding Name}" Foreground="#FFF2F2F2" FontSize="12"
-                           VerticalAlignment="Center" />
-            </StackPanel>
-        </DataTemplate>
 
         <!-- 下拉项样式：深色底、白字，悬停浅灰、选中蓝色，悬停显示该档位的说明 -->
         <Style x:Key="ResolutionComboItemStyle" TargetType="ComboBoxItem">
@@ -402,7 +424,7 @@
                         Margin="0,0,6,0" Style="{StaticResource ToolIconButtonStyle}"
                         UseLayoutRounding="True" SnapsToDevicePixels="True" Focusable="False"
                         Click="ClipboardMenu_Click"
-                        ToolTip="剪贴板：发送电脑剪贴板，或同步设备剪贴板到电脑">
+                        ToolTip="{DynamicResource S0175}">
                     <Viewbox Width="16" Height="16" Stretch="Uniform"
                              HorizontalAlignment="Center" VerticalAlignment="Center">
                         <Grid Width="24" Height="24">
@@ -429,7 +451,7 @@
                         Margin="0,0,6,0" Style="{StaticResource ToolIconButtonStyle}"
                         UseLayoutRounding="True" SnapsToDevicePixels="True" Focusable="False"
                         Click="ScreenshotMenu_Click"
-                        ToolTip="截屏：保存 PNG，或同时复制到剪贴板">
+                        ToolTip="{DynamicResource S0176}">
                     <!-- 16x16 与 30x22（含 1px 边框）配对：(28-16)/2=6、(20-16)/2=2，都是整数，避免半像素偏移 -->
                     <Viewbox Width="16" Height="16" Stretch="Uniform"
                              HorizontalAlignment="Center" VerticalAlignment="Center">
@@ -456,7 +478,7 @@
                         Margin="0,0,6,0" Style="{StaticResource RecordButtonStyle}"
                         UseLayoutRounding="True" SnapsToDevicePixels="True"
                         Click="Record_Click"
-                        ToolTip="录制画面（分辨率跟随当前档位）">
+                        ToolTip="{DynamicResource S0177}">
                     <Viewbox Width="16" Height="16" Stretch="Uniform"
                              HorizontalAlignment="Center" VerticalAlignment="Center">
                         <Grid Width="24" Height="24">
@@ -480,28 +502,28 @@
                 <Button x:Name="_pixelFitButton" Content="1:1" Width="36" Height="22"
                         Margin="0,0,6,0" Style="{StaticResource ToolIconButtonStyle}"
                         Click="PixelFit_Click"
-                        ToolTip="按画面像素调整窗口大小（1:1 显示）" />
+                        ToolTip="{DynamicResource S0178}" />
                 <ComboBox x:Name="_resolutionBox"
                           Width="132" Height="22"
                           VerticalAlignment="Center" Foreground="White" Cursor="Hand"
                           FocusVisualStyle="{x:Null}"
-                          ToolTip="采集分辨率"
+                          ToolTip="{DynamicResource S0179}"
                           Template="{StaticResource ResolutionComboTemplate}"
                           ItemTemplate="{StaticResource ResolutionItemTemplate}"
                           ItemContainerStyle="{StaticResource ResolutionComboItemStyle}" />
                 <Border Width="1" Height="16" Background="#FF3F3F46" Margin="10,0,6,0"
                         VerticalAlignment="Center"/>
                 <!-- 三个窗口按钮与其他窗口共用同一套图标几何（见 ControlStyle.xaml 的 WindowIcon*） -->
-                <Button x:Name="windowMinButton" Style="{StaticResource DarkWindowButton}" ToolTip="最小化">
+                <Button x:Name="windowMinButton" Style="{StaticResource DarkWindowButton}" ToolTip="{DynamicResource S0021}">
                     <Path Style="{StaticResource WindowIconMinimize}"/>
                 </Button>
-                <Button x:Name="windowMaxButton" Style="{StaticResource DarkWindowButton}" ToolTip="最大化">
+                <Button x:Name="windowMaxButton" Style="{StaticResource DarkWindowButton}" ToolTip="{DynamicResource S0022}">
                     <Grid Width="12" Height="12">
                         <Path x:Name="maximizeIcon" Style="{StaticResource WindowIconMaximize}"/>
                         <Path x:Name="restoreIcon" Style="{StaticResource WindowIconRestore}" Visibility="Collapsed"/>
                     </Grid>
                 </Button>
-                <Button x:Name="windowCloseButton" Style="{StaticResource DarkWindowCloseButton}" ToolTip="关闭">
+                <Button x:Name="windowCloseButton" Style="{StaticResource DarkWindowCloseButton}" ToolTip="{DynamicResource S0023}">
                     <Path Style="{StaticResource WindowIconClose}"/>
                 </Button>
             </StackPanel>
@@ -517,16 +539,16 @@
                     <Button x:Name="_shotRow" Style="{StaticResource TopMenuRowStyle}"
                             Click="ScreenshotRow_Click">
                         <StackPanel>
-                            <TextBlock Text="截屏" Foreground="#FFF2F2F2" FontSize="12" />
-                            <TextBlock Text="按设备原始分辨率保存 PNG" Foreground="#FF9CA3AF"
+                            <TextBlock Text="{DynamicResource S0180}" Foreground="#FFF2F2F2" FontSize="12" />
+                            <TextBlock Text="{DynamicResource S0181}" Foreground="#FF9CA3AF"
                                        FontSize="11" Margin="0,2,0,0" />
                         </StackPanel>
                     </Button>
                     <Button x:Name="_shotClipboardRow" Style="{StaticResource TopMenuRowStyle}"
                             Click="ScreenshotToClipboardRow_Click">
                         <StackPanel>
-                            <TextBlock Text="截屏并复制到剪贴板" Foreground="#FFF2F2F2" FontSize="12" />
-                            <TextBlock Text="文件仍会保存一份，同时把图片放进剪贴板" Foreground="#FF9CA3AF"
+                            <TextBlock Text="{DynamicResource S0182}" Foreground="#FFF2F2F2" FontSize="12" />
+                            <TextBlock Text="{DynamicResource S0183}" Foreground="#FF9CA3AF"
                                        FontSize="11" Margin="0,2,0,0" />
                         </StackPanel>
                     </Button>
@@ -544,15 +566,15 @@
                     <Button x:Name="_clipboardSendRow" Style="{StaticResource TopMenuRowStyle}"
                             Click="ClipboardSendRow_Click">
                         <StackPanel>
-                            <TextBlock Text="发送电脑剪贴板到设备" Foreground="#FFF2F2F2" FontSize="12" />
-                            <TextBlock Text="通过设备剪贴板粘贴到当前光标，等同按 Ctrl+V" Foreground="#FF9CA3AF"
+                            <TextBlock Text="{DynamicResource S0184}" Foreground="#FFF2F2F2" FontSize="12" />
+                            <TextBlock Text="{DynamicResource S0185}" Foreground="#FF9CA3AF"
                                        FontSize="11" Margin="0,2,0,0" />
                         </StackPanel>
                     </Button>
                     <ToggleButton x:Name="_clipboardSyncToggle" Style="{StaticResource TopMenuToggleStyle}"
                                   Click="ClipboardSyncToggle_Click">
                         <StackPanel>
-                            <TextBlock Text="设备剪贴板同步到电脑" Foreground="#FFF2F2F2" FontSize="12" />
+                            <TextBlock Text="{DynamicResource S0186}" Foreground="#FFF2F2F2" FontSize="12" />
                             <TextBlock x:Name="_clipboardSyncHintText" Foreground="#FF9CA3AF"
                                        FontSize="11" Margin="0,2,0,0" TextWrapping="Wrap" />
                         </StackPanel>
@@ -592,7 +614,7 @@
                  只显示简化的阶段文案，不把 scrcpy/adb 的详细日志刷到画面上 -->
             <Border x:Name="_startupPanel" Style="{StaticResource StartupPanelStyle}">
                 <StackPanel>
-                    <TextBlock x:Name="_startupTitle" Text="正在连接设备"
+                    <TextBlock x:Name="_startupTitle" Text="{DynamicResource S0187}"
                                Foreground="#FFF2F2F2" FontSize="16" FontWeight="SemiBold"
                                TextAlignment="Center" />
                     <TextBlock x:Name="_startupSteps"
@@ -613,12 +635,12 @@
                 <StackPanel>
                     <TextBlock x:Name="_toastText" Foreground="{StaticResource TipToastForeground}"
                                FontSize="12.5" FontWeight="SemiBold"
-                               TextAlignment="Center" TextWrapping="Wrap" MaxWidth="420" />
+                               TextAlignment="Center" TextWrapping="Wrap" MaxWidth="500" />
                     <!-- 可点击提示做成白底蓝字的胶囊按钮：浅色文字压在蓝底上分不出可点击，
                          按钮形状本身就是"这里能点"的信号 -->
                     <Border x:Name="_toastAction" Visibility="Collapsed" HorizontalAlignment="Center"
                             Margin="0,7,0,0" Background="White" CornerRadius="9" Padding="10,2">
-                        <TextBlock Text="打开文件所在文件夹" Foreground="#FF2A9FFF" FontSize="12"
+                        <TextBlock Text="{DynamicResource S0188}" Foreground="#FF2A9FFF" FontSize="12"
                                    FontWeight="SemiBold" TextAlignment="Center"/>
                     </Border>
                 </StackPanel>
@@ -630,7 +652,7 @@
         <StackPanel x:Name="_navBar" Grid.Row="2" Orientation="Horizontal"
                     HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,6,0,8">
             <!-- 返回（keyevent 4） -->
-            <Button Style="{StaticResource NavButtonStyle}" Tag="4" ToolTip="返回（keyevent 4）"
+            <Button Style="{StaticResource NavButtonStyle}" Tag="4" ToolTip="{DynamicResource S0189}"
                     Click="NavButton_Click">
                 <Viewbox Width="13" Height="13" Stretch="Uniform">
                     <Path Data="M15,2 L3,12 L15,22 Z" Stroke="#FFF2F2F2" StrokeThickness="2"
@@ -649,7 +671,7 @@
             </Button>
 
             <!-- 任务（keyevent 187） -->
-            <Button Style="{StaticResource NavButtonStyle}" Tag="187" ToolTip="任务（keyevent 187）"
+            <Button Style="{StaticResource NavButtonStyle}" Tag="187" ToolTip="{DynamicResource S0190}"
                     Click="NavButton_Click">
                 <Viewbox Width="13" Height="13" Stretch="Uniform">
                     <Rectangle Width="18" Height="18" RadiusX="2" RadiusY="2"
@@ -663,7 +685,7 @@
 
             <!-- 音量+ 按住持续增大（keyevent 24） -->
             <Button Style="{StaticResource NavButtonStyle}" Tag="24:repeat"
-                    ToolTip="音量+ 按住持续增大（keyevent 24）"
+                    ToolTip="{DynamicResource S0191}"
                     Click="NavButton_Click"
                     PreviewMouseLeftButtonDown="NavButton_PreviewMouseLeftButtonDown"
                     PreviewMouseLeftButtonUp="NavButton_PreviewMouseLeftButtonUp"
@@ -679,7 +701,7 @@
 
             <!-- 音量- 按住持续减小（keyevent 25） -->
             <Button Style="{StaticResource NavButtonStyle}" Tag="25:repeat"
-                    ToolTip="音量- 按住持续减小（keyevent 25）"
+                    ToolTip="{DynamicResource S0192}"
                     Click="NavButton_Click"
                     PreviewMouseLeftButtonDown="NavButton_PreviewMouseLeftButtonDown"
                     PreviewMouseLeftButtonUp="NavButton_PreviewMouseLeftButtonUp"
@@ -695,7 +717,7 @@
 
             <!-- 电源 短按亮灭屏 / 长按（松开即触发）（keyevent 26） -->
             <Button Style="{StaticResource NavButtonStyle}" Tag="26:longpress"
-                    ToolTip="电源 短按亮灭屏 / 长按（松开即触发）（keyevent 26）"
+                    ToolTip="{DynamicResource S0193}"
                     Click="NavButton_Click"
                     PreviewMouseLeftButtonDown="NavButton_PreviewMouseLeftButtonDown"
                     PreviewMouseLeftButtonUp="NavButton_PreviewMouseLeftButtonUp"

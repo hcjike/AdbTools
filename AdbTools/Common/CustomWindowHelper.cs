@@ -164,7 +164,7 @@ namespace AdbTools.Common
                 {
                     restoreIcon.Visibility = maximized ? Visibility.Visible : Visibility.Collapsed;
                 }
-                button.ToolTip = maximized ? "还原" : "最大化";
+                button.ToolTip = maximized ? L.Get("S0651") : L.Get("S0022");
             };
 
             button.Click += (s, e) => ToggleMaximize(window);

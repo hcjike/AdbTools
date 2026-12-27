@@ -29,6 +29,7 @@
     <PreBuildEvent>powershell -NoProfile -ExecutionPolicy Bypass -File "$(MSBuildThisFileDirectory)build_payload.ps1" -Configuration "$(Configuration)" -Version "$(Version)" -MSBuildPath "$(MSBuildBinPath)\MSBuild.exe" -TargetFrameworkRootPath "$(TargetFrameworkRootPath)"</PreBuildEvent>
   </PropertyGroup>
   <ItemGroup>
+    <Reference Include="System.Configuration" />
     <Reference Include="System.IO.Compression" />
     <Reference Include="System.IO.Compression.FileSystem" />
     <Reference Include="Microsoft.CSharp" />
@@ -36,10 +37,14 @@
   <ItemGroup>
     <ApplicationDefinition Include="App.xaml" />
     <Page Include="MainWindow.xaml" />
+    <Page Include="resource\Lang\Strings.zh-CN.xaml" />
+    <Page Include="resource\Lang\Strings.zh-TW.xaml" />
+    <Page Include="resource\Lang\Strings.en-US.xaml" />
     <Compile Include="App.xaml.cs" />
     <Compile Include="MainWindow.xaml.cs" />
     <Compile Include="InstallEngine.cs" />
     <Compile Include="StandardLaunch.cs" />
+    <Compile Include="Localization\InstallerLocalization.cs" />
   </ItemGroup>
   <ItemGroup>
     <!-- 主程序运行文件压缩包，编译期嵌入为资源（LogicalName 须与 InstallEngine 中读取名一致） -->

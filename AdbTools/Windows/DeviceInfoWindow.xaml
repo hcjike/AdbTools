@@ -4,18 +4,19 @@
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         mc:Ignorable="d"
-        Title="设备信息" FontSize="13" Width="792" Height="820"
-        MinWidth="660" MinHeight="660"
+        Title="{DynamicResource S0414}" FontSize="13" Width="820" Height="820"
+        MinWidth="760" MinHeight="660"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         ResizeMode="CanResize"
         WindowStartupLocation="CenterScreen" ShowInTaskbar="True"
-        UseLayoutRounding="True" Loaded="Window_Loaded" PreviewKeyDown="Window_PreviewKeyDown">
+        UseLayoutRounding="True" Loaded="Window_Loaded" PreviewKeyDown="Window_PreviewKeyDown"
+        PreviewMouseWheel="Window_PreviewMouseWheel">
 
     <Window.Resources>
         <!-- 定时刷新说明：标签和下拉框共用同一段文案，x:Shared="False" 让每处各取一份实例 -->
         <TextBlock x:Key="AutoRefreshTip" x:Shared="False"
                    MaxWidth="350" TextWrapping="Wrap" LineHeight="19" FontSize="12"
-                   Text="定时刷新间隔 3~60 秒，选「不刷新」即关闭定时刷新；所选档位保存在全局配置中，下次打开窗口沿用。&#10;定时刷新只重读会变化的数据：&#10;· 电量、电池状态 / 温度 / 电压 / 健康度&#10;· 电池电流、功耗与充电输入（设备支持时）&#10;· 内存可用、存储已占用与剩余&#10;· CPU 使用率、各核心频率与使用率&#10;· 硬件温度与温控等级&#10;· 已运行时长&#10;型号、系统版本、屏幕参数等固定信息不会重读，界面也不清空重画。"/>
+                   Text="{DynamicResource S0415}"/>
 
         <!-- 复制：靛蓝浅色，表示「导出文本」这类辅助操作 -->
         <Style x:Key="CopyButtonStyle" TargetType="{x:Type Button}">
@@ -210,7 +211,7 @@
                                     <Border x:Name="heroRootBadge" HorizontalAlignment="Right" VerticalAlignment="Top"
                                             Margin="0,-5,-5,0" Width="18" Height="18" CornerRadius="5"
                                             Background="#FFDC2626" BorderBrush="White" BorderThickness="1.5"
-                                            ToolTip="已 Root（检测到 su）" Visibility="Collapsed">
+                                            ToolTip="{DynamicResource S0416}" Visibility="Collapsed">
                                         <TextBlock Text="R" Foreground="White" FontSize="11.5" FontWeight="Bold"
                                                    HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                     </Border>
@@ -218,8 +219,8 @@
                             </Border>
                             <StackPanel Grid.Column="1" Margin="12,0,12,0" VerticalAlignment="Center">
                                 <!-- 名称保持单行，放不下时省略号收尾，悬停看完整内容 -->
-                                <TextBlock x:Name="heroTitle" FontSize="15" FontWeight="SemiBold"
-                                           Foreground="#FF111827" TextTrimming="CharacterEllipsis"
+                                <TextBlock TextWrapping="Wrap" x:Name="heroTitle" FontSize="15" FontWeight="SemiBold"
+                                           Foreground="#FF111827"
                                            ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"
                                            VerticalAlignment="Center"/>
                                 <WrapPanel x:Name="heroChips" Margin="0,6,0,0"/>
@@ -228,11 +229,11 @@
 
                         <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center"
                                     HorizontalAlignment="Right">
-                            <Button x:Name="minButton" Style="{StaticResource WindowMinButton}" ToolTip="最小化">
+                            <Button x:Name="minButton" Style="{StaticResource WindowMinButton}" ToolTip="{DynamicResource S0021}">
                                 <Path Style="{StaticResource WindowIconMinimize}"/>
                             </Button>
                             <Button x:Name="maxButton" Style="{StaticResource WindowMaxButton}" Margin="2,0,0,0"
-                                    ToolTip="最大化">
+                                    ToolTip="{DynamicResource S0022}">
                                 <Grid Width="12" Height="12">
                                     <Path x:Name="maximizeIcon" Style="{StaticResource WindowIconMaximize}"/>
                                     <Path x:Name="restoreIcon" Style="{StaticResource WindowIconRestore}"
@@ -240,7 +241,7 @@
                                 </Grid>
                             </Button>
                             <Button x:Name="closeButton" Style="{StaticResource WindowCloseButton}" Margin="2,0,0,0"
-                                    ToolTip="关闭" Click="closeButton_Click">
+                                    ToolTip="{DynamicResource S0023}" Click="closeButton_Click">
                                 <Path Style="{StaticResource WindowIconClose}"/>
                             </Button>
                         </StackPanel>
@@ -321,41 +322,44 @@
                         <!-- 定时刷新：只覆盖会变化的统计信息，不重画界面；第一项表示关闭 -->
                         <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center"
                                     Margin="0,0,10,0">
-                            <TextBlock Text="定时刷新" FontSize="12.5" FontWeight="SemiBold"
+                            <TextBlock Text="{DynamicResource S0417}" FontSize="12.5" FontWeight="SemiBold"
                                        Foreground="#FF1F2937"
                                        VerticalAlignment="Center" Margin="0,0,6,0"
                                        ToolTip="{StaticResource AutoRefreshTip}"
                                        ToolTipService.InitialShowDelay="300"
                                        ToolTipService.ShowDuration="20000"/>
-                            <ComboBox x:Name="autoRefreshBox" Width="96" Height="30" IsEditable="False"
+                            <ComboBox x:Name="autoRefreshBox" Width="140" Height="30" IsEditable="False"
+                                      Style="{StaticResource UserComboBox}"
                                       FontSize="12.5" Foreground="#FF1F2937"
                                       ToolTip="{StaticResource AutoRefreshTip}"
                                       ToolTipService.InitialShowDelay="300"
                                       ToolTipService.ShowDuration="20000"
                                       SelectionChanged="autoRefreshBox_SelectionChanged">
-                                <ComboBoxItem Content="不刷新" Tag="0"/>
-                                <ComboBoxItem Content="3 秒" Tag="3" IsSelected="True"/>
-                                <ComboBoxItem Content="5 秒" Tag="5"/>
-                                <ComboBoxItem Content="10 秒" Tag="10"/>
-                                <ComboBoxItem Content="15 秒" Tag="15"/>
-                                <ComboBoxItem Content="30 秒" Tag="30"/>
-                                <ComboBoxItem Content="60 秒" Tag="60"/>
+                                <ComboBoxItem Content="{DynamicResource S0418}" Tag="0"/>
+                                <ComboBoxItem Content="{DynamicResource S0419}" Tag="3" IsSelected="True"/>
+                                <ComboBoxItem Content="{DynamicResource S0420}" Tag="5"/>
+                                <ComboBoxItem Content="{DynamicResource S0324}" Tag="10"/>
+                                <ComboBoxItem Content="{DynamicResource S0421}" Tag="15"/>
+                                <ComboBoxItem Content="{DynamicResource S0325}" Tag="30"/>
+                                <ComboBoxItem Content="{DynamicResource S0326}" Tag="60"/>
                             </ComboBox>
                         </StackPanel>
 
                         <!-- 状态位：跟随定时刷新之后，显示最近一次读取时间 / 错误 / 复制结果 -->
                         <TextBlock x:Name="statusText" Grid.Column="1" VerticalAlignment="Center"
-                                   FontSize="12" Foreground="#FF6B7280" TextTrimming="CharacterEllipsis"/>
+                                   FontSize="12" Foreground="#FF6B7280"
+                                   TextTrimming="CharacterEllipsis"
+                                   ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
 
                         <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right">
-                            <Button x:Name="exportButton" Style="{StaticResource CopyButtonStyle}" Content="导出"
-                                    Width="76" Height="32" Margin="0,0,10,0" IsEnabled="False"
-                                    ToolTip="导出为 Excel 工作簿（.xlsx），各卡片内容分别放在不同工作表" Click="exportButton_Click"/>
-                            <Button x:Name="refreshButton" Style="{StaticResource RefreshButtonStyle}" Content="刷新"
-                                    Width="76" Height="32" Margin="0,0,10,0"
-                                    ToolTip="重新读取设备信息（F5）" Click="refreshButton_Click"/>
-                            <Button x:Name="okButton" Style="{StaticResource PrimaryCloseButtonStyle}" Content="关闭"
-                                    Width="88" Height="32"
+                            <Button x:Name="exportButton" Style="{StaticResource CopyButtonStyle}" Content="{DynamicResource S0422}"
+                                    Width="110" Height="32" Margin="0,0,10,0" IsEnabled="False"
+                                    ToolTip="{DynamicResource S0423}" Click="exportButton_Click"/>
+                            <Button x:Name="refreshButton" Style="{StaticResource RefreshButtonStyle}" Content="{DynamicResource S0129}"
+                                    Width="110" Height="32" Margin="0,0,10,0"
+                                    ToolTip="{DynamicResource S0424}" Click="refreshButton_Click"/>
+                            <Button x:Name="okButton" Style="{StaticResource PrimaryCloseButtonStyle}" Content="{DynamicResource S0023}"
+                                    Width="130" Height="32"
                                     IsCancel="True" Click="closeButton_Click"/>
                         </StackPanel>
                     </Grid>

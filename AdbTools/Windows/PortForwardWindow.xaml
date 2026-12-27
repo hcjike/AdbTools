@@ -4,7 +4,7 @@
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         mc:Ignorable="d"
-        Title="端口转发" FontSize="13" Width="540" Height="720"
+        Title="{DynamicResource S0453}" FontSize="13" Width="600" Height="720"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         ResizeMode="NoResize"
         WindowStartupLocation="CenterScreen" ShowInTaskbar="True"
@@ -140,11 +140,11 @@
                         </Grid>
                         <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="10,0,32,0">
                             <TextBlock x:Name="titleText" Style="{StaticResource TitleBarTextStyle}"
-                                       Text="端口转发"/>
+                                       Text="{DynamicResource S0453}"/>
                             <TextBlock x:Name="subtitleText" Style="{StaticResource TitleBarSubTextStyle}"/>
                         </StackPanel>
                         <Button x:Name="closeButton" Grid.Column="2" Style="{StaticResource WindowCloseButton}"
-                                VerticalAlignment="Center" ToolTip="关闭" Click="closeButton_Click">
+                                VerticalAlignment="Center" ToolTip="{DynamicResource S0023}" Click="closeButton_Click">
                             <Path Style="{StaticResource WindowIconClose}"/>
                         </Button>
                     </Grid>
@@ -163,7 +163,7 @@
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                 <Border Width="3" Height="14" CornerRadius="1.5" Background="#FF2A9FFF"
                                         VerticalAlignment="Center"/>
-                                <TextBlock Text="当前转发" FontSize="12" FontWeight="SemiBold"
+                                <TextBlock Text="{DynamicResource S0587}" FontSize="12" FontWeight="SemiBold"
                                            Foreground="#FF374151" Margin="8,0,0,0"
                                            VerticalAlignment="Center"/>
                             </StackPanel>
@@ -266,9 +266,9 @@
                                                 </Border>
                                             </Grid>
 
-                                            <Button Grid.Column="2" Content="删除" Height="26" Padding="10,0"
+                                            <Button Grid.Column="2" Content="{DynamicResource S0119}" Height="26" Padding="10,0"
                                                     Margin="10,0,0,0" Style="{StaticResource DangerButton}"
-                                                    VerticalAlignment="Center" ToolTip="删除这条转发"
+                                                    VerticalAlignment="Center" ToolTip="{DynamicResource S0588}"
                                                     Click="RemoveEntry_Click" Tag="{Binding}"/>
                                         </Grid>
                                     </Border>
@@ -278,9 +278,9 @@
 
                         <StackPanel x:Name="emptyHint" Grid.Row="1" HorizontalAlignment="Center"
                                     VerticalAlignment="Center" IsHitTestVisible="False">
-                            <TextBlock Text="暂无端口转发" FontSize="12.5" Foreground="#FF9CA3AF"
+                            <TextBlock Text="{DynamicResource S0589}" FontSize="12.5" Foreground="#FF9CA3AF"
                                        HorizontalAlignment="Center"/>
-                            <TextBlock Text="在下面填好端口后点「添加转发」" FontSize="11.5" Foreground="#FFC0C6CF"
+                            <TextBlock Text="{DynamicResource S0590}" FontSize="11.5" Foreground="#FFC0C6CF"
                                        Margin="0,3,0,0" HorizontalAlignment="Center"/>
                         </StackPanel>
                     </Grid>
@@ -291,7 +291,7 @@
                         Background="#FFF4F7FF" BorderBrush="#FFDCE8FF" BorderThickness="1">
                     <Grid>
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="80"/>
+                            <ColumnDefinition Width="135"/>
                             <ColumnDefinition Width="*"/>
                         </Grid.ColumnDefinitions>
                         <Grid.RowDefinitions>
@@ -302,17 +302,21 @@
                             <RowDefinition Height="Auto"/>
                         </Grid.RowDefinitions>
 
-                        <TextBlock Grid.Row="0" Grid.ColumnSpan="2" Text="新增转发" FontSize="12"
+                        <TextBlock Grid.Row="0" Grid.ColumnSpan="2" Text="{DynamicResource S0591}" FontSize="12"
                                    FontWeight="SemiBold" Foreground="#FF1D4ED8" Margin="0,0,0,8"/>
 
-                        <TextBlock Grid.Row="1" Grid.Column="0" Text="方向" FontSize="12"
-                                   Foreground="#FF374151" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                        <TextBlock Grid.Row="1" Grid.Column="0" Text="{DynamicResource S0592}" FontSize="12"
+                                   Foreground="#FF374151" VerticalAlignment="Center" Margin="0,0,10,0"
+                                   TextTrimming="CharacterEllipsis"
+                                   ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
                         <ComboBox x:Name="directionBox" Grid.Row="1" Grid.Column="1" Height="30"
                                   Style="{StaticResource UserComboBox}" IsEditable="False"
                                   SelectionChanged="Direction_SelectionChanged"/>
 
-                        <TextBlock x:Name="hostPortLabel" Grid.Row="2" Grid.Column="0" Text="电脑端监听端口" FontSize="12"
-                                   Foreground="#FF374151" VerticalAlignment="Center" Margin="0,8,10,0"/>
+                        <TextBlock x:Name="hostPortLabel" Grid.Row="2" Grid.Column="0" Text="{DynamicResource S0593}" FontSize="12"
+                                   Foreground="#FF374151" VerticalAlignment="Center" Margin="0,8,10,0"
+                                   TextTrimming="CharacterEllipsis"
+                                   ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
                         <TextBox x:Name="hostPortInput" Grid.Row="2" Grid.Column="1" Height="34"
                                  Margin="0,8,0,0" Padding="10,0" Style="{StaticResource UserTextBox}"
                                  MaxLength="5" TextWrapping="NoWrap" TextAlignment="Center"
@@ -321,19 +325,20 @@
                                  PreviewTextInput="portInput_PreviewTextInput"
                                  DataObject.Pasting="PortInput_Pasting"/>
 
-                        <TextBlock x:Name="deviceTargetLabel" Grid.Row="3" Grid.Column="0" Text="设备端目标端口"
+                        <TextBlock x:Name="deviceTargetLabel" Grid.Row="3" Grid.Column="0" Text="{DynamicResource S0594}"
                                    FontSize="12" Foreground="#FF374151" VerticalAlignment="Center"
-                                   Margin="0,8,10,0"/>
+                                   Margin="0,8,10,0" TextTrimming="CharacterEllipsis"
+                                   ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
                         <!-- 设备端拆成「类型 + 值」：类型由下拉决定，值只填端口号或名称，不用手写 tcp: 前缀 -->
                         <Grid Grid.Row="3" Grid.Column="1" Margin="0,8,0,0">
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="150"/>
+                                <ColumnDefinition Width="195"/>
                                 <ColumnDefinition Width="*"/>
                             </Grid.ColumnDefinitions>
                             <ComboBox x:Name="deviceModeBox" Grid.Column="0" Height="30"
                                       VerticalAlignment="Center"
                                       Style="{StaticResource UserComboBox}" IsEditable="False"
-                                      ToolTip="设备端类型：tcp 端口，或应用内的 local* 套接字 / dev 设备节点"
+                                      ToolTip="{DynamicResource S0595}"
                                       SelectionChanged="DeviceMode_SelectionChanged"/>
                             <TextBox x:Name="deviceTargetInput" Grid.Column="1" Height="34" Margin="8,0,0,0"
                                      Padding="10,0" Style="{StaticResource UserTextBox}"
@@ -362,22 +367,22 @@
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
                             <Button x:Name="refreshButton" Height="32" Padding="12,0"
                                     Style="{StaticResource RefreshAccentButton}"
-                                    ToolTip="重新读取当前的转发列表" Click="refreshButton_Click">
+                                    ToolTip="{DynamicResource S0596}" Click="refreshButton_Click">
                                 <StackPanel Orientation="Horizontal">
                                     <Path Style="{StaticResource MenuIconInlinePath}"
                                           Data="{StaticResource IconRefresh}"
                                           Margin="0,0,6,0" VerticalAlignment="Center"/>
-                                    <TextBlock Text="刷新" VerticalAlignment="Center"/>
+                                    <TextBlock Text="{DynamicResource S0129}" VerticalAlignment="Center"/>
                                 </StackPanel>
                             </Button>
                             <Button x:Name="clearAllButton" Height="32" Padding="12,0" Margin="10,0,0,0"
                                     Style="{StaticResource DangerButton}"
-                                    ToolTip="删除该设备上的全部转发" Click="clearAllButton_Click">
+                                    ToolTip="{DynamicResource S0597}" Click="clearAllButton_Click">
                                 <StackPanel Orientation="Horizontal">
                                     <Path Style="{StaticResource MenuIconInlinePath}"
                                           Data="{StaticResource IconTrashAll}"
                                           Margin="0,0,6,0" VerticalAlignment="Center"/>
-                                    <TextBlock Text="全部清除" VerticalAlignment="Center"/>
+                                    <TextBlock Text="{DynamicResource S0598}" VerticalAlignment="Center"/>
                                 </StackPanel>
                             </Button>
                         </StackPanel>
@@ -391,10 +396,10 @@
                                     <Path Style="{StaticResource MenuIconInlinePath}"
                                           Data="M8,3.2 L8,12.8 M3.2,8 L12.8,8"
                                           Margin="0,0,6,0" VerticalAlignment="Center"/>
-                                    <TextBlock Text="添加转发" VerticalAlignment="Center"/>
+                                    <TextBlock Text="{DynamicResource S0599}" VerticalAlignment="Center"/>
                                 </StackPanel>
                             </Button>
-                            <Button x:Name="closeFooterButton" Content="关闭" Width="72" Height="32"
+                            <Button x:Name="closeFooterButton" Content="{DynamicResource S0023}" Width="105" Height="32"
                                     Margin="10,0,0,0" Style="{StaticResource UserSecondaryButtonStyle}"
                                     IsCancel="True" Click="closeButton_Click"/>
                         </StackPanel>

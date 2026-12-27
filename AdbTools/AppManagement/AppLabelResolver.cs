@@ -132,7 +132,7 @@ namespace AdbTools
                 catch (Exception ex)
                 {
                     transportOk = false;
-                    if (_log != null) _log("解析应用名异常：" + ex.Message);
+                    if (_log != null) _log(L.Get("S0643") + ex.Message);
                 }
 
                 if (_stopped)
@@ -160,7 +160,7 @@ namespace AdbTools
                 {
                     // 设备上没有 unzip/base64 时每个应用都会失败，继续跑没有意义
                     _stopped = true;
-                    NotifyAborted("当前设备无法自动解析应用名（缺少 unzip/base64），已改为只显示包名。");
+                    NotifyAborted(L.Get("S2547"));
                     return;
                 }
 

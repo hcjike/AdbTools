@@ -57,7 +57,7 @@ namespace AdbTools.Windows
                 FontStyle = content.FontStyle,
                 FontWeight = content.FontWeight,
                 FontStretch = content.FontStretch,
-                Text = "国Ag"
+                Text = L.Get("S0908")
             };
             probe.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
 
@@ -97,7 +97,7 @@ namespace AdbTools.Windows
             // 空名字不关窗，直接在说明行给红字提示
             if (string.IsNullOrWhiteSpace(value))
             {
-                ShowError("名称不能为空");
+                ShowError(L.Get("S0909"));
                 content.Focus();
                 return;
             }

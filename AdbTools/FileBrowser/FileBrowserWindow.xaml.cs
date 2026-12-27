@@ -206,7 +206,7 @@ namespace AdbTools.FileBrowser
         /// 应用列表在路径栏显示的文案（不是真实路径）。
         /// 强调“私有数据”：这类目录在普通文件浏览里是打不开的，只有 debug 包能借 run-as 进入。
         /// </summary>
-        private const string AppListPathText = "应用私有数据（第三方可调试应用）";
+        private static string AppListPathText => L.Get("S0672");
 
         /// <summary>共享存储中的应用专属目录，对应 /sdcard/Android/data。</summary>
         private const string AndroidDataPath = "/sdcard/Android/data";
@@ -425,8 +425,8 @@ namespace AdbTools.FileBrowser
             if (!_busy) return;
 
             if (!Dialogs.Confirm(
-                "正在传输文件，确定要取消并关闭窗口吗？", "提示", this,
-                "关闭", danger: true, icon: MessageBoxImage.Warning))
+                L.Get("S1126"), L.Get("S0007"), this,
+                L.Get("S0023"), danger: true, icon: MessageBoxImage.Warning))
             {
                 e.Cancel = true;
                 return;
@@ -537,7 +537,7 @@ namespace AdbTools.FileBrowser
             SetFileOpsEnabled(true);
 
             HideListNotice();
-            SetStatus("正在读取 " + target + " …");
+            SetStatus(L.Get("S1127") + " " + target + " …");
             StopPackageResolver();
 
             var thread = new Thread(() =>
@@ -598,9 +598,9 @@ namespace AdbTools.FileBrowser
                         if (favoriteMissing)
                         {
                             // 收藏的位置已被删除或移动：给出明确说明，避免误以为是设备读取故障
-                            ShowListNotice("收藏的位置已不存在",
-                                "该位置可能已被移动或删除：\r\n" + target, true, target != "/");
-                            ShowActionTip("收藏的位置已不存在：" + favoritePath, false);
+                            ShowListNotice(L.Get("S1128"),
+                                L.Get("S1129") + target, true, target != "/");
+                            ShowActionTip(L.Get("S1130") + favoritePath, false);
                         }
                         else
                         {
@@ -613,9 +613,9 @@ namespace AdbTools.FileBrowser
                     else if (entries.Count == 0)
                     {
                         openSuccess = true;
-                        ShowListNotice("空目录", "当前目录下没有任何文件或文件夹：\r\n" + target,
+                        ShowListNotice(L.Get("S1131"), L.Get("S1132") + target,
                             false, target != "/", true);
-                        SetStatus("空目录");
+                        SetStatus(L.Get("S1131"));
                     }
                     else
                     {
@@ -636,14 +636,14 @@ namespace AdbTools.FileBrowser
                         else if (!string.IsNullOrEmpty(favoritePath) && string.IsNullOrEmpty(error))
                         {
                             openSuccess = false;
-                            ShowActionTip("收藏的文件已不存在：" + favoritePath, false);
+                            ShowActionTip(L.Get("S1133") + favoritePath, false);
                         }
                     }
 
                     // 从收藏夹打开成功才提示并收起收藏夹；失败时保留收藏夹方便重试或移除
                     if (!string.IsNullOrEmpty(favoritePath) && openSuccess)
                     {
-                        ShowActionTip("已打开收藏位置：" + favoritePath, true);
+                        ShowActionTip(L.Get("S1134") + favoritePath, true);
                         favoritesPopup.IsOpen = false;
                     }
                 }));
@@ -747,14 +747,14 @@ namespace AdbTools.FileBrowser
                 new LocationEntry
                 {
                     Path = "/",
-                    Title = "根目录",
-                    Subtitle = "设备文件系统根目录",
+                    Title = L.Get("S1135"),
+                    Subtitle = L.Get("S1136"),
                     Icon = TryFindResource("IconNavRoot") as Geometry
                 },
                 new LocationEntry
                 {
                     Path = "/sdcard",
-                    Title = "内部存储",
+                    Title = L.Get("S0722"),
                     Subtitle = "/sdcard",
                     Icon = TryFindResource("IconNavStorage") as Geometry
                 }
@@ -779,7 +779,7 @@ namespace AdbTools.FileBrowser
             entries.Add(new LocationEntry
             {
                 Path = "/data/local/tmp",
-                Title = "临时目录",
+                Title = L.Get("S1137"),
                 Subtitle = "/data/local/tmp",
                 Icon = TryFindResource("IconTerminal") as Geometry
             });
@@ -787,8 +787,8 @@ namespace AdbTools.FileBrowser
             entries.Add(new LocationEntry
             {
                 Path = "/data/data",
-                Title = "应用私有数据",
-                Subtitle = "第三方可调试应用的私有目录",
+                Title = L.Get("S1138"),
+                Subtitle = L.Get("S1139"),
                 Icon = TryFindResource("IconNavAppData") as Geometry,
                 OpensAppData = true
             });
@@ -796,7 +796,7 @@ namespace AdbTools.FileBrowser
             entries.Add(new LocationEntry
             {
                 Path = AndroidDataPath,
-                Title = "应用外部数据",
+                Title = L.Get("S1140"),
                 Subtitle = AndroidDataPath,
                 Icon = TryFindResource("IconNavAppExternal") as Geometry
             });
@@ -804,8 +804,8 @@ namespace AdbTools.FileBrowser
             entries.Add(new LocationEntry
             {
                 Path = string.Empty,
-                Title = "按包名定位",
-                Subtitle = "快速打开应用的数据、OBB 与安装包目录",
+                Title = L.Get("S1141"),
+                Subtitle = L.Get("S1142"),
                 Icon = TryFindResource("IconSearch") as Geometry,
                 OpensPackageLocate = true
             });
@@ -946,7 +946,7 @@ namespace AdbTools.FileBrowser
             if (writable.HasValue || partiallyWritable)
             {
                 bool canWrite = writable.GetValueOrDefault();
-                string label = partiallyWritable ? "部分可写" : canWrite ? "读写" : "只读";
+                string label = partiallyWritable ? L.Get("S1143") : canWrite ? L.Get("S0724") : L.Get("S0725");
                 var tag = new Border
                 {
                     CornerRadius = new CornerRadius(4),
@@ -998,7 +998,7 @@ namespace AdbTools.FileBrowser
             if (_locateLoading) return;
 
             _locateLoading = true;
-            locateStatusText.Text = "正在读取应用列表…";
+            locateStatusText.Text = L.Get("S0309");
             var thread = new Thread(() =>
             {
                 string error;
@@ -1037,7 +1037,7 @@ namespace AdbTools.FileBrowser
                     {
                         _locateAll = new List<PackageLocateItem>();
                         locateList.ItemsSource = null;
-                        locateStatusText.Text = string.IsNullOrEmpty(error) ? "没有读取到应用" : error;
+                        locateStatusText.Text = string.IsNullOrEmpty(error) ? L.Get("S1144") : error;
                         UpdateLocateButtons();
                         return;
                     }
@@ -1174,9 +1174,9 @@ namespace AdbTools.FileBrowser
             }
             locateList.ItemsSource = filtered;
             locateStatusText.Text = filtered.Count == 0
-                ? "没有匹配的应用"
-                : "共 " + _locateAll.Count + " 个应用"
-                    + (keyword.Length > 0 ? " · 匹配 " + filtered.Count + " 个" : string.Empty);
+                ? L.Get("S1145")
+                : " " + L.Get("S0729") + " " + _locateAll.Count + " " + L.Get("S1146")
+                    + (keyword.Length > 0 ? L.Get("S1147") + filtered.Count + L.Get("S1148") : string.Empty);
             RestoreLocateSelection();
         }
 
@@ -1233,7 +1233,7 @@ namespace AdbTools.FileBrowser
         private void TryLocatePackageDirectory(string package, string target)
         {
             if (string.IsNullOrEmpty(package)) return;
-            SetStatus("正在定位 " + package + " …");
+            SetStatus(L.Get("S1149") + " " + package + " …");
 
             var thread = new Thread(() =>
             {
@@ -1274,7 +1274,7 @@ namespace AdbTools.FileBrowser
                         exists = _service.IsDirectoryAsShell(path);
                         if (!exists && string.IsNullOrEmpty(error))
                         {
-                            error = "目录不存在或该应用尚未创建此目录：" + path;
+                            error = L.Get("S1150") + path;
                         }
                     }
                 }
@@ -1289,7 +1289,7 @@ namespace AdbTools.FileBrowser
                     if (_closed) return;
                     if (_busy)
                     {
-                        SetStatus("当前有操作进行中，稍后再试");
+                        SetStatus(L.Get("S1151"));
                         return;
                     }
 
@@ -1299,13 +1299,13 @@ namespace AdbTools.FileBrowser
                         {
                             _rootShell = root;
                             EnterAppData(package);
-                            ShowActionTip("已打开应用私有数据目录：" + path, true);
+                            ShowActionTip(L.Get("S1152") + path, true);
                         }
                         else
                         {
-                            SetStatus("无法定位应用私有目录");
+                            SetStatus(L.Get("S1153"));
                             ShowActionTip(
-                                "无法访问 /data/data/" + package + "：该应用不是可调试应用，且设备没有可用的 root 权限",
+                                L.Get("S2552") + package + L.Get("S1154"),
                                 false);
                         }
                         return;
@@ -1313,16 +1313,16 @@ namespace AdbTools.FileBrowser
 
                     if (path == null || !exists)
                     {
-                        SetStatus("未找到目标目录");
-                        ShowActionTip(string.IsNullOrEmpty(error) ? "未找到目标目录" : error, false);
+                        SetStatus(L.Get("S1155"));
+                        ShowActionTip(string.IsNullOrEmpty(error) ? L.Get("S1155") : error, false);
                         return;
                     }
 
-                    string targetLabel = target == "apk" ? "安装包目录" : target == "obb" ? "OBB 目录" : "应用外部数据目录";
+                    string targetLabel = target == "apk" ? L.Get("S0047") : target == "obb" ? L.Get("S0045") : L.Get("S1156");
                     PushNavHistory();
                     LeaveSpecialModes();
                     Navigate(path);
-                    ShowActionTip("已打开" + targetLabel + "：" + path, true);
+                    ShowActionTip(L.Get("S1157") + targetLabel + "：" + path, true);
                 }));
             })
             {
@@ -1536,10 +1536,10 @@ namespace AdbTools.FileBrowser
             bool hasHistory = _navHistory.Count > 0;
             upButton.IsEnabled = hasHistory || !atRoot;
             upButton.ToolTip = hasHistory
-                ? "返回上一次位置"
+                ? L.Get("S1158")
                 : atRoot
-                    ? "已在根目录 /，没有上级目录"
-                    : "返回上一级目录";
+                    ? L.Get("S2553")
+                    : L.Get("S0024");
         }
 
         private void go_Click(object sender, RoutedEventArgs e)
@@ -1586,7 +1586,7 @@ namespace AdbTools.FileBrowser
                 }
                 else
                 {
-                    SetStatus("该应用是非debug应用，无法以应用身份查看其私有数据");
+                    SetStatus(L.Get("S1159"));
                 }
                 return;
             }
@@ -1629,7 +1629,7 @@ namespace AdbTools.FileBrowser
             if (_busy) return;
 
             _busy = true;
-            SetStatus("正在解析链接：" + entry.Name + " …");
+            SetStatus(L.Get("S1160") + entry.Name + " …");
 
             var thread = new Thread(() =>
             {
@@ -1730,15 +1730,6 @@ namespace AdbTools.FileBrowser
             }
 
             Key key = e.Key == Key.System ? e.SystemKey : e.Key;
-            bool ctrlDown = (Keyboard.Modifiers & ModifierKeys.Control) != 0;
-            bool shiftDown = (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
-            bool altDown = (Keyboard.Modifiers & ModifierKeys.Alt) != 0;
-            if (ctrlDown && shiftDown && !altDown && key == Key.A)
-            {
-                InvertSelection();
-                e.Handled = true;
-                return;
-            }
             bool altOnly = (Keyboard.Modifiers & ModifierKeys.Alt) != 0
                 && (Keyboard.Modifiers & (ModifierKeys.Control | ModifierKeys.Shift)) == 0;
             if (altOnly && key == Key.Enter)
@@ -1951,28 +1942,28 @@ namespace AdbTools.FileBrowser
             if (paths == null || paths.Length == 0)
             {
                 _dragValid = false;
-                ShowDropHint("只能拖入本地文件或文件夹", false);
+                ShowDropHint(L.Get("S1161"), false);
                 return;
             }
 
             if (_inPackageList)
             {
                 _dragValid = false;
-                ShowDropHint("应用列表里不能上传，请先进入某个目录", false);
+                ShowDropHint(L.Get("S1162"), false);
                 return;
             }
 
             if (_currentPathInaccessible)
             {
                 _dragValid = false;
-                ShowDropHint("当前目录无访问权限，不能上传", false);
+                ShowDropHint(L.Get("S1163"), false);
                 return;
             }
 
             if (_busy)
             {
                 _dragValid = false;
-                ShowDropHint("正在传输，请完成后再拖入", false);
+                ShowDropHint(L.Get("S1164"), false);
                 return;
             }
 
@@ -2002,7 +1993,7 @@ namespace AdbTools.FileBrowser
             if (folders == 0 && files == 0)
             {
                 _dragValid = false;
-                ShowDropHint("未检测到可上传的文件或文件夹", false);
+                ShowDropHint(L.Get("S1165"), false);
                 return;
             }
 
@@ -2011,20 +2002,20 @@ namespace AdbTools.FileBrowser
             string text;
             if (folders > 0 && files > 0)
             {
-                text = "松手上传 " + folders + " 个文件夹、" + files + " 个文件";
+                text = L.Get("S1166") + " " + folders + " " + L.Get("S1167") + files + " " + L.Get("S1061");
             }
             else if (folders > 0)
             {
-                text = "松手上传 " + folders + " 个文件夹";
+                text = L.Get("S1166") + " " + folders + " " + L.Get("S1168");
             }
             else
             {
-                text = "松手上传 " + files + " 个文件";
+                text = L.Get("S1166") + " " + files + " " + L.Get("S1061");
             }
 
             if (unsupported > 0)
             {
-                text += "（" + unsupported + " 项不受支持，将忽略）";
+                text += "（" + unsupported + " " + L.Get("S1169");
             }
 
             ShowDropHint(text, true);
@@ -2084,7 +2075,7 @@ namespace AdbTools.FileBrowser
                 }
             }
 
-            if (items.Count > 0) RunTransfer("上传", items);
+            if (items.Count > 0) RunTransfer(L.Get("S1170"), items);
             e.Handled = true;
         }
 
@@ -2094,7 +2085,7 @@ namespace AdbTools.FileBrowser
 
             var dialog = new OpenFileDialog
             {
-                Title = "选择要上传的文件",
+                Title = L.Get("S1171"),
                 Multiselect = true,
                 CheckFileExists = true
             };
@@ -2106,14 +2097,14 @@ namespace AdbTools.FileBrowser
                 items.Add(new TransferItem(true, file,
                     DeviceFileService.JoinDevicePath(_currentPath, Path.GetFileName(file))));
             }
-            RunTransfer("上传", items);
+            RunTransfer(L.Get("S1170"), items);
         }
 
         private void uploadFolder_Click(object sender, RoutedEventArgs e)
         {
             if (_busy || _inPackageList) return;
 
-            string folder = PickFolder("选择要上传的文件夹", null);
+            string folder = PickFolder(L.Get("S1172"), null);
             if (folder == null) return;
 
             string name = new DirectoryInfo(folder).Name;
@@ -2121,7 +2112,7 @@ namespace AdbTools.FileBrowser
             {
                 new TransferItem(true, folder, DeviceFileService.JoinDevicePath(_currentPath, name))
             };
-            RunTransfer("上传", items);
+            RunTransfer(L.Get("S1170"), items);
         }
 
         private void download_Click(object sender, RoutedEventArgs e)
@@ -2130,8 +2121,8 @@ namespace AdbTools.FileBrowser
             if (selected.Count == 0)
             {
                 SetStatus(_inPackageList
-                    ? "请先选择要下载的应用（可多选）"
-                    : "请先选择要下载的文件或文件夹");
+                    ? L.Get("S1173")
+                    : L.Get("S1174"));
                 return;
             }
 
@@ -2161,12 +2152,12 @@ namespace AdbTools.FileBrowser
             if (openable.Count == 0)
             {
                 SetStatus(_rootShell
-                    ? "没有可下载的应用"
-                    : "选中的应用都不是 debug 包，无法以应用身份读取私有数据");
+                    ? L.Get("S1175")
+                    : L.Get("S1176"));
                 return;
             }
 
-            string target = PickFolder("选择把应用数据下载到哪个文件夹", _lastLocalDirectory);
+            string target = PickFolder(L.Get("S1177"), _lastLocalDirectory);
             if (target == null) return;
             _lastLocalDirectory = target;
 
@@ -2174,8 +2165,8 @@ namespace AdbTools.FileBrowser
             if (openable.Exists(o => Directory.Exists(Path.Combine(target, o.Package))))
             {
                 if (!Dialogs.Confirm(
-                    "目标文件夹里已存在同名应用目录，继续将合并写入并覆盖同名文件。\r\n\r\n确定继续吗？",
-                    "下载确认", this, "覆盖", danger: true, icon: MessageBoxImage.Warning)) return;
+                    L.Get("S1178"),
+                    L.Get("S1179"), this, L.Get("S0015"), danger: true, icon: MessageBoxImage.Warning)) return;
             }
 
             var items = new List<TransferItem>();
@@ -2190,8 +2181,8 @@ namespace AdbTools.FileBrowser
                         "/data/data/" + entry.Package, entry.Package));
             }
 
-            RunTransfer("下载", items,
-                skipped > 0 ? "已跳过 " + skipped + " 个不可访问的应用" : null);
+            RunTransfer(L.Get("S1180"), items,
+                skipped > 0 ? L.Get("S1181") + " " + skipped + " " + L.Get("S1182") : null);
         }
 
         private void DownloadEntries(List<DeviceFileEntry> entries)
@@ -2202,12 +2193,12 @@ namespace AdbTools.FileBrowser
             entries = entries.Where(o => o.Package == null).ToList();
             if (entries.Count == 0)
             {
-                SetStatus("应用列表里不能下载，请先双击进入某个应用的数据目录");
+                SetStatus(L.Get("S1183"));
                 return;
             }
 
             // 应用私有目录里的文件夹由 DeviceFileService 递归逐个文件取回（run-as 不能用 pull）
-            string target = PickFolder("选择下载到哪个文件夹", _lastLocalDirectory);
+            string target = PickFolder(L.Get("S1184"), _lastLocalDirectory);
             if (target == null) return;
             _lastLocalDirectory = target;
 
@@ -2216,7 +2207,7 @@ namespace AdbTools.FileBrowser
             {
                 items.Add(new TransferItem(false, Path.Combine(target, entry.Name), entry.FullPath));
             }
-            RunTransfer("下载", items);
+            RunTransfer(L.Get("S1180"), items);
         }
 
         private void RunTransfer(string action, List<TransferItem> items, string note = null)
@@ -2229,7 +2220,7 @@ namespace AdbTools.FileBrowser
             // 新一批不沿用上一批的节流时间戳；往回拨 1 秒保证首条进度不被节流掉
             // （TickCount 约 25 天回绕一次，这里用 unchecked 让差值计算照常成立）
             _lastProgressTick = unchecked(Environment.TickCount - 1000);
-            SetBusyUi(true, action + "中");
+            SetBusyUi(true, action + L.Get("S1185"));
             SetProgressBusy(true);
 
             // 每个条目整树传输（run-as 身份或 root 下的整目录 pull），不做「先扫描再逐文件」
@@ -2242,7 +2233,7 @@ namespace AdbTools.FileBrowser
                 var failed = new List<string>();
 
                 // 批内进度前缀：run-as 下载时逐应用刷新，状态栏同时带上「第几个应用」
-                string progressPrefix = action + "中";
+                string progressPrefix = action + L.Get("S1185");
                 _service.Progress = text => UpdateStatus(progressPrefix + " · " + text);
 
                 // 取消标志与目录缓存统一在这里重置。Transfer 内部不再重置，
@@ -2280,7 +2271,7 @@ namespace AdbTools.FileBrowser
                             if (item.RunAsPackage != null) _service.RunAsPackage = item.RunAsPackage;
 
                             string label = ShortName(item);
-                            progressPrefix = action + "中 · " + label
+                            progressPrefix = action + L.Get("S1186") + " " + label
                                 + " (" + (stats.Done + 1) + "/" + stats.Total + ")";
                             UpdateStatus(progressPrefix);
 
@@ -2303,7 +2294,7 @@ namespace AdbTools.FileBrowser
                         // 阶段1：扫描出全部条目（文件 + 子文件夹），进度按条目总数统计。
                         // 文件夹不论是否已存在都算一项（总数与进度保持不变），
                         // 只是「本来就有」的那些在汇总里不算「新建」。
-                        UpdateStatus(action + "前统计文件…");
+                        UpdateStatus(action + L.Get("S1187"));
                         var entries = new List<TransferEntry>();
                         foreach (TransferItem item in items)
                         {
@@ -2407,40 +2398,40 @@ namespace AdbTools.FileBrowser
                     {
                         var parts = new List<string>();
                         if (stats.TotalFiles > 0)
-                            parts.Add("文件 " + stats.DoneFiles + "/" + stats.TotalFiles);
+                            parts.Add(L.Get("S0694") + " " + stats.DoneFiles + "/" + stats.TotalFiles);
                         if (stats.TotalDirs > 0)
-                            parts.Add("文件夹 " + stats.DoneDirs + "/" + stats.TotalDirs);
+                            parts.Add(L.Get("S0069") + " " + stats.DoneDirs + "/" + stats.TotalDirs);
                         progress = string.Join("，", parts);
                     }
                     else
                     {
                         // 应用私有数据整目录传输：按应用 / 顶层条目计数
-                        progress = stats.Total > 0 ? stats.Done + "/" + stats.Total : "无可传项目";
+                        progress = stats.Total > 0 ? stats.Done + "/" + stats.Total : L.Get("S1188");
                     }
 
-                    string summary = (cancelled ? action + "已取消" : action + "完成")
+                    string summary = (cancelled ? action + L.Get("S1050") : action + L.Get("S0237"))
                         + "（" + progress + "）";
                     if (!string.IsNullOrEmpty(note)) summary += "，" + note;
 
                     // 文件用「新增」，文件夹用「新建」：目标处本来就有文件夹时只提示已存在，
                     // 不能再把它说成「新建」，否则和总数里的文件夹数对不上。
                     var added = new List<string>();
-                    if (stats.Added > 0) added.Add("新增 " + stats.Added + " 个文件");
-                    if (stats.AddedDirectories > 0) added.Add("新建 " + stats.AddedDirectories + " 个文件夹");
+                    if (stats.Added > 0) added.Add(L.Get("S1189") + " " + stats.Added + " " + L.Get("S1061"));
+                    if (stats.AddedDirectories > 0) added.Add(L.Get("S0339") + stats.AddedDirectories + L.Get("S1168"));
                     if (added.Count > 0) summary += "，" + string.Join("、", added);
                     if (stats.ExistedDirectories > 0)
-                        summary += "，" + stats.ExistedDirectories + " 个文件夹已存在";
-                    if (stats.Overwritten > 0) summary += "，已覆盖 " + stats.Overwritten + " 个文件";
-                    if (stats.KeptBoth > 0) summary += "，已重命名 " + stats.KeptBoth + " 个文件";
-                    if (stats.Skipped > 0) summary += "，已跳过 " + stats.Skipped + " 个文件";
-                    if (stats.Failed > 0) summary += "，失败 " + stats.Failed + " 项";
+                        summary += "，" + stats.ExistedDirectories + " " + L.Get("S1190");
+                    if (stats.Overwritten > 0) summary += L.Get("S1191") + " " + stats.Overwritten + " " + L.Get("S1061");
+                    if (stats.KeptBoth > 0) summary += L.Get("S1192") + stats.KeptBoth + L.Get("S1061");
+                    if (stats.Skipped > 0) summary += L.Get("S1193") + stats.Skipped + L.Get("S1061");
+                    if (stats.Failed > 0) summary += L.Get("S1194") + stats.Failed + L.Get("S0704");
                     SetStatus(summary);
 
                     if (failed.Count > 0)
                     {
                         Dialogs.Show(
-                            "以下项目" + action + "失败：\r\n\r\n" + string.Join("\r\n", failed.Take(10)),
-                            "提示", MessageBoxImage.Warning, this);
+                            L.Get("S1195") + action + L.Get("S1196") + string.Join("\r\n", failed.Take(10)),
+                            L.Get("S0007"), MessageBoxImage.Warning, this);
                     }
                     else
                     {
@@ -2505,7 +2496,7 @@ namespace AdbTools.FileBrowser
             {
                 ctxSendToDeviceMenuItem.Items.Add(new MenuItem
                 {
-                    Header = "（无其它已连接设备）",
+                    Header = L.Get("S1197"),
                     IsEnabled = false
                 });
                 return;
@@ -2535,7 +2526,7 @@ namespace AdbTools.FileBrowser
                 .ToList();
             if (selected.Count == 0)
             {
-                SetStatus("请选择要发送的文件或文件夹");
+                SetStatus(L.Get("S1198"));
                 return;
             }
 
@@ -2554,12 +2545,12 @@ namespace AdbTools.FileBrowser
         {
             if (_busy || entries == null || entries.Count == 0 || string.IsNullOrEmpty(targetFolder)) return;
 
-            const string action = "发送到设备";
+            string action = L.Get("S0104");
             _busy = true;
             _cancelRequested = false;
             _conflictAll = null;
             _lastProgressTick = unchecked(Environment.TickCount - 1000);
-            SetBusyUi(true, action + "中 · " + targetName);
+            SetBusyUi(true, action + L.Get("S1186") + " " + targetName);
             SetProgressBusy(true);
 
             DeviceFileService sourceService = _service;
@@ -2580,10 +2571,10 @@ namespace AdbTools.FileBrowser
                     Directory.CreateDirectory(tempRoot);
                     sourceService.BeginBatch();
                     sourceService.ResolveConflict = null;
-                    sourceService.Progress = text => UpdateStatus(action + "中 · 读取源 · " + text);
+                    sourceService.Progress = text => UpdateStatus(action + L.Get("S1199") + " " + text);
 
                     // 阶段1：扫描源设备上的选中项，下载到 PC 临时目录
-                    UpdateStatus(action + "中 · 读取源…");
+                    UpdateStatus(action + L.Get("S1200"));
                     var downloadGroups = new List<SendDownloadGroup>();
                     foreach (DeviceFileEntry entry in entries)
                     {
@@ -2683,11 +2674,11 @@ namespace AdbTools.FileBrowser
                             }
                         };
                         targetService.Progress = text =>
-                            UpdateStatus(action + "中 · 写入 " + targetName + " · " + text);
+                            UpdateStatus(action + L.Get("S1201") + " " + targetName + " · " + text);
 
                         var uploadStats = new TransferStats();
                         var uploadEntries = new List<TransferEntry>();
-                        UpdateStatus(action + "中 · 统计目标…");
+                        UpdateStatus(action + L.Get("S1202"));
                         foreach (SendDownloadGroup group in uploadGroups)
                         {
                             if (_cancelRequested) break;
@@ -2783,35 +2774,35 @@ namespace AdbTools.FileBrowser
                     {
                         var parts = new List<string>();
                         if (finalStats.TotalFiles > 0)
-                            parts.Add("文件 " + finalStats.DoneFiles + "/" + finalStats.TotalFiles);
+                            parts.Add(L.Get("S0694") + " " + finalStats.DoneFiles + "/" + finalStats.TotalFiles);
                         if (finalStats.TotalDirs > 0)
-                            parts.Add("文件夹 " + finalStats.DoneDirs + "/" + finalStats.TotalDirs);
+                            parts.Add(L.Get("S0069") + " " + finalStats.DoneDirs + "/" + finalStats.TotalDirs);
                         progress = string.Join("，", parts);
                     }
                     else
                     {
-                        progress = finalStats.Total > 0 ? finalStats.Done + "/" + finalStats.Total : "无可传项目";
+                        progress = finalStats.Total > 0 ? finalStats.Done + "/" + finalStats.Total : L.Get("S1188");
                     }
 
-                    string summary = (cancelled ? action + "已取消" : action + "完成")
+                    string summary = (cancelled ? action + L.Get("S1050") : action + L.Get("S0237"))
                         + "（" + progress + "）· " + targetName;
                     var added = new List<string>();
-                    if (finalStats.Added > 0) added.Add("新增 " + finalStats.Added + " 个文件");
-                    if (finalStats.AddedDirectories > 0) added.Add("新建 " + finalStats.AddedDirectories + " 个文件夹");
+                    if (finalStats.Added > 0) added.Add(L.Get("S1189") + " " + finalStats.Added + " " + L.Get("S1061"));
+                    if (finalStats.AddedDirectories > 0) added.Add(L.Get("S0339") + finalStats.AddedDirectories + L.Get("S1168"));
                     if (added.Count > 0) summary += "，" + string.Join("、", added);
                     if (finalStats.ExistedDirectories > 0)
-                        summary += "，" + finalStats.ExistedDirectories + " 个文件夹已存在";
-                    if (finalStats.Overwritten > 0) summary += "，已覆盖 " + finalStats.Overwritten + " 个文件";
-                    if (finalStats.KeptBoth > 0) summary += "，已重命名 " + finalStats.KeptBoth + " 个文件";
-                    if (finalStats.Skipped > 0) summary += "，已跳过 " + finalStats.Skipped + " 个文件";
-                    if (finalStats.Failed > 0) summary += "，失败 " + finalStats.Failed + " 项";
+                        summary += "，" + finalStats.ExistedDirectories + " " + L.Get("S1190");
+                    if (finalStats.Overwritten > 0) summary += L.Get("S1191") + " " + finalStats.Overwritten + " " + L.Get("S1061");
+                    if (finalStats.KeptBoth > 0) summary += L.Get("S1192") + finalStats.KeptBoth + L.Get("S1061");
+                    if (finalStats.Skipped > 0) summary += L.Get("S1193") + finalStats.Skipped + L.Get("S1061");
+                    if (finalStats.Failed > 0) summary += L.Get("S1194") + finalStats.Failed + L.Get("S0704");
                     SetStatus(summary);
 
                     if (finalFailed.Count > 0)
                     {
                         Dialogs.Show(
-                            "以下项目" + action + "失败：\r\n\r\n" + string.Join("\r\n", finalFailed.Take(10)),
-                            "提示", MessageBoxImage.Warning, this);
+                            L.Get("S1195") + action + L.Get("S1196") + string.Join("\r\n", finalFailed.Take(10)),
+                            L.Get("S0007"), MessageBoxImage.Warning, this);
                     }
                     else
                     {
@@ -2859,7 +2850,7 @@ namespace AdbTools.FileBrowser
             {
                 transferBar.Maximum = 1;
                 transferBar.Value = 0;
-                transferProgressText.Text = "统计中…";
+                transferProgressText.Text = L.Get("S0695");
 
                 // 不确定态用整体透明度呼吸，比在模板里写 Storyboard 更稳
                 transferBar.BeginAnimation(OpacityProperty, new DoubleAnimation(1.0, 0.5,
@@ -2892,7 +2883,7 @@ namespace AdbTools.FileBrowser
                     transferBar.IsIndeterminate = total <= 0;
                     transferBar.Maximum = total <= 0 ? 1 : total;
                     transferBar.Value = 0;
-                    transferProgressText.Text = total <= 0 ? "无可传项目" : "0/" + total;
+                    transferProgressText.Text = total <= 0 ? L.Get("S1188") : "0/" + total;
                     if (total > 0) StopProgressPulse();
                 }));
             }
@@ -2922,7 +2913,7 @@ namespace AdbTools.FileBrowser
 
                     // 过程中只给基础提示：当前项目 + 已完成/总数。
                     // 新增/覆盖/跳过这类分类数量逐项跳变没意义，等整批结束时在汇总里一次性给出。
-                    string text = action + "中";
+                    string text = action + L.Get("S1185");
                     if (!string.IsNullOrEmpty(name)) text += " · " + name;
                     if (stats.Total > 0) text += "    " + stats.Done + "/" + stats.Total;
                     SetStatus(text);
@@ -2976,7 +2967,7 @@ namespace AdbTools.FileBrowser
             _service.Cancel();
             DeviceFileService sendTarget = _sendTargetService;
             if (sendTarget != null) sendTarget.Cancel();
-            SetStatus("正在取消…");
+            SetStatus(L.Get("S1203"));
         }
 
         #endregion
@@ -2989,9 +2980,9 @@ namespace AdbTools.FileBrowser
 
             var input = new InputWindow
             {
-                Title = "新建文件夹",
+                Title = L.Get("S0107"),
                 Owner = this,
-                Hint = "在 " + _currentPath + " 下新建文件夹",
+                Hint = L.Get("S1204") + " " + _currentPath + " " + L.Get("S1205"),
                 HintHighlight = _currentPath
             };
             if (input.ShowDialog() != true) return;
@@ -3000,7 +2991,7 @@ namespace AdbTools.FileBrowser
             if (!IsValidName(name)) return;
 
             string path = DeviceFileService.JoinDevicePath(_currentPath, name);
-            RunOperation("新建文件夹",
+            RunOperation(L.Get("S0107"),
                 () =>
                 {
                     string error;
@@ -3027,16 +3018,16 @@ namespace AdbTools.FileBrowser
             List<DeviceFileEntry> selected = SelectedEntries();
             if (selected.Count == 0)
             {
-                ShowActionTip("请先选择要" + (cut ? "剪切" : "复制") + "的项目", false);
+                ShowActionTip(L.Get("S1206") + (cut ? L.Get("S0113") : L.Get("S0112")) + L.Get("S1207"), false);
                 return;
             }
             if (!CanClipboardSelection(selected))
             {
                 ShowActionTip(_inPackageList
                     ? (selected.Count > 1
-                        ? "应用列表一次只能" + (cut ? "剪切" : "复制") + "一个应用，请单选后再操作"
-                        : "该应用不可访问，无法" + (cut ? "剪切" : "复制") + "其私有数据")
-                    : "选中的项目不能" + (cut ? "剪切" : "复制"), false);
+                        ? L.Get("S1208") + (cut ? L.Get("S0113") : L.Get("S0112")) + L.Get("S1209")
+                        : L.Get("S1210") + (cut ? L.Get("S0113") : L.Get("S0112")) + L.Get("S1211"))
+                    : L.Get("S1212") + (cut ? L.Get("S0113") : L.Get("S0112")), false);
                 return;
             }
 
@@ -3045,8 +3036,8 @@ namespace AdbTools.FileBrowser
             _clipboardSerial = _serial;
             UpdateClipboardButtons();
 
-            ShowActionTip((cut ? "已剪切 " : "已复制 ") + _clipboardItems.Count
-                + " 项，进入目标文件夹后右键粘贴", true);
+            ShowActionTip((cut ? L.Get("S1213") + " " : L.Get("S1214") + " ") + _clipboardItems.Count
+                + " " + L.Get("S1215"), true);
         }
 
         /// <summary>选中条目转换成剪贴板项；应用列表里的应用行按 /data/data/包名 处理。</summary>
@@ -3096,19 +3087,19 @@ namespace AdbTools.FileBrowser
             if (_busy || _inPackageList) return;
             if (_currentPathInaccessible)
             {
-                ShowActionTip("当前目录无访问权限，无法粘贴", false);
+                ShowActionTip(L.Get("S1216"), false);
                 return;
             }
             if (_clipboardItems == null || _clipboardItems.Count == 0)
             {
-                ShowActionTip("剪贴板里没有可粘贴的项目", false);
+                ShowActionTip(L.Get("S1217"), false);
                 return;
             }
             if (!string.Equals(_clipboardSerial, _serial, StringComparison.Ordinal))
             {
                 _clipboardItems = null;
                 UpdateClipboardButtons();
-                ShowActionTip("剪贴板内容来自其它设备，已失效", false);
+                ShowActionTip(L.Get("S1218"), false);
                 return;
             }
 
@@ -3121,7 +3112,7 @@ namespace AdbTools.FileBrowser
                 string sourceNorm = NormalizeRootPath(item.FullPath);
                 if (IsSameOrDescendant(targetNorm, sourceNorm))
                 {
-                    ShowActionTip("不能把文件夹粘贴到它自己或它的子目录中", false);
+                    ShowActionTip(L.Get("S1219"), false);
                     return;
                 }
             }
@@ -3130,7 +3121,7 @@ namespace AdbTools.FileBrowser
                     string.Equals(NormalizeRootPath(DeviceFileService.ParentPath(o.FullPath)),
                         targetNorm, StringComparison.Ordinal)))
             {
-                ShowActionTip("源文件已经在这个文件夹里，无需粘贴", false);
+                ShowActionTip(L.Get("S1220"), false);
                 return;
             }
 
@@ -3176,13 +3167,13 @@ namespace AdbTools.FileBrowser
         {
             List<ClipboardItem> items = new List<ClipboardItem>(_clipboardItems);
             bool isCut = _clipboardCut;
-            string action = isCut ? "移动" : "复制";
+            string action = isCut ? L.Get("S0661") : L.Get("S0112");
 
             _busy = true;
             _cancelRequested = false;
             _conflictAll = null;
             _lastProgressTick = unchecked(Environment.TickCount - 1000);
-            SetBusyUi(true, action + "中…");
+            SetBusyUi(true, action + L.Get("S1221"));
             SetProgressBusy(true);
 
             var thread = new Thread(() =>
@@ -3210,12 +3201,12 @@ namespace AdbTools.FileBrowser
                 {
                     if (!_service.CanWritePath(targetFolder, targetPackage))
                     {
-                        failed.Add("目标文件夹不可写：" + targetFolder);
+                        failed.Add(L.Get("S1222") + targetFolder);
                         stats.Failed = failed.Count;
                     }
                     else
                     {
-                        UpdateStatus(action + "前统计文件…");
+                        UpdateStatus(action + L.Get("S1187"));
                         var entries = new List<DeviceCopyEntry>();
                         foreach (ClipboardItem item in items)
                         {
@@ -3299,7 +3290,7 @@ namespace AdbTools.FileBrowser
                         // 否则保留全部源，避免半移动状态让用户分不清哪些文件还在
                         if (isCut && !cancelled && failed.Count == 0 && stats.Skipped == 0)
                         {
-                            UpdateStatus("正在删除源文件…");
+                            UpdateStatus(L.Get("S1223"));
                             bool deleteFailed = false;
                             foreach (ClipboardItem item in items)
                             {
@@ -3340,38 +3331,38 @@ namespace AdbTools.FileBrowser
                     {
                         var parts = new List<string>();
                         if (stats.TotalFiles > 0)
-                            parts.Add("文件 " + stats.DoneFiles + "/" + stats.TotalFiles);
+                            parts.Add(L.Get("S0694") + " " + stats.DoneFiles + "/" + stats.TotalFiles);
                         if (stats.TotalDirs > 0)
-                            parts.Add("文件夹 " + stats.DoneDirs + "/" + stats.TotalDirs);
+                            parts.Add(L.Get("S0069") + " " + stats.DoneDirs + "/" + stats.TotalDirs);
                         progress = string.Join("，", parts);
                     }
                     else
                     {
-                        progress = stats.Total > 0 ? stats.Done + "/" + stats.Total : "无可处理项目";
+                        progress = stats.Total > 0 ? stats.Done + "/" + stats.Total : L.Get("S1224");
                     }
 
-                    string summary = (cancelled ? action + "已取消" : action + "完成")
+                    string summary = (cancelled ? action + L.Get("S1050") : action + L.Get("S0237"))
                         + "（" + progress + "）";
 
                     var added = new List<string>();
-                    if (stats.Added > 0) added.Add("新增 " + stats.Added + " 个文件");
-                    if (stats.AddedDirectories > 0) added.Add("新建 " + stats.AddedDirectories + " 个文件夹");
+                    if (stats.Added > 0) added.Add(L.Get("S1189") + " " + stats.Added + " " + L.Get("S1061"));
+                    if (stats.AddedDirectories > 0) added.Add(L.Get("S0339") + stats.AddedDirectories + L.Get("S1168"));
                     if (added.Count > 0) summary += "，" + string.Join("、", added);
                     if (stats.ExistedDirectories > 0)
-                        summary += "，" + stats.ExistedDirectories + " 个文件夹已存在";
-                    if (stats.Overwritten > 0) summary += "，已覆盖 " + stats.Overwritten + " 个文件";
-                    if (stats.KeptBoth > 0) summary += "，已重命名 " + stats.KeptBoth + " 个文件";
-                    if (stats.Skipped > 0) summary += "，已跳过 " + stats.Skipped + " 个文件";
-                    if (stats.Failed > 0) summary += "，失败 " + stats.Failed + " 项";
-                    if (isCut && sourcesDeleted) summary += "，已删除 " + items.Count + " 个源项目";
-                    else if (isCut && !sourcesDeleted) summary += "，源文件已保留";
+                        summary += "，" + stats.ExistedDirectories + " " + L.Get("S1190");
+                    if (stats.Overwritten > 0) summary += L.Get("S1191") + " " + stats.Overwritten + " " + L.Get("S1061");
+                    if (stats.KeptBoth > 0) summary += L.Get("S1192") + stats.KeptBoth + L.Get("S1061");
+                    if (stats.Skipped > 0) summary += L.Get("S1193") + stats.Skipped + L.Get("S1061");
+                    if (stats.Failed > 0) summary += L.Get("S1194") + stats.Failed + L.Get("S0704");
+                    if (isCut && sourcesDeleted) summary += L.Get("S1225") + items.Count + L.Get("S1226");
+                    else if (isCut && !sourcesDeleted) summary += L.Get("S1227");
                     SetStatus(summary);
 
                     if (failed.Count > 0)
                     {
                         Dialogs.Show(
-                            "以下项目" + action + "失败：\r\n\r\n" + string.Join("\r\n", failed.Take(10)),
-                            "提示", MessageBoxImage.Warning, this);
+                            L.Get("S1195") + action + L.Get("S1196") + string.Join("\r\n", failed.Take(10)),
+                            L.Get("S0007"), MessageBoxImage.Warning, this);
                     }
                     else
                     {
@@ -3402,15 +3393,15 @@ namespace AdbTools.FileBrowser
             DeviceFileEntry entry = fileList.SelectedItem as DeviceFileEntry;
             if (entry == null || entry.Package != null)
             {
-                SetStatus("请先选择一个要重命名的项目");
+                SetStatus(L.Get("S1228"));
                 return;
             }
 
             var input = new InputWindow
             {
-                Title = "重命名",
+                Title = L.Get("S0017"),
                 Owner = this,
-                Hint = "原名：" + entry.Name,
+                Hint = L.Get("S1229") + entry.Name,
                 HintHighlight = entry.Name
             };
             input.content.Text = entry.Name;
@@ -3421,7 +3412,7 @@ namespace AdbTools.FileBrowser
             if (newName == entry.Name) return;
             if (!IsValidName(newName)) return;
 
-            RunOperation("重命名",
+            RunOperation(L.Get("S0017"),
                 () =>
                 {
                     string error;
@@ -3436,11 +3427,11 @@ namespace AdbTools.FileBrowser
             DeviceFileEntry entry = fileList.SelectedItem as DeviceFileEntry;
             if (entry == null)
             {
-                ShowActionTip("请先选择一个文件或文件夹", false);
+                ShowActionTip(L.Get("S1230"), false);
                 return;
             }
 
-            CopyToClipboard(entry.Name, "名称");
+            CopyToClipboard(entry.Name, L.Get("S0064"));
         }
 
         /// <summary>选中项的完整访问路径，包含它自己的名称。</summary>
@@ -3449,11 +3440,11 @@ namespace AdbTools.FileBrowser
             DeviceFileEntry entry = fileList.SelectedItem as DeviceFileEntry;
             if (entry == null)
             {
-                ShowActionTip("请先选择一个文件或文件夹", false);
+                ShowActionTip(L.Get("S1230"), false);
                 return;
             }
 
-            CopyToClipboard(entry.FullPath, "完整路径");
+            CopyToClipboard(entry.FullPath, L.Get("S1231"));
         }
 
         /// <summary>写剪贴板并弹出统一的结果提示；剪贴板偶发被其它进程占用，失败时也走同一条提示。</summary>
@@ -3461,18 +3452,18 @@ namespace AdbTools.FileBrowser
         {
             if (string.IsNullOrEmpty(text))
             {
-                ShowActionTip("这一项没有可复制的" + label, false);
+                ShowActionTip(L.Get("S1232") + label, false);
                 return;
             }
 
             try
             {
                 Clipboard.SetText(text);
-                ShowActionTip("已复制" + label + "：" + text, true);
+                ShowActionTip(L.Get("S1214") + label + "：" + text, true);
             }
             catch (Exception)
             {
-                ShowActionTip("写入剪贴板失败，请稍后再试", false);
+                ShowActionTip(L.Get("S1233"), false);
             }
         }
 
@@ -3488,26 +3479,26 @@ namespace AdbTools.FileBrowser
             List<DeviceFileEntry> selected = SelectedEntries();
             if (selected.Count == 0)
             {
-                SetStatus("请先选择要删除的项目");
+                SetStatus(L.Get("S1234"));
                 return;
             }
 
             string names = string.Join("\r\n", selected.Take(10).Select(o => o.Name));
-            if (selected.Count > 10) names += "\r\n…（共 " + selected.Count + " 项）";
+            if (selected.Count > 10) names += L.Get("S1235") + " " + selected.Count + " " + L.Get("S1236");
 
             // 应用私有目录（run-as 或 root 直接进入）都要额外提醒风险
             bool inAppData = !string.IsNullOrEmpty(_runAsPackage)
                 || _currentPath.StartsWith("/data/data/", StringComparison.Ordinal);
 
             string warning = inAppData
-                ? "注意：这是应用私有数据，删除后可能导致该应用崩溃或数据丢失。"
-                : "删除后无法恢复。";
+                ? L.Get("S1237")
+                : L.Get("S1238");
 
             if (!Dialogs.Confirm(
-                "确定要删除以下项目吗？\r\n\r\n" + names + "\r\n\r\n" + warning,
-                "删除确认", this, "删除", danger: true, icon: MessageBoxImage.Warning)) return;
+                L.Get("S1239") + names + "\r\n\r\n" + warning,
+                L.Get("S1240"), this, L.Get("S0119"), danger: true, icon: MessageBoxImage.Warning)) return;
 
-            RunOperation("删除",
+            RunOperation(L.Get("S0119"),
                 progress =>
                 {
                     int done = 0;
@@ -3546,7 +3537,7 @@ namespace AdbTools.FileBrowser
 
             _busy = true;
             _cancelRequested = false;
-            SetBusyUi(true, action + "中…");
+            SetBusyUi(true, action + L.Get("S1221"));
 
             if (total > 0)
             {
@@ -3571,7 +3562,7 @@ namespace AdbTools.FileBrowser
                     transferBar.Maximum = total;
                     transferBar.Value = Math.Min(done, total);
                     transferProgressText.Text = done + "/" + total;
-                    SetStatus(action + "中 · " + done + "/" + total);
+                    SetStatus(action + L.Get("S1186") + " " + done + "/" + total);
                 })));
 
                 bool cancelled = _cancelRequested && total > 0;
@@ -3586,21 +3577,21 @@ namespace AdbTools.FileBrowser
 
                     if (cancelled)
                     {
-                        SetStatus(action + "已取消");
-                        ShowActionTip(action + "已取消", false);
+                        SetStatus(action + L.Get("S1050"));
+                        ShowActionTip(action + L.Get("S1050"), false);
                         Navigate(_currentPath);
                         return;
                     }
 
                     if (!string.IsNullOrEmpty(error))
                     {
-                        SetStatus(action + "失败：" + error);
-                        Dialogs.Show(action + "失败：\r\n" + error, "提示",
+                        SetStatus(action + L.Get("S1196") + error);
+                        Dialogs.Show(action + L.Get("S1196") + error, L.Get("S0007"),
                             MessageBoxImage.Warning, this);
                         return;
                     }
 
-                    ShowActionTip(action + "成功", true);
+                    ShowActionTip(action + L.Get("S0202"), true);
                     if (onSuccess != null) onSuccess();
                     else Navigate(_currentPath);
                 }));
@@ -3616,12 +3607,12 @@ namespace AdbTools.FileBrowser
         {
             if (string.IsNullOrEmpty(name))
             {
-                SetStatus("名称不能为空");
+                SetStatus(L.Get("S0909"));
                 return false;
             }
             if (name.IndexOf('/') >= 0 || name == "." || name == "..")
             {
-                SetStatus("名称不能包含 / ，也不能是 . 或 ..");
+                SetStatus(L.Get("S2554"));
                 return false;
             }
             return true;
@@ -3699,7 +3690,7 @@ namespace AdbTools.FileBrowser
             if (entry.Size > ImagePreviewMaxBytes)
             {
                 ShowImagePreview(entry, null,
-                    "文件较大（" + DeviceFileEntry.FormatSize(entry.Size) + "），未加载预览", point);
+                    L.Get("S1241") + DeviceFileEntry.FormatSize(entry.Size) + L.Get("S1242"), point);
                 return;
             }
 
@@ -3722,8 +3713,8 @@ namespace AdbTools.FileBrowser
                     if (image == null)
                     {
                         ShowImagePreview(entry, null, truncated
-                            ? "文件较大（" + DeviceFileEntry.FormatSize(entry.Size) + "），未加载预览"
-                            : (error ?? "无法解码该图片"), Mouse.GetPosition(fileList));
+                            ? L.Get("S1241") + DeviceFileEntry.FormatSize(entry.Size) + L.Get("S1242")
+                            : (error ?? L.Get("S1243")), Mouse.GetPosition(fileList));
                         return;
                     }
 
@@ -3761,7 +3752,7 @@ namespace AdbTools.FileBrowser
             }
             else
             {
-                detail = loading ? "正在读取…" : (note ?? "无法预览");
+                detail = loading ? L.Get("S1244") : (note ?? L.Get("S1245"));
             }
 
             imagePreviewText.Text = entry.Name + "\n" + detail;
@@ -3958,7 +3949,7 @@ namespace AdbTools.FileBrowser
             pathBox.Text = AppListPathText;
             fileList.ItemsSource = null;
             packageFilterButton.Visibility = Visibility.Collapsed;
-            SetStatus("正在读取应用列表并检测可访问性…");
+            SetStatus(L.Get("S1246"));
 
             var thread = new Thread(() =>
             {
@@ -3972,7 +3963,7 @@ namespace AdbTools.FileBrowser
                 {
                     // 后台线程里的异常不能放到外面：会直接结束进程
                     entries = new List<DeviceFileEntry>();
-                    error = "读取应用列表失败：" + ex.Message;
+                    error = L.Get("S0872") + ex.Message;
                 }
 
                 // 补上应用名与图标（缓存优先，未命中的留给后台解析）
@@ -3993,7 +3984,7 @@ namespace AdbTools.FileBrowser
                         fileList.ItemsSource = null;
                         packageFilterButton.Visibility = Visibility.Collapsed;
                         SetFileOpsEnabled(false);
-                        ShowListNotice("读取应用列表失败", error, true, false);
+                        ShowListNotice(L.Get("S1064"), error, true, false);
                         SetStatus(error);
                         return;
                     }
@@ -4032,11 +4023,11 @@ namespace AdbTools.FileBrowser
                 _visibleEntries = new List<DeviceFileEntry>();
                 fileList.ItemsSource = null;
                 packageFilterButton.Visibility = Visibility.Collapsed;
-                ShowListNotice("没有第三方应用",
-                    "当前设备没有安装第三方应用。\r\n\r\n"
-                    + "这里只列出第三方应用的私有数据目录，系统预装应用不会出现在列表中。",
+                ShowListNotice(L.Get("S1247"),
+                    L.Get("S1248")
+                    + L.Get("S1249"),
                     false, false);
-                _packageStatusBase = "没有第三方应用";
+                _packageStatusBase = L.Get("S1247");
                 statusText.Text = _packageStatusBase;
                 return;
             }
@@ -4048,14 +4039,14 @@ namespace AdbTools.FileBrowser
                 _baseEntries = new List<DeviceFileEntry>();
                 _visibleEntries = new List<DeviceFileEntry>();
                 fileList.ItemsSource = null;
-                packageFilterButton.Content = "显示全部（" + total + "）";
+                packageFilterButton.Content = L.Get("S1250") + total + "）";
                 packageFilterButton.Visibility = Visibility.Visible;
-                ShowListNotice("没有可调试（debug）应用",
-                    "当前设备的第三方应用都不是 debug 包。\r\n\r\n"
-                    + "安装 debug 版本后再试，或点下方的“显示全部”查看全部应用。\r\n"
-                    + "（这里只列出第三方应用的私有数据目录，系统预装应用不会出现。）",
+                ShowListNotice(L.Get("S1251"),
+                    L.Get("S1252")
+                    + L.Get("S1253")
+                    + L.Get("S1254"),
                     false, false);
-                _packageStatusBase = "没有可调试（debug）应用";
+                _packageStatusBase = L.Get("S1251");
                 statusText.Text = _packageStatusBase;
                 return;
             }
@@ -4073,8 +4064,8 @@ namespace AdbTools.FileBrowser
             if (hasHidden)
             {
                 packageFilterButton.Content = _showAllPackages
-                    ? "只看可访问"
-                    : "显示全部（" + (total - accessible) + "）";
+                    ? L.Get("S1255")
+                    : L.Get("S1250") + (total - accessible) + "）";
             }
 
             HideListNotice();
@@ -4083,17 +4074,17 @@ namespace AdbTools.FileBrowser
             if (_rootShell)
             {
                 // root 设备所有应用目录都能直接读，不需要区分 debug
-                text = "共 " + total + " 个第三方应用 · 当前为 root，全部可访问";
+                text = L.Get("S0729") + " " + total + " " + L.Get("S1256");
             }
             else if (_showAllPackages)
             {
-                text = "共 " + total + " 个第三方应用 · 可访问 " + accessible + " 个，其余为非debug应用";
+                text = L.Get("S0729") + " " + total + " " + L.Get("S1257") + " " + accessible + " " + L.Get("S1258");
             }
             else
             {
-                text = "共 " + accessible + " 个可访问应用 · 已隐藏 " + (total - accessible) + " 个非debug应用";
+                text = L.Get("S0729") + " " + accessible + " " + L.Get("S1259") + " " + (total - accessible) + " " + L.Get("S1260");
             }
-            text += " · 第三方应用的私有目录（普通浏览无法查看） · 双击进入";
+            text += " " + L.Get("S1261");
 
             _packageStatusBase = text;
             statusText.Text = text;
@@ -4144,8 +4135,8 @@ namespace AdbTools.FileBrowser
                     CanOpen = canOpen,
                     IsDirectory = true,      // 体积列按目录显示 “-”
                     IconOverride = FileIcons.GetPackageIcon(canOpen),
-                    TypeTextOverride = canOpen ? "可访问" : "不可访问",
-                    Permissions = canRunAs ? ShortUid(uid) : (_rootShell ? "root" : "非debug应用")
+                    TypeTextOverride = canOpen ? L.Get("S1262") : L.Get("S1263"),
+                    Permissions = canRunAs ? ShortUid(uid) : (_rootShell ? "root" : L.Get("S1264"))
                 });
             }
 
@@ -4395,7 +4386,7 @@ namespace AdbTools.FileBrowser
 
                 // 全部解析完后恢复“共 N 项 / 可访问 N 个”的状态栏，不要停在进度上
                 if (done >= total) UpdateCountStatus();
-                else SetStatus("正在解析应用名 " + done + "/" + total);
+                else SetStatus(L.Get("S1265") + " " + done + "/" + total);
             };
 
             _resolver.ItemIconResolved += app =>
@@ -4405,7 +4396,7 @@ namespace AdbTools.FileBrowser
             };
 
             _resolver.Start(apps);
-            SetStatus("正在解析应用名 0/" + apps.Count);
+            SetStatus(L.Get("S2555") + apps.Count);
         }
 
         private void StopPackageResolver()
@@ -4645,7 +4636,7 @@ namespace AdbTools.FileBrowser
             UpdateHeaderArrows();
             SortAndBind();
             SaveSortPreference();
-            SetStatus(_itemCount + " 项 · 按" + SortTitle(_sortKey) + (_sortAscending ? "升序" : "降序"));
+            SetStatus(_itemCount + " " + L.Get("S1266") + SortTitle(_sortKey) + (_sortAscending ? L.Get("S1267") : L.Get("S1268")));
             e.Handled = true;
         }
 
@@ -4739,17 +4730,17 @@ namespace AdbTools.FileBrowser
             if (active)
             {
                 filterButton.Background = new SolidColorBrush(Color.FromRgb(0x7C, 0x3A, 0xED));
-                filterButton.ToolTip = "筛选已启用，点击显示或隐藏筛选栏";
+                filterButton.ToolTip = L.Get("S1269");
             }
             else if (open)
             {
                 filterButton.Background = new SolidColorBrush(Color.FromRgb(0x2A, 0x9F, 0xFF));
-                filterButton.ToolTip = "隐藏筛选栏";
+                filterButton.ToolTip = L.Get("S1270");
             }
             else
             {
                 filterButton.Background = new SolidColorBrush(Color.FromRgb(0x64, 0x74, 0x8B));
-                filterButton.ToolTip = "显示筛选栏";
+                filterButton.ToolTip = L.Get("S1271");
             }
         }
 
@@ -4983,12 +4974,12 @@ namespace AdbTools.FileBrowser
             if (isAppRow)
             {
                 ctxDownloadMenuItem.Header = selectedCount > 1
-                    ? "下载应用数据（" + selectedCount + " 项）"
-                    : "下载应用数据";
+                    ? L.Get("S1272") + selectedCount + " " + L.Get("S1236")
+                    : L.Get("S1273");
             }
             else
             {
-                ctxDownloadMenuItem.Header = "下载到电脑";
+                ctxDownloadMenuItem.Header = L.Get("S0103");
             }
 
             // 当前文件夹组：上传、新建与粘贴落到当前目录或选中的文件夹，与选中了哪些项无关；
@@ -4996,7 +4987,7 @@ namespace AdbTools.FileBrowser
             bool folderOps = fileMode && !_currentPathInaccessible;
             ctxSepFileOps.Visibility = folderOps ? Visibility.Visible : Visibility.Collapsed;
             ctxFolderGroupMenuItem.Visibility = folderOps ? Visibility.Visible : Visibility.Collapsed;
-            ctxFolderGroupText.Text = "当前文件夹 · " + DirectoryLabel(_currentPath);
+            ctxFolderGroupText.Text = L.Get("S1274") + " " + DirectoryLabel(_currentPath);
             ctxFolderGroupMenuItem.ToolTip = _currentPath;
 
             Visibility uploadVisibility = folderOps ? Visibility.Visible : Visibility.Collapsed;
@@ -5012,12 +5003,12 @@ namespace AdbTools.FileBrowser
             ctxPasteMenuItem.Visibility = uploadVisibility;
             ctxPasteMenuItem.IsEnabled = idle && clipboardValid;
             ctxPasteMenuItem.Header = clipboardValid
-                ? "粘贴（" + _clipboardItems.Count + " 项）"
-                : "粘贴";
+                ? L.Get("S1275") + _clipboardItems.Count + " " + L.Get("S1236")
+                : L.Get("S0110");
             ctxPasteMenuItem.ToolTip = clipboardValid
-                ? (_clipboardCut ? "把剪切的 " : "把复制的 ") + _clipboardItems.Count
-                    + " 个项目粘贴到 " + PasteTargetFolder()
-                : "剪贴板里没有可粘贴的项目";
+                ? (_clipboardCut ? L.Get("S1276") + " " : L.Get("S1277") + " ") + _clipboardItems.Count
+                    + " " + L.Get("S1278") + " " + PasteTargetFolder()
+                : L.Get("S1217");
 
             // 选中项组：重命名只支持单选，删除、复制、剪切支持多选
             bool selectionGroup = fileMode && hasTarget;
@@ -5062,8 +5053,8 @@ namespace AdbTools.FileBrowser
                 ? Visibility.Visible : Visibility.Collapsed;
             ctxSendToDeviceMenuItem.IsEnabled = canSendToDevice && sendTargets.Count > 0;
             ctxSendToDeviceMenuItem.ToolTip = sendTargets.Count > 0
-                ? "把选中的 " + menuSelection.Count + " 项发送到其它已连接设备"
-                : "当前没有其它已连接设备";
+                ? L.Get("S1279") + " " + menuSelection.Count + " " + L.Get("S1280")
+                : L.Get("S1281");
             PopulateSendToDeviceMenu(sendTargets);
 
             // 收藏夹按当前设备保存，只记录位置，不复制或改动设备文件
@@ -5072,10 +5063,10 @@ namespace AdbTools.FileBrowser
                 ? Visibility.Visible : Visibility.Collapsed;
             ctxFavoriteFolderMenuItem.IsEnabled = idle;
             bool folderFavorited = favoriteFolderAvailable && FindFavorite(_currentPath) != null;
-            ctxFavoriteFolderMenuItem.Header = folderFavorited ? "取消收藏当前文件夹" : "收藏当前文件夹";
+            ctxFavoriteFolderMenuItem.Header = folderFavorited ? L.Get("S1282") : L.Get("S0108");
             ctxFavoriteFolderMenuItem.ToolTip = folderFavorited
-                ? "从当前设备的收藏夹移除该文件夹"
-                : "把当前文件夹位置加入当前设备的收藏夹";
+                ? L.Get("S1283")
+                : L.Get("S0109");
             MenuIcon.SetData(ctxFavoriteFolderMenuItem,
                 TryFindResource(folderFavorited ? "IconStarRemove" : "IconStar") as Geometry);
 
@@ -5088,11 +5079,11 @@ namespace AdbTools.FileBrowser
                 bool allFavorited = menuSelection.Count > 0
                     && menuSelection.All(o => FindFavorite(o.FullPath) != null);
                 ctxFavoriteItemMenuItem.Header = allFavorited
-                    ? (menuSelection.Count > 1 ? "取消收藏选中项" : "取消收藏此位置")
-                    : (menuSelection.Count > 1 ? "收藏选中项" : "收藏此位置");
+                    ? (menuSelection.Count > 1 ? L.Get("S1284") : L.Get("S1285"))
+                    : (menuSelection.Count > 1 ? L.Get("S1286") : L.Get("S0117"));
                 ctxFavoriteItemMenuItem.ToolTip = allFavorited
-                    ? "从当前设备的收藏夹移除选中项的位置"
-                    : "把选中项的位置加入当前设备的收藏夹";
+                    ? L.Get("S1287")
+                    : L.Get("S0118");
                 MenuIcon.SetData(ctxFavoriteItemMenuItem,
                     TryFindResource(allFavorited ? "IconStarRemove" : "IconStar") as Geometry);
             }
@@ -5102,8 +5093,8 @@ namespace AdbTools.FileBrowser
             ctxRescanMediaMenuItem.Visibility = fileMode && hasTarget ? Visibility.Visible : Visibility.Collapsed;
             ctxRescanMediaMenuItem.IsEnabled = canRescan;
             ctxRescanMediaMenuItem.ToolTip = canRescan
-                ? "让系统媒体库重新扫描选中的文件或文件夹"
-                : "仅支持共享存储中的文件与文件夹";
+                ? L.Get("S0128")
+                : L.Get("S1288");
 
             bool canRepair = _inPackageList && idle && menuSelection.Any(o =>
                 !string.IsNullOrEmpty(o.Package) && (o.CanOpen || _rootShell));
@@ -5111,16 +5102,16 @@ namespace AdbTools.FileBrowser
                 ? Visibility.Visible : Visibility.Collapsed;
             ctxRepairAppPermissionMenuItem.IsEnabled = canRepair;
             ctxRepairAppPermissionMenuItem.ToolTip = canRepair
-                ? "把选中应用的私有数据属主和权限恢复为应用自身"
-                : "选中的应用当前不可访问，无法修复数据权限";
+                ? L.Get("S0123")
+                : L.Get("S1289");
 
             if (clipboardGroup)
             {
                 ctxSelectionGroupText.Text = selectedCount > 1
-                    ? "选中项 · " + selectedCount + " 项"
-                    : "选中项 · " + target.Name;
+                    ? L.Get("S1290") + " " + selectedCount + " " + L.Get("S0704")
+                    : L.Get("S1290") + " " + target.Name;
                 ctxSelectionGroupMenuItem.ToolTip = selectedCount > 1
-                    ? "已选 " + selectedCount + " 项"
+                    ? L.Get("S1291") + " " + selectedCount + " " + L.Get("S0704")
                     : (isAppRow ? "/data/data/" + target.Package : target.FullPath);
             }
 
@@ -5131,14 +5122,14 @@ namespace AdbTools.FileBrowser
             ctxResolveAppMenuItem.Visibility = resolvableCount > 0 ? Visibility.Visible : Visibility.Collapsed;
             ctxResolveAppMenuItem.IsEnabled = idle;
             ctxResolveAppMenuItem.Header = resolvableCount > 1
-                ? "解析应用（" + resolvableCount + " 个）"
-                : "解析应用";
+                ? L.Get("S1292") + resolvableCount + " " + L.Get("S1293")
+                : L.Get("S0124");
 
             // 应用列表里存在不可访问的应用时才有筛选的意义
             bool canFilter = _inPackageList && _allPackageEntries.Exists(o => !o.CanOpen);
             ctxFilterMenuItem.Visibility = canFilter ? Visibility.Visible : Visibility.Collapsed;
             ctxFilterMenuItem.IsEnabled = idle;
-            ctxFilterMenuItem.Header = _showAllPackages ? "只看可访问" : "显示全部";
+            ctxFilterMenuItem.Header = _showAllPackages ? L.Get("S1255") : L.Get("S0126");
 
             ctxRefreshMenuItem.IsEnabled = idle;
         }
@@ -5171,11 +5162,11 @@ namespace AdbTools.FileBrowser
                 .ToList();
             if (paths.Count == 0)
             {
-                ShowActionTip("仅支持共享存储中的文件与文件夹", false);
+                ShowActionTip(L.Get("S1288"), false);
                 return;
             }
 
-            SetStatus("正在刷新媒体库…");
+            SetStatus(L.Get("S1294"));
             var thread = new Thread(() =>
             {
                 string message;
@@ -5184,7 +5175,7 @@ namespace AdbTools.FileBrowser
                 {
                     if (_closed) return;
                     UpdateCountStatus();
-                    ShowActionTip(ok ? message : (string.IsNullOrEmpty(message) ? "刷新媒体库失败" : message), ok);
+                    ShowActionTip(ok ? message : (string.IsNullOrEmpty(message) ? L.Get("S1077") : message), ok);
                 }));
             })
             {
@@ -5202,22 +5193,22 @@ namespace AdbTools.FileBrowser
                 .ToList();
             if (apps.Count == 0)
             {
-                ShowActionTip("选中的应用当前不可访问，无法修复数据权限", false);
+                ShowActionTip(L.Get("S1289"), false);
                 return;
             }
 
             if (!Dialogs.Confirm(
-                "将把选中应用的私有数据目录属主与权限恢复为应用自身 uid，并保证属主可读写、目录可进入。\r\n\r\n"
-                + "不会修改文件内容；非 root 设备只能修复可调试应用，SELinux 标签仅在 root 下尝试恢复。\r\n"
-                + "此操作需要遍历应用数据目录，可能耗时较长。确定继续吗？",
-                "修复数据权限", this, "继续修复", danger: true, icon: MessageBoxImage.Warning))
+                L.Get("S1295")
+                + L.Get("S1296")
+                + L.Get("S1297"),
+                L.Get("S0122"), this, L.Get("S1298"), danger: true, icon: MessageBoxImage.Warning))
             {
                 return;
             }
 
             _busy = true;
             _cancelRequested = false;
-            SetBusyUi(true, "正在修复应用数据权限…");
+            SetBusyUi(true, L.Get("S1299"));
             SetProgressBusy(true);
             transferBar.IsIndeterminate = true;
 
@@ -5232,7 +5223,7 @@ namespace AdbTools.FileBrowser
                     int current = done + failed + 1;
                     Dispatcher.BeginInvoke(new Action(() =>
                     {
-                        if (!_closed) SetStatus("正在修复 " + app.Package + " 的数据权限… " + current + "/" + apps.Count);
+                        if (!_closed) SetStatus(L.Get("S1300") + " " + app.Package + " " + L.Get("S1301") + " " + current + "/" + apps.Count);
                     }));
 
                     string message;
@@ -5253,7 +5244,7 @@ namespace AdbTools.FileBrowser
                         failed++;
                         if (firstError == null)
                         {
-                            firstError = app.Package + "：" + (string.IsNullOrEmpty(message) ? "修复失败" : message);
+                            firstError = app.Package + "：" + (string.IsNullOrEmpty(message) ? L.Get("S1302") : message);
                         }
                     }
                 }
@@ -5269,15 +5260,15 @@ namespace AdbTools.FileBrowser
 
                     if (failed == 0)
                     {
-                        ShowActionTip("已修复 " + done + " 个应用的数据权限", true);
+                        ShowActionTip(L.Get("S1303") + " " + done + " " + L.Get("S1304"), true);
                     }
                     else if (done > 0)
                     {
-                        ShowActionTip("已修复 " + done + " 个应用，失败 " + failed + " 个" + (firstError != null ? "：" + firstError : string.Empty), false);
+                        ShowActionTip(L.Get("S1303") + " " + done + " " + L.Get("S1305") + " " + failed + " " + L.Get("S1148") + (firstError != null ? "：" + firstError : string.Empty), false);
                     }
                     else
                     {
-                        ShowActionTip("修复数据权限失败" + (firstError != null ? "：" + firstError : string.Empty), false);
+                        ShowActionTip(L.Get("S1306") + (firstError != null ? "：" + firstError : string.Empty), false);
                     }
                 }));
             })
@@ -5309,11 +5300,11 @@ namespace AdbTools.FileBrowser
             List<string> packages = ResolvablePackages();
             if (packages.Count == 0)
             {
-                SetStatus("选中的项目里没有可解析的应用");
+                SetStatus(L.Get("S1307"));
                 return;
             }
 
-            SetStatus("正在从设备重新获取 " + packages.Count + " 个应用的应用名与图标…");
+            SetStatus(L.Get("S1308") + " " + packages.Count + " " + L.Get("S1309"));
 
             var thread = new Thread(() =>
             {
@@ -5344,7 +5335,7 @@ namespace AdbTools.FileBrowser
                     StartPackageResolver(packages);
 
                     // 解析器没能启动（拿不到 APK 路径）时给个明确反馈，不要停在“正在获取”
-                    if (_resolver == null) SetStatus("无法获取这些应用的信息（设备可能不支持 pm -f 输出）");
+                    if (_resolver == null) SetStatus(L.Get("S1310"));
                 }));
             })
             {
@@ -5443,11 +5434,11 @@ namespace AdbTools.FileBrowser
         {
             switch (key)
             {
-                case "type": return "类型";
-                case "size": return "大小";
-                case "time": return "修改时间";
-                case "permissions": return "权限";
-                default: return "名称";
+                case "type": return L.Get("S0067");
+                case "size": return L.Get("S0077");
+                case "time": return L.Get("S0089");
+                case "permissions": return L.Get("S0130");
+                default: return L.Get("S0064");
             }
         }
 
@@ -5562,23 +5553,23 @@ namespace AdbTools.FileBrowser
 
             if (!hasAny)
             {
-                favoritesCountText.Text = "共 0 项";
-                favoritesEmptyTitle.Text = "还没有收藏";
-                favoritesEmptyHint.Text = "在文件或文件夹上右键选择「收藏」即可添加";
+                favoritesCountText.Text = L.Get("S0032");
+                favoritesEmptyTitle.Text = L.Get("S0033");
+                favoritesEmptyHint.Text = L.Get("S0034");
             }
             else if (!hasVisible)
             {
-                favoritesCountText.Text = "共 " + all.Count + " 项";
-                favoritesEmptyTitle.Text = "没有匹配的收藏";
-                favoritesEmptyHint.Text = "换个名称或路径关键词试试";
+                favoritesCountText.Text = L.Get("S0729") + " " + all.Count + " " + L.Get("S0704");
+                favoritesEmptyTitle.Text = L.Get("S1311");
+                favoritesEmptyHint.Text = L.Get("S1312");
             }
             else if (string.IsNullOrEmpty(query))
             {
-                favoritesCountText.Text = "共 " + all.Count + " 项";
+                favoritesCountText.Text = L.Get("S0729") + " " + all.Count + " " + L.Get("S0704");
             }
             else
             {
-                favoritesCountText.Text = "找到 " + visible.Count + " / " + all.Count + " 项";
+                favoritesCountText.Text = L.Get("S0703") + " " + visible.Count + " / " + all.Count + " " + L.Get("S0704");
             }
         }
 
@@ -5658,7 +5649,7 @@ namespace AdbTools.FileBrowser
                 Margin = new Thickness(8, 0, 0, 0),
                 Child = new TextBlock
                 {
-                    Text = folder ? "文件夹" : "文件",
+                    Text = folder ? L.Get("S0069") : L.Get("S0694"),
                     FontSize = 10.5,
                     Foreground = folder ? CreateBrush(0xB4, 0x53, 0x09) : CreateBrush(0x25, 0x63, 0xEB)
                 }
@@ -5674,7 +5665,7 @@ namespace AdbTools.FileBrowser
                 Style = TryFindResource("FavoriteRemoveButtonStyle") as Style,
                 Content = "✕",
                 Tag = entry,
-                ToolTip = "从收藏夹移除",
+                ToolTip = L.Get("S1313"),
                 Margin = new Thickness(4, 0, 2, 0),
                 VerticalAlignment = VerticalAlignment.Center
             };
@@ -5695,8 +5686,8 @@ namespace AdbTools.FileBrowser
             string name = FavoriteDisplayName(entry);
             bool wasOpen = favoritesPopup.IsOpen;
             bool confirmed = Dialogs.Confirm(
-                "确定将“" + name + "”从收藏夹移除吗？\r\n" + entry.Path,
-                "移除收藏", this, "移除", danger: true, icon: MessageBoxImage.Question);
+                L.Get("S1314") + name + L.Get("S1315") + entry.Path,
+                L.Get("S1316"), this, L.Get("S1317"), danger: true, icon: MessageBoxImage.Question);
             if (!confirmed)
             {
                 // 确认框会让窗口短暂失去激活，返回后恢复收藏夹展开状态
@@ -5705,13 +5696,13 @@ namespace AdbTools.FileBrowser
             }
             if (!RemoveFavoritePath(entry.Path))
             {
-                ShowActionTip("移除收藏失败，请稍后再试", false);
+                ShowActionTip(L.Get("S1318"), false);
                 if (wasOpen && !favoritesPopup.IsOpen) favoritesPopup.IsOpen = true;
                 return;
             }
             RebuildFavoritesRows();
             if (wasOpen && !favoritesPopup.IsOpen) favoritesPopup.IsOpen = true;
-            ShowActionTip("已取消收藏：" + name, true);
+            ShowActionTip(L.Get("S1319") + name, true);
         }
 
         private void OpenFavorite(FileFavoriteEntry entry)
@@ -5719,7 +5710,7 @@ namespace AdbTools.FileBrowser
             if (entry == null) return;
             if (_busy)
             {
-                ShowActionTip("当前有操作进行中，稍后再试", false);
+                ShowActionTip(L.Get("S1151"), false);
                 return;
             }
             // 打开成功后在 Navigate 回调里提示并收起；失败时保持收藏夹展开
@@ -5759,12 +5750,12 @@ namespace AdbTools.FileBrowser
             }
             if (changed == 0)
             {
-                ShowActionTip(allFavorited ? "选中项都不在收藏夹中" : "收藏失败，请稍后再试", false);
+                ShowActionTip(allFavorited ? L.Get("S1320") : L.Get("S1321"), false);
                 return;
             }
             ShowActionTip(allFavorited
-                ? "已取消收藏 " + changed + " 项"
-                : "已收藏 " + changed + " 项", true);
+                ? L.Get("S1322") + " " + changed + " " + L.Get("S0704")
+                : L.Get("S1323") + changed + L.Get("S0704"), true);
         }
 
         private void favoriteFolder_Click(object sender, RoutedEventArgs e)
@@ -5775,28 +5766,28 @@ namespace AdbTools.FileBrowser
             {
                 if (RemoveFavoritePath(path))
                 {
-                    ShowActionTip("已取消收藏当前文件夹", true);
+                    ShowActionTip(L.Get("S1324"), true);
                 }
                 else
                 {
-                    ShowActionTip("取消收藏失败，请稍后再试", false);
+                    ShowActionTip(L.Get("S1325"), false);
                 }
                 return;
             }
             if (AddFavoritePath(path, true))
             {
-                ShowActionTip("已收藏当前文件夹", true);
+                ShowActionTip(L.Get("S1326"), true);
             }
             else
             {
-                ShowActionTip("收藏失败，请稍后再试", false);
+                ShowActionTip(L.Get("S1321"), false);
             }
         }
 
         private static string FavoriteDisplayName(FileFavoriteEntry entry)
         {
             string path = entry == null ? string.Empty : DeviceFileService.Normalize(entry.Path);
-            if (path == "/") return "根目录";
+            if (path == "/") return L.Get("S1135");
             int index = path.LastIndexOf('/');
             string name = index >= 0 && index < path.Length - 1 ? path.Substring(index + 1) : path;
             return string.IsNullOrEmpty(name) ? path : name;
@@ -5842,7 +5833,7 @@ namespace AdbTools.FileBrowser
                 || error.IndexOf("调试包", StringComparison.Ordinal) >= 0
                 || error.IndexOf("应用不存在", StringComparison.Ordinal) >= 0)
             {
-                return "应用数据不可访问";
+                return L.Get("S1327");
             }
             if (error.IndexOf("设备已断开", StringComparison.Ordinal) >= 0
                 || error.IndexOf("设备已离线", StringComparison.Ordinal) >= 0
@@ -5850,21 +5841,21 @@ namespace AdbTools.FileBrowser
                 || error.IndexOf("未授权调试", StringComparison.Ordinal) >= 0
                 || error.IndexOf("连接已断开", StringComparison.Ordinal) >= 0)
             {
-                return "设备已断开";
+                return L.Get("S1328");
             }
-            if (error.IndexOf("权限", StringComparison.Ordinal) >= 0) return "没有访问权限";
-            if (error.IndexOf("只读", StringComparison.Ordinal) >= 0) return "该分区只读";
-            if (error.IndexOf("空间不足", StringComparison.Ordinal) >= 0) return "设备存储空间不足";
-            if (error.IndexOf("缺少所需命令", StringComparison.Ordinal) >= 0) return "设备缺少所需命令";
-            if (error.IndexOf("不存在", StringComparison.Ordinal) >= 0) return "目录不存在或已被删除";
-            if (error.IndexOf("不是文件夹", StringComparison.Ordinal) >= 0) return "目标不是文件夹";
-            if (error.IndexOf("超时", StringComparison.Ordinal) >= 0) return "设备响应超时";
+            if (error.IndexOf("权限", StringComparison.Ordinal) >= 0) return L.Get("S1108");
+            if (error.IndexOf("只读", StringComparison.Ordinal) >= 0) return L.Get("S2587");
+            if (error.IndexOf("空间不足", StringComparison.Ordinal) >= 0) return L.Get("S1014");
+            if (error.IndexOf("缺少所需命令", StringComparison.Ordinal) >= 0) return L.Get("S1125");
+            if (error.IndexOf("不存在", StringComparison.Ordinal) >= 0) return L.Get("S2588");
+            if (error.IndexOf("不是文件夹", StringComparison.Ordinal) >= 0) return L.Get("S1110");
+            if (error.IndexOf("超时", StringComparison.Ordinal) >= 0) return L.Get("S2589");
             if (error.IndexOf("device", StringComparison.OrdinalIgnoreCase) >= 0
                 && error.IndexOf("not found", StringComparison.OrdinalIgnoreCase) >= 0)
             {
-                return "设备已断开";
+                return L.Get("S1328");
             }
-            return "读取目录失败";
+            return L.Get("S0671");
         }
 
         /// <summary>错误详情：路径 + 原因 + 针对性建议。</summary>
@@ -5874,25 +5865,25 @@ namespace AdbTools.FileBrowser
             if (!string.IsNullOrEmpty(_runAsPackage)
                 && error.IndexOf("权限", StringComparison.Ordinal) >= 0)
             {
-                hint = "\r\n\r\n当前以应用 " + _runAsPackage + " 的身份访问，只能读写它自己的数据目录；"
-                     + "如果是别的应用的目录，请返回应用列表重新选择。";
+                hint = L.Get("S1329") + " " + _runAsPackage + " " + L.Get("S1330")
+                     + L.Get("S1331");
             }
             else if (_rootShell && error.IndexOf("权限", StringComparison.Ordinal) >= 0)
             {
-                hint = "\r\n\r\n当前 shell 已是 root，仍有个别目录受 SELinux 保护，无法读取。";
+                hint = L.Get("S1332");
             }
             else if (error.IndexOf("权限", StringComparison.Ordinal) >= 0)
             {
-                hint = "\r\n\r\n该目录属于系统或应用私有数据，普通 shell 用户无法访问；"
-                     + "可返回上级目录，或改用 /sdcard 等有权限的位置。\r\n"
-                     + "调试包（debug 应用）的数据可用工具栏的“应用数据”入口查看。";
+                hint = L.Get("S1333")
+                     + L.Get("S2556")
+                     + L.Get("S1334");
             }
             else if (error.IndexOf("不存在", StringComparison.Ordinal) >= 0)
             {
-                hint = "\r\n\r\n目录可能已被移动或删除，可返回上级后重新进入。";
+                hint = L.Get("S1335");
             }
 
-            return "路径：" + path + "\r\n原因：" + error + hint;
+            return L.Get("S1336") + path + L.Get("S1337") + error + hint;
         }
 
         private void noticeBack_Click(object sender, RoutedEventArgs e)
@@ -5952,33 +5943,33 @@ namespace AdbTools.FileBrowser
             {
                 propertiesButton.IsEnabled = fileMode && (selected.Count > 0 || !_inPackageList);
                 propertiesButton.ToolTip = selected.Count > 0
-                    ? "查看选中项的属性，并统计文件夹大小（Alt+Enter）"
-                    : "分析当前目录：统计大小、内容与权限（Alt+Enter）";
+                    ? L.Get("S1338")
+                    : L.Get("S1339");
             }
 
             bool clipboardValid = _clipboardItems != null && _clipboardItems.Count > 0
                 && string.Equals(_clipboardSerial, _serial, StringComparison.Ordinal);
             pasteButton.IsEnabled = fileMode && !_inPackageList && !_currentPathInaccessible && clipboardValid;
             pasteButton.ToolTip = _currentPathInaccessible
-                ? "当前目录无访问权限，无法粘贴"
+                ? L.Get("S1216")
                 : clipboardValid
-                    ? (_clipboardCut ? "把剪切的 " : "把复制的 ") + _clipboardItems.Count
-                        + " 个项目粘贴到 " + PasteTargetFolder() + "（Ctrl+V）"
-                    : "粘贴剪贴板里的项目到当前文件夹或选中的文件夹（Ctrl+V）";
+                    ? (_clipboardCut ? L.Get("S1276") + " " : L.Get("S1277") + " ") + _clipboardItems.Count
+                        + " " + L.Get("S1278") + " " + PasteTargetFolder() + "（Ctrl+V）"
+                    : L.Get("S0058");
 
-            string copyTip = "复制选中的文件或文件夹（Ctrl+C）";
-            string cutTip = "剪切选中的文件或文件夹（Ctrl+X）";
+            string copyTip = L.Get("S0057");
+            string cutTip = L.Get("S0056");
             if (_inPackageList)
             {
                 if (selected.Count > 1)
                 {
-                    copyTip = "应用列表一次只能复制一个应用，请单选后再复制";
-                    cutTip = "应用列表一次只能剪切一个应用，请单选后再剪切";
+                    copyTip = L.Get("S1340");
+                    cutTip = L.Get("S1341");
                 }
                 else if (selected.Count == 1 && !selected[0].CanOpen)
                 {
-                    copyTip = "该应用不可访问，无法复制其私有数据";
-                    cutTip = "该应用不可访问，无法剪切其私有数据";
+                    copyTip = L.Get("S1342");
+                    cutTip = L.Get("S1343");
                 }
             }
             copyButton.ToolTip = copyTip;
@@ -6046,32 +6037,16 @@ namespace AdbTools.FileBrowser
             if (_inPackageList && !string.IsNullOrEmpty(_packageStatusBase))
             {
                 text = _packageStatusBase;
-                if (HasActiveFilter()) text += " · 筛选后 " + _itemCount + " 项";
+                if (HasActiveFilter()) text += " " + L.Get("S1344") + " " + _itemCount + " " + L.Get("S0704");
             }
             else
             {
-                text = "共 " + _filterBaseCount + " 项";
-                if (HasActiveFilter()) text += " · 筛选后 " + _itemCount + " 项";
+                text = " " + L.Get("S0729") + " " + _filterBaseCount + " " + L.Get("S0704");
+                if (HasActiveFilter()) text += L.Get("S1344") + _itemCount + L.Get("S0704");
             }
 
-            if (selected > 0) text += " · 已选 " + selected + " 项";
+            if (selected > 0) text += " " + L.Get("S1345") + " " + selected + " " + L.Get("S0704");
             statusText.Text = text;
-        }
-
-        private void InvertSelection()
-        {
-            if (_visibleEntries.Count == 0) return;
-            var selected = new HashSet<DeviceFileEntry>(
-                fileList.SelectedItems.Cast<DeviceFileEntry>());
-            fileList.UnselectAll();
-            foreach (DeviceFileEntry entry in _visibleEntries)
-            {
-                if (!selected.Contains(entry))
-                {
-                    fileList.SelectedItems.Add(entry);
-                }
-            }
-            UpdateCountStatus();
         }
 
         private void fileList_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)

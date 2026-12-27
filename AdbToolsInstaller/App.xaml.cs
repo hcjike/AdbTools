@@ -11,6 +11,8 @@ namespace AdbToolsInstaller
         {
             base.OnStartup(e);
 
+            InstallerLocalization.Initialize();
+
 #if UNINSTALLER_ONLY
             // 独立卸载程序（不含安装载荷）：始终进入卸载模式
             new MainWindow(uninstallMode: true).Show();
@@ -73,8 +75,8 @@ namespace AdbToolsInstaller
             }
             catch (Exception ex)
             {
-                if (silent) Console.WriteLine("安装失败：" + ex.Message);
-                else System.Windows.MessageBox.Show("安装失败：" + ex.Message, "错误", MessageBoxButton.OK, MessageBoxImage.Error);
+                if (silent) Console.WriteLine(L.Get("I0013") + ex.Message);
+                else System.Windows.MessageBox.Show(L.Get("I0013") + ex.Message, L.Get("I0014"), MessageBoxButton.OK, MessageBoxImage.Error);
                 return false;
             }
         }
@@ -87,8 +89,8 @@ namespace AdbToolsInstaller
             }
             catch (Exception ex)
             {
-                if (silent) Console.WriteLine("卸载失败：" + ex.Message);
-                else System.Windows.MessageBox.Show("卸载失败：" + ex.Message, "错误", MessageBoxButton.OK, MessageBoxImage.Error);
+                if (silent) Console.WriteLine(L.Get("I0015") + ex.Message);
+                else System.Windows.MessageBox.Show(L.Get("I0015") + ex.Message, L.Get("I0014"), MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
     }

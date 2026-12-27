@@ -109,6 +109,7 @@
     <Reference Include="System.IO.Compression" />
     <Reference Include="System.IO.Compression.FileSystem" />
     <Reference Include="System.Net.Http" />
+    <Reference Include="System.Security" />
     <Reference Include="System.Web.Extensions" />
     <Reference Include="System.Xml" />
     <Reference Include="Microsoft.CSharp" />
@@ -267,6 +268,7 @@
     <Compile Include="Common\AppExceptionLog.cs" />
     <Compile Include="Common\AutoStartManager.cs" />
     <Compile Include="AppManagement\ApkInfoReader.cs" />
+    <Compile Include="AppManagement\ApkSignatureReader.cs" />
     <Compile Include="AppManagement\ApkIconMemoryReader.cs" />
     <Compile Include="AppManagement\SplitPackage.cs" />
     <Compile Include="Common\ApkDropHelper.cs" />
@@ -388,6 +390,18 @@
       <Generator>MSBuild:Compile</Generator>
       <SubType>Designer</SubType>
     </Page>
+    <Page Include="resource\Lang\Strings.zh-CN.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="resource\Lang\Strings.zh-TW.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="resource\Lang\Strings.en-US.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
   </ItemGroup>
   <ItemGroup>
     <Compile Include="Windows\PairWindow.xaml.cs">
@@ -402,6 +416,7 @@
     <Compile Include="Properties\AssemblyInfo.cs">
       <SubType>Code</SubType>
     </Compile>
+    <Compile Include="Localization\LocalizationManager.cs" />
     <Compile Include="Properties\Resources.Designer.cs">
       <AutoGen>True</AutoGen>
       <DesignTime>True</DesignTime>

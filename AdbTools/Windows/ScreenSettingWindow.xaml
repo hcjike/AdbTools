@@ -4,7 +4,7 @@
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         mc:Ignorable="d"
-        Title="显示设置" FontSize="13" Width="460"
+        Title="{DynamicResource S0464}" FontSize="13" Width="520"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         ResizeMode="NoResize" SizeToContent="Height"
         WindowStartupLocation="CenterScreen" ShowInTaskbar="True"
@@ -55,7 +55,7 @@
                             <TextBlock x:Name="subtitleText" Style="{StaticResource TitleBarSubTextStyle}"/>
                         </StackPanel>
                         <Button x:Name="closeButton" Grid.Column="2" Style="{StaticResource WindowCloseButton}"
-                                VerticalAlignment="Center" ToolTip="关闭" Click="closeButton_Click">
+                                VerticalAlignment="Center" ToolTip="{DynamicResource S0023}" Click="closeButton_Click">
                             <Path Style="{StaticResource WindowIconClose}"/>
                         </Button>
                     </Grid>
@@ -84,11 +84,11 @@
 
                         <TextBlock Grid.Row="0" Grid.Column="0" FontSize="12"
                                    Foreground="#FF374151" Margin="0,0,0,4">
-                            <Run Text="宽度"/><Run x:Name="widthRangeRun" FontSize="11" Foreground="#FF9CA3AF"/>
+                            <Run Text="{DynamicResource S0628}"/><Run x:Name="widthRangeRun" FontSize="11" Foreground="#FF9CA3AF"/>
                         </TextBlock>
                         <TextBlock Grid.Row="0" Grid.Column="2" FontSize="12"
                                    Foreground="#FF374151" Margin="0,0,0,4">
-                            <Run Text="高度"/><Run x:Name="heightRangeRun" FontSize="11" Foreground="#FF9CA3AF"/>
+                            <Run Text="{DynamicResource S0629}"/><Run x:Name="heightRangeRun" FontSize="11" Foreground="#FF9CA3AF"/>
                         </TextBlock>
 
                         <TextBox x:Name="widthInput" Grid.Row="1" Grid.Column="0"
@@ -127,15 +127,15 @@
                         BorderBrush="#FFEEF0F3" BorderThickness="0,1,0,0"
                         SnapsToDevicePixels="True">
                     <Grid Margin="14,10,14,10">
-                        <Button x:Name="resetButton" Style="{StaticResource ResetButtonStyle}" Content="恢复默认"
+                        <Button x:Name="resetButton" Style="{StaticResource ResetButtonStyle}" Content="{DynamicResource S0409}"
                                 HorizontalAlignment="Left"
-                                ToolTip="同时删除分辨率与 DPI 的覆盖值，回到设备默认显示"
+                                ToolTip="{DynamicResource S0630}"
                                 Click="resetButton_Click"/>
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                            <Button x:Name="cancelButton" Style="{StaticResource DialogSecondaryButtonStyle}" Content="取消"
+                            <Button x:Name="cancelButton" Style="{StaticResource DialogSecondaryButtonStyle}" Content="{DynamicResource S0009}"
                                     Margin="0,0,10,0"
                                     IsCancel="True" Click="cancelButton_Click"/>
-                            <Button x:Name="okButton" Style="{StaticResource DialogButtonStyle}" Content="确定"
+                            <Button x:Name="okButton" Style="{StaticResource DialogButtonStyle}" Content="{DynamicResource S0010}"
                                     Background="#FF2A9FFF" Foreground="White"
                                     IsDefault="True" Click="okButton_Click"/>
                         </StackPanel>

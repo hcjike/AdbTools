@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:av="http://schemas.microsoft.com/expression/blend/2008" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" mc:Ignorable="av" x:Class="AdbTools.Windows.AppListWindow"
         xmlns:local="clr-namespace:AdbTools.Windows"
-        Title="应用列表" Height="752" Width="1072" MinHeight="492" MinWidth="832"
+        Title="{DynamicResource S0251}" Height="752" Width="1072" MinHeight="492" MinWidth="832"
         WindowStartupLocation="CenterScreen" Background="Transparent" FontSize="13"
         WindowStyle="None" AllowsTransparency="True" ResizeMode="CanResize"
         Loaded="Window_Loaded" Closed="Window_Closed">
@@ -39,7 +39,7 @@
             <Setter Property="Foreground" Value="White" />
         </Style>
 
-        <!-- 全选与反选直接沿用安装列表的样式，两处批量选择观感一致 -->
+        <!-- 全选沿用安装列表的样式，两处批量选择观感一致 -->
         <Style x:Key="ClearSelectionToolButtonStyle" TargetType="{x:Type Button}" BasedOn="{StaticResource RowButtonStyle}">
             <Setter Property="Background" Value="#FF0D9488" />
         </Style>
@@ -139,23 +139,23 @@
                         </Border>
                     </Grid>
                     <StackPanel Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center">
-                        <TextBlock Style="{StaticResource TitleBarTextStyle}" Text="应用列表"/>
+                        <TextBlock Style="{StaticResource TitleBarTextStyle}" Text="{DynamicResource S0251}"/>
                         <TextBlock x:Name="deviceText" Style="{StaticResource TitleBarSubTextStyle}"
                                    ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
                     </StackPanel>
                 </Grid>
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Button x:Name="windowMinButton" Style="{StaticResource WindowMinButton}" ToolTip="最小化">
+                    <Button x:Name="windowMinButton" Style="{StaticResource WindowMinButton}" ToolTip="{DynamicResource S0021}">
                         <Path Style="{StaticResource WindowIconMinimize}"/>
                     </Button>
-                    <Button x:Name="windowMaxButton" Style="{StaticResource WindowMaxButton}" Margin="2,0,0,0" ToolTip="最大化">
+                    <Button x:Name="windowMaxButton" Style="{StaticResource WindowMaxButton}" Margin="2,0,0,0" ToolTip="{DynamicResource S0022}">
                         <Grid Width="12" Height="12">
                             <Path x:Name="maximizeIcon" Style="{StaticResource WindowIconMaximize}"/>
                             <Path x:Name="restoreIcon" Style="{StaticResource WindowIconRestore}" Visibility="Collapsed"/>
                         </Grid>
                     </Button>
                     <Button x:Name="windowCloseButton" Style="{StaticResource WindowCloseButton}"
-                            Margin="2,0,0,0" ToolTip="关闭">
+                            Margin="2,0,0,0" ToolTip="{DynamicResource S0023}">
                         <Path Style="{StaticResource WindowIconClose}"/>
                     </Button>
                 </StackPanel>
@@ -184,32 +184,32 @@
                     <Grid Grid.Column="0">
                         <TextBox x:Name="searchBox" Height="32" Style="{StaticResource UserTextBox}"
                                  TextChanged="SearchBox_TextChanged" />
-                        <TextBlock x:Name="searchHint" Text="搜索应用名或包名" Foreground="#FF6B7280"
+                        <TextBlock x:Name="searchHint" Text="{DynamicResource S0252}" Foreground="#FF6B7280"
                                    Margin="12,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False" />
                     </Grid>
 
-                    <ComboBox x:Name="filterBox" Grid.Column="1" Width="150" Height="32" Margin="10,0,0,0"
+                    <ComboBox x:Name="filterBox" Grid.Column="1" Width="200" Height="32" Margin="10,0,0,0"
                               Style="{StaticResource UserComboBox}" SelectedIndex="0"
                               SelectionChanged="FilterBox_SelectionChanged">
-                        <ComboBoxItem Content="全部应用" Tag="0" />
-                        <ComboBoxItem Content="第三方应用" Tag="1" />
-                        <ComboBoxItem Content="系统应用" Tag="2"
-                                      ToolTip="预装的系统应用（应用级别），不含系统服务" />
-                        <ComboBoxItem Content="系统服务" Tag="4"
-                                      ToolTip="没有桌面入口、或声明常驻的后台组件" />
-                        <ComboBoxItem Content="已停用应用" Tag="3" />
-                        <ComboBoxItem Content="已卸载应用" Tag="5" />
-                        <ComboBoxItem Content="Debug 应用" Tag="6" />
+                        <ComboBoxItem Content="{DynamicResource S0253}" Tag="0" />
+                        <ComboBoxItem Content="{DynamicResource S0254}" Tag="1" />
+                        <ComboBoxItem Content="{DynamicResource S0255}" Tag="2"
+                                      ToolTip="{DynamicResource S0256}" />
+                        <ComboBoxItem Content="{DynamicResource S0257}" Tag="4"
+                                      ToolTip="{DynamicResource S0258}" />
+                        <ComboBoxItem Content="{DynamicResource S0259}" Tag="3" />
+                        <ComboBoxItem Content="{DynamicResource S0260}" Tag="5" />
+                        <ComboBoxItem Content="{DynamicResource S0261}" Tag="6" />
                     </ComboBox>
 
-                    <ComboBox x:Name="sortBox" Grid.Column="2" Width="132" Height="32" Margin="10,0,0,0"
+                    <ComboBox x:Name="sortBox" Grid.Column="2" Width="180" Height="32" Margin="10,0,0,0"
                               Style="{StaticResource UserComboBox}" SelectedIndex="0"
-                              ToolTip="按名称、包名或占用大小排序，右侧按钮切换正序 / 倒序"
+                              ToolTip="{DynamicResource S0262}"
                               SelectionChanged="SortBox_SelectionChanged">
-                        <ComboBoxItem Content="默认顺序" Tag="0" />
-                        <ComboBoxItem Content="按名称" Tag="1" />
-                        <ComboBoxItem Content="按包名" Tag="2" />
-                        <ComboBoxItem Content="按占用大小" Tag="3" />
+                        <ComboBoxItem Content="{DynamicResource S0263}" Tag="0" />
+                        <ComboBoxItem Content="{DynamicResource S0264}" Tag="1" />
+                        <ComboBoxItem Content="{DynamicResource S0265}" Tag="2" />
+                        <ComboBoxItem Content="{DynamicResource S0266}" Tag="3" />
                     </ComboBox>
 
                     <Button x:Name="sortDirectionButton" Grid.Column="3" Width="38" Height="32"
@@ -221,12 +221,12 @@
 
                     <Button x:Name="refreshButton" Grid.Column="4" Height="32" Margin="10,0,0,0"
                             Style="{StaticResource RowButtonStyle}" Click="Refresh_Click"
-                            ToolTip="重新读取设备上的应用列表">
+                            ToolTip="{DynamicResource S0267}">
                         <StackPanel Orientation="Horizontal">
                             <Path Style="{StaticResource MenuIconInlinePath}" Data="{StaticResource IconRefresh}"
                                   Width="14" Height="14" Stretch="Uniform" Margin="0,0,6,0"
                                   VerticalAlignment="Center"/>
-                            <TextBlock Text="刷新" VerticalAlignment="Center"/>
+                            <TextBlock Text="{DynamicResource S0129}" VerticalAlignment="Center"/>
                         </StackPanel>
                     </Button>
                 </Grid>
@@ -240,24 +240,12 @@
                     <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center"
                                 HorizontalAlignment="Left">
                         <StackPanel x:Name="selectionButtonPanel" Orientation="Horizontal">
-                            <CheckBox x:Name="selectAllCheck" Content="全选"
+                            <CheckBox x:Name="selectAllCheck" Content="{DynamicResource S0218}"
                                       Style="{StaticResource SelectAllCheckBoxStyle}"
                                       Click="SelectAll_Click"
-                                      ToolTip="全选 / 取消全选当前筛选结果；部分选中时显示短横" />
-                            <Button x:Name="invertButton" Style="{StaticResource InvertOptionButtonStyle}"
-                                    Margin="4,0,0,0" Click="InvertSelection_Click"
-                                    ToolTip="反转当前筛选结果的选择状态">
-                                <StackPanel Orientation="Horizontal">
-                                    <Path Data="M2,5 L12,5 M9,2 L12,5 L9,8 M14,11 L4,11 M7,8 L4,11 L7,14"
-                                          Stroke="#FF2A9FFF" StrokeThickness="1.5"
-                                          StrokeStartLineCap="Round" StrokeEndLineCap="Round"
-                                          StrokeLineJoin="Round" Width="14" Height="14"
-                                          Margin="0,0,6,0" VerticalAlignment="Center" />
-                                    <TextBlock Text="反选" VerticalAlignment="Center" />
-                                </StackPanel>
-                            </Button>
+                                      ToolTip="{DynamicResource S0268}" />
                         </StackPanel>
-                        <TextBlock x:Name="selectionText" Text="已选 0 项" Foreground="#FF4B5563"
+                        <TextBlock x:Name="selectionText" Text="{DynamicResource S0270}" Foreground="#FF4B5563"
                                    Margin="12,0,0,0" VerticalAlignment="Center" />
                     </StackPanel>
 
@@ -265,73 +253,73 @@
                     <WrapPanel x:Name="batchButtonPanel" Grid.Column="1" Orientation="Horizontal"
                                VerticalAlignment="Center" HorizontalAlignment="Right">
                         <Button Style="{StaticResource ToggleButtonStyle}"
-                                FontSize="12" Padding="9,4" Click="BatchDisable_Click"
-                                ToolTip="停用选中应用：保留数据，可随时启用">
+                                FontSize="12" Padding="9,4" Margin="6,3,0,3" Click="BatchDisable_Click"
+                                ToolTip="{DynamicResource S0271}">
                             <StackPanel Orientation="Horizontal">
                                 <Path Style="{StaticResource MenuIconInlinePath}" Data="{StaticResource IconBan}"
                                       Width="14" Height="14" Stretch="Uniform" Margin="0,0,5,0"
                                       VerticalAlignment="Center"/>
-                                <TextBlock Text="停用" VerticalAlignment="Center"/>
+                                <TextBlock Text="{DynamicResource S0272}" VerticalAlignment="Center"/>
                             </StackPanel>
                         </Button>
                         <Button Style="{StaticResource EnableToolButtonStyle}"
-                                FontSize="12" Padding="9,4" Click="BatchEnable_Click"
-                                ToolTip="启用选中应用：恢复正常使用">
+                                FontSize="12" Padding="9,4" Margin="6,3,0,3" Click="BatchEnable_Click"
+                                ToolTip="{DynamicResource S0273}">
                             <StackPanel Orientation="Horizontal">
                                 <Path Style="{StaticResource MenuIconInlinePath}" Data="{StaticResource IconPlay}"
                                       Width="14" Height="14" Stretch="Uniform" Margin="0,0,5,0"
                                       VerticalAlignment="Center"/>
-                                <TextBlock Text="启用" VerticalAlignment="Center"/>
+                                <TextBlock Text="{DynamicResource S0274}" VerticalAlignment="Center"/>
                             </StackPanel>
                         </Button>
                         <Button Style="{StaticResource UninstallButtonStyle}"
-                                FontSize="12" Padding="9,4" Click="BatchUninstall_Click"
-                                ToolTip="卸载选中应用并删除数据">
+                                FontSize="12" Padding="9,4" Margin="6,3,0,3" Click="BatchUninstall_Click"
+                                ToolTip="{DynamicResource S0275}">
                             <StackPanel Orientation="Horizontal">
                                 <Path Style="{StaticResource MenuIconInlinePath}" Data="{StaticResource IconTrash}"
                                       Width="14" Height="14" Stretch="Uniform" Margin="0,0,5,0"
                                       VerticalAlignment="Center"/>
-                                <TextBlock Text="卸载" VerticalAlignment="Center"/>
+                                <TextBlock Text="{DynamicResource S0276}" VerticalAlignment="Center"/>
                             </StackPanel>
                         </Button>
                         <Button Style="{StaticResource ClearDataToolButtonStyle}"
-                                FontSize="12" Padding="9,4" Click="BatchClearData_Click"
-                                ToolTip="清除选中应用的账号、设置与缓存，不可撤销">
+                                FontSize="12" Padding="9,4" Margin="6,3,0,3" Click="BatchClearData_Click"
+                                ToolTip="{DynamicResource S0277}">
                             <StackPanel Orientation="Horizontal">
                                 <Path Style="{StaticResource MenuIconInlinePath}" Data="{StaticResource IconEraser}"
                                       Width="14" Height="14" Stretch="Uniform" Margin="0,0,5,0"
                                       VerticalAlignment="Center"/>
-                                <TextBlock Text="清除数据" VerticalAlignment="Center"/>
+                                <TextBlock Text="{DynamicResource S0278}" VerticalAlignment="Center"/>
                             </StackPanel>
                         </Button>
                         <Button Style="{StaticResource ForceStopToolButtonStyle}"
-                                FontSize="12" Padding="9,4" Click="BatchForceStop_Click"
-                                ToolTip="结束选中应用的进程，不会删除数据">
+                                FontSize="12" Padding="9,4" Margin="6,3,0,3" Click="BatchForceStop_Click"
+                                ToolTip="{DynamicResource S0279}">
                             <StackPanel Orientation="Horizontal">
                                 <Path Style="{StaticResource MenuIconInlinePath}" Data="{StaticResource IconStop}"
                                       Width="14" Height="14" Stretch="Uniform" Margin="0,0,5,0"
                                       VerticalAlignment="Center"/>
-                                <TextBlock Text="强制停止" VerticalAlignment="Center"/>
+                                <TextBlock Text="{DynamicResource S0280}" VerticalAlignment="Center"/>
                             </StackPanel>
                         </Button>
                         <Button Style="{StaticResource ExportToolButtonStyle}"
-                                FontSize="12" Padding="9,4" Click="BatchExport_Click"
-                                ToolTip="把选中应用安装包导出到本地文件夹">
+                                FontSize="12" Padding="9,4" Margin="6,3,0,3" Click="BatchExport_Click"
+                                ToolTip="{DynamicResource S0281}">
                             <StackPanel Orientation="Horizontal">
                                 <Path Style="{StaticResource MenuIconInlinePath}" Data="{StaticResource IconDownload}"
                                       Width="14" Height="14" Stretch="Uniform" Margin="0,0,5,0"
                                       VerticalAlignment="Center"/>
-                                <TextBlock Text="导出 APK" VerticalAlignment="Center"/>
+                                <TextBlock Text="{DynamicResource S0282}" VerticalAlignment="Center"/>
                             </StackPanel>
                         </Button>
                         <Button Style="{StaticResource ResolveToolButtonStyle}"
-                                FontSize="12" Padding="9,4" Click="BatchReResolve_Click"
-                                ToolTip="从设备重新解析选中应用的名称、图标与版本">
+                                FontSize="12" Padding="9,4" Margin="6,3,0,3" Click="BatchReResolve_Click"
+                                ToolTip="{DynamicResource S0283}">
                             <StackPanel Orientation="Horizontal">
                                 <Path Style="{StaticResource MenuIconInlinePath}" Data="{StaticResource IconSearch}"
                                       Width="14" Height="14" Stretch="Uniform" Margin="0,0,5,0"
                                       VerticalAlignment="Center"/>
-                                <TextBlock Text="解析应用" VerticalAlignment="Center"/>
+                                <TextBlock Text="{DynamicResource S0124}" VerticalAlignment="Center"/>
                             </StackPanel>
                         </Button>
                     </WrapPanel>
@@ -367,7 +355,7 @@
                                               Checked="Selection_Changed" Unchecked="Selection_Changed"
                                               Click="SelectionCheckBox_Click"
                                               VerticalAlignment="Center" Margin="0,0,10,0"
-                                              ToolTip="选择此应用" />
+                                              ToolTip="{DynamicResource S0284}" />
 
                                     <!-- 图标：未读取到或读取失败时显示默认 Android 图标 -->
                                     <Border Width="34" Height="34" CornerRadius="9" Background="Transparent"
@@ -407,14 +395,14 @@
                                             Background="#FFF1F5F9" VerticalAlignment="Center"
                                             Visibility="{Binding FromCache, Converter={StaticResource BoolToVis}}">
                                                     <Border.ToolTip>
-                                                        <TextBlock MaxWidth="300" TextWrapping="Wrap" FontSize="12"><Bold><Run Text="缓存"/></Bold><LineBreak/><Run Text="该行信息来自本地缓存，本次未重新读取设备资源。"/><LineBreak/><Run Text="判断：应用名之前已解析过并缓存，本次直接复用。"/></TextBlock>
+                                                        <TextBlock MaxWidth="380" TextWrapping="Wrap" FontSize="12"><Bold><Run Text="{DynamicResource S0285}"/></Bold><LineBreak/><Run Text="{DynamicResource S0286}"/><LineBreak/><Run Text="{DynamicResource S0287}"/></TextBlock>
                                                     </Border.ToolTip>
-                                                    <TextBlock Text="缓存" FontSize="11" Foreground="#FF64748B" />
+                                                    <TextBlock Text="{DynamicResource S0285}" FontSize="11" Foreground="#FF64748B" />
                                                 </Border>
                                                 <Border Margin="8,0,0,0" CornerRadius="8" Padding="7,1"
                                             Background="#FFEFF6FF" VerticalAlignment="Center">
                                                     <Border.ToolTip>
-                                                        <TextBlock MaxWidth="300" TextWrapping="Wrap" FontSize="12"><Bold><Run Text="应用归属类型"/></Bold><LineBreak/><Run Text="“系统”=预装于系统分区，“第三方”=用户自行安装。"/><LineBreak/><Run Text="判断：安装位置在系统分区（/system、/vendor、/product 等）为“系统”，否则为“第三方”。"/></TextBlock>
+                                                        <TextBlock MaxWidth="380" TextWrapping="Wrap" FontSize="12"><Bold><Run Text="{DynamicResource S0288}"/></Bold><LineBreak/><Run Text="{DynamicResource S0289}"/><LineBreak/><Run Text="{DynamicResource S0290}"/></TextBlock>
                                                     </Border.ToolTip>
                                                     <TextBlock Text="{Binding TypeText}" FontSize="11" Foreground="#FF2A9FFF" />
                                                 </Border>
@@ -423,7 +411,7 @@
                                             ToolTipService.ShowDuration="8000"
                                             Visibility="{Binding HasVersion, Converter={StaticResource BoolToVis}}">
                                                     <Border.ToolTip>
-                                                        <TextBlock MaxWidth="300" TextWrapping="Wrap" FontSize="12"><Bold><Run Text="版本号"/></Bold><LineBreak/><Run Text="从 APK 的 AndroidManifest 读取 versionName，结果缓存在本地数据库。"/></TextBlock>
+                                                        <TextBlock MaxWidth="380" TextWrapping="Wrap" FontSize="12"><Bold><Run Text="{DynamicResource S0291}"/></Bold><LineBreak/><Run Text="{DynamicResource S0292}"/></TextBlock>
                                                     </Border.ToolTip>
                                                     <TextBlock Text="{Binding VersionText, Mode=OneWay}" FontSize="11"
                                                        Foreground="#FF7C3AED" MaxWidth="160"
@@ -434,7 +422,7 @@
                                             ToolTipService.ShowDuration="8000"
                                             Visibility="{Binding HasSize, Converter={StaticResource BoolToVis}}">
                                                     <Border.ToolTip>
-                                                        <TextBlock MaxWidth="320" TextWrapping="Wrap" FontSize="12"><Bold><Run Text="占用空间"/></Bold><LineBreak/><Run Text="安装目录（含 split 包与 lib）加上 /sdcard/Android/data 下的外部数据。"/><LineBreak/><Run Text="adb 以 root 运行时还会加上 /data/data 的内部数据与缓存；普通设备读不到这部分，数值会偏小。"/><LineBreak/><Run Text="来源：设备端 du -sk，读取完成后异步回填。"/></TextBlock>
+                                                        <TextBlock MaxWidth="320" TextWrapping="Wrap" FontSize="12"><Bold><Run Text="{DynamicResource S0293}"/></Bold><LineBreak/><Run Text="{DynamicResource S0294}"/><LineBreak/><Run Text="{DynamicResource S0295}"/><LineBreak/><Run Text="{DynamicResource S0296}"/></TextBlock>
                                                     </Border.ToolTip>
                                                     <TextBlock Text="{Binding SizeText, Mode=OneWay}" FontSize="11"
                                                        Foreground="#FF475569" MaxWidth="120"
@@ -444,22 +432,22 @@
                                             Background="#FFFFF3E0" VerticalAlignment="Center"
                                             Visibility="{Binding IsService, Converter={StaticResource BoolToVis}}">
                                                     <Border.ToolTip>
-                                                        <TextBlock MaxWidth="300" TextWrapping="Wrap" FontSize="12"><Bold><Run Text="系统服务"/></Bold><LineBreak/><Run Text="系统应用里无桌面图标或常驻运行的后台服务型应用，停用/卸载风险较高。"/><LineBreak/><Run Text="判断：无桌面图标入口，或声明为常驻运行（persistent）。"/></TextBlock>
+                                                        <TextBlock MaxWidth="380" TextWrapping="Wrap" FontSize="12"><Bold><Run Text="{DynamicResource S0257}"/></Bold><LineBreak/><Run Text="{DynamicResource S0297}"/><LineBreak/><Run Text="{DynamicResource S0298}"/></TextBlock>
                                                     </Border.ToolTip>
-                                                    <TextBlock Text="系统服务" FontSize="11" Foreground="#FFB45309" />
+                                                    <TextBlock Text="{DynamicResource S0257}" FontSize="11" Foreground="#FFB45309" />
                                                 </Border>
                                                 <Border Margin="6,0,0,0" CornerRadius="8" Padding="7,1"
                                             Background="#FFECFDF5" VerticalAlignment="Center"
                                             Visibility="{Binding IsDebug, Converter={StaticResource BoolToVis}}">
                                                     <Border.ToolTip>
-                                                        <TextBlock MaxWidth="300" TextWrapping="Wrap" FontSize="12"><Bold><Run Text="Debug 应用"/></Bold><LineBreak/><Run Text="APK 的 AndroidManifest 里声明了 android:debuggable=&quot;true&quot;。"/><LineBreak/><Run Text="判断：dumpsys package 输出中该包的 flags 含 DEBUGGABLE；每次刷新重新读取，不使用缓存。"/></TextBlock>
+                                                        <TextBlock MaxWidth="380" TextWrapping="Wrap" FontSize="12"><Bold><Run Text="{DynamicResource S0261}"/></Bold><LineBreak/><Run Text="{DynamicResource S0299}"/><LineBreak/><Run Text="{DynamicResource S0300}"/></TextBlock>
                                                     </Border.ToolTip>
                                                     <TextBlock Text="Debug" FontSize="11" Foreground="#FF059669" />
                                                 </Border>
                                                 <Border Margin="6,0,0,0" CornerRadius="8" Padding="7,1"
                                             Background="{Binding StatusBackground}" VerticalAlignment="Center">
                                                     <Border.ToolTip>
-                                                        <TextBlock MaxWidth="300" TextWrapping="Wrap" FontSize="12"><Bold><Run Text="启用状态"/></Bold><LineBreak/><Run Text="“已停用”=应用被停用（冻结），“已启用”=正常可用。"/><LineBreak/><Run Text="判断：该应用当前是否处于停用状态。"/></TextBlock>
+                                                        <TextBlock MaxWidth="380" TextWrapping="Wrap" FontSize="12"><Bold><Run Text="{DynamicResource S0301}"/></Bold><LineBreak/><Run Text="{DynamicResource S0302}"/><LineBreak/><Run Text="{DynamicResource S0303}"/></TextBlock>
                                                     </Border.ToolTip>
                                                     <TextBlock Text="{Binding StatusText}" FontSize="11"
                                                    Foreground="{Binding StatusForeground}" />
@@ -472,7 +460,7 @@
                                 </StackPanel>
                             </Grid>
 
-                            <TextBlock Grid.Column="1" Text="处理中…" Foreground="#FF6B7280" FontSize="12"
+                            <TextBlock Grid.Column="1" Text="{DynamicResource S0304}" Foreground="#FF6B7280" FontSize="12"
                                        VerticalAlignment="Center" Margin="10,0,0,0"
                                        Visibility="{Binding IsBusy, Converter={StaticResource BoolToVis}}" />
 
@@ -500,22 +488,22 @@
                                 <Button Style="{StaticResource UninstallButtonStyle}"
                                         IsEnabled="{Binding IsNotBusy}" Click="UninstallApp_Click"
                                         Visibility="{Binding IsInstalled, Converter={StaticResource BoolToVis}}"
-                                        ToolTip="卸载该应用并删除数据">
+                                        ToolTip="{DynamicResource S0305}">
                                     <StackPanel Orientation="Horizontal">
                                         <Path Style="{StaticResource MenuIconInlinePath}" Data="{StaticResource IconTrash}"
                                               Width="14" Height="14" Stretch="Uniform" Margin="0,0,5,0"
                                               VerticalAlignment="Center"/>
-                                        <TextBlock Text="卸载" VerticalAlignment="Center"/>
+                                        <TextBlock Text="{DynamicResource S0276}" VerticalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
                                 <Button Style="{StaticResource MoreButtonStyle}"
                                         IsEnabled="{Binding IsNotBusy}" Click="More_Click"
-                                        ToolTip="更多操作">
+                                        ToolTip="{DynamicResource S0306}">
                                     <StackPanel Orientation="Horizontal">
                                         <Path Style="{StaticResource MenuIconInlinePath}" Data="{StaticResource IconSliders}"
                                               Width="14" Height="14" Stretch="Uniform" Margin="0,0,5,0"
                                               VerticalAlignment="Center"/>
-                                        <TextBlock Text="更多" VerticalAlignment="Center"/>
+                                        <TextBlock Text="{DynamicResource S0307}" VerticalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
                             </StackPanel>
@@ -534,14 +522,14 @@
                            TextWrapping="Wrap" TextAlignment="Center" />
             </Border>
 
-            <TextBlock x:Name="emptyHint" Text="没有符合条件的应用" Foreground="#FF6B7280"
+            <TextBlock x:Name="emptyHint" Text="{DynamicResource S0308}" Foreground="#FF6B7280"
                        HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" />
 
             <Border x:Name="loadingMask" Background="#E6F3F4F6" Visibility="Collapsed">
                 <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
                     <ProgressBar IsIndeterminate="True" Width="200" Height="4" BorderThickness="0"
                                  Foreground="#FF2A9FFF" Background="#FFE5E7EB" />
-                    <TextBlock x:Name="loadingText" Text="正在读取应用列表…" Foreground="#FF4B5563"
+                    <TextBlock x:Name="loadingText" Text="{DynamicResource S0309}" Foreground="#FF4B5563"
                                Margin="0,12,0,0" HorizontalAlignment="Center" />
                 </StackPanel>
             </Border>
@@ -549,28 +537,27 @@
 
         <!-- 状态栏 -->
         <Grid Grid.Row="2" Margin="4,10,4,0">
-            <TextBlock x:Name="statusText" Foreground="#FF4B5563" VerticalAlignment="Center"
-                       TextTrimming="CharacterEllipsis" Margin="0,0,220,0" />
+            <TextBlock TextWrapping="Wrap" x:Name="statusText" Foreground="#FF4B5563" VerticalAlignment="Center" Margin="0,0,220,0" />
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                 <TextBlock x:Name="progressText" Foreground="#FF4B5563" VerticalAlignment="Center" Margin="0,0,8,0" />
                 <Button x:Name="stopBatchButton" FontSize="11" Padding="8,3"
                         Style="{StaticResource MoreButtonStyle}" Visibility="Collapsed" Click="StopBatch_Click"
-                        ToolTip="当前命令执行完后停止后续操作">
+                        ToolTip="{DynamicResource S0310}">
                     <StackPanel Orientation="Horizontal">
                         <Path Style="{StaticResource MenuIconInlinePath}" Data="{StaticResource IconStop}"
                               Width="12" Height="12" Stretch="Uniform" Margin="0,0,4,0"
                               VerticalAlignment="Center"/>
-                        <TextBlock Text="停止操作" VerticalAlignment="Center"/>
+                        <TextBlock Text="{DynamicResource S0311}" VerticalAlignment="Center"/>
                     </StackPanel>
                 </Button>
                 <Button x:Name="stopResolveButton" FontSize="11" Padding="8,3"
                         Style="{StaticResource MoreButtonStyle}" Visibility="Collapsed" Click="StopResolve_Click"
-                        ToolTip="停止解析剩余应用的名称">
+                        ToolTip="{DynamicResource S0312}">
                     <StackPanel Orientation="Horizontal">
                         <Path Style="{StaticResource MenuIconInlinePath}" Data="{StaticResource IconCircleX}"
                               Width="12" Height="12" Stretch="Uniform" Margin="0,0,4,0"
                               VerticalAlignment="Center"/>
-                        <TextBlock Text="停止获取名称" VerticalAlignment="Center"/>
+                        <TextBlock Text="{DynamicResource S0313}" VerticalAlignment="Center"/>
                     </StackPanel>
                 </Button>
             </StackPanel>

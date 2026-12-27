@@ -54,6 +54,8 @@ namespace AdbToolsInstaller
         public const string OldProductDisplayName = "AdbTools";
         // 用户配置目录名（位于 %APPDATA% 下，内含 AdbTools.config）
         public const string ConfigFolderName = "AdbTools";
+        // 全新安装或修改安装位置时使用的默认目录名（英文，避免中文路径；升级沿用已安装目录不受影响）
+        public const string DefaultFolderName = "AdbTools";
         // 开机启动项：程序自己写在当前用户 Run 项下（不需要管理员权限），卸载时一并清理，
         // 避免留下指向已删除 exe 的启动项
         public const string RunKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
@@ -75,7 +77,7 @@ namespace AdbToolsInstaller
                 ? Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles)
                 : Path.Combine(extraDrive, "Program Files");
 
-            return Path.Combine(programFiles, InstallConsts.ProductName);
+            return Path.Combine(programFiles, InstallConsts.DefaultFolderName);
         }
 
         /// <summary>
@@ -115,19 +117,19 @@ namespace AdbToolsInstaller
             string normalized = NormalizeDir(path);
             if (string.IsNullOrEmpty(normalized))
             {
-                throw new InvalidOperationException("安装目录无效，请重新选择。");
+                throw new InvalidOperationException(L.Get("I0067"));
             }
             if (!IsProtectedDirectory(normalized)) return;
 
             if (upgrading)
             {
-                log?.Invoke("提示：当前安装位置为系统目录或磁盘根目录，建议卸载后重装到专属文件夹。");
+                log?.Invoke(L.Get("I0018"));
                 return;
             }
 
             throw new InvalidOperationException(
-                "不能直接安装到磁盘根目录或系统目录，请在其下新建专属文件夹后再安装（例如 D:\\Program Files\\"
-                + InstallConsts.ProductName + "）。");
+                L.Get("I0019")
+                + InstallConsts.DefaultFolderName + L.Get("I0066"));
         }
 
         /// <summary>判断是否为不允许直接使用的系统目录（盘符根、Windows、Program Files、Users 等本身）。</summary>
@@ -322,7 +324,7 @@ namespace AdbToolsInstaller
             int entryCount = CountPayloadEntries();
             var tracker = new ProgressTracker(entryCount + 3, progress);
 
-            log("正在解压文件...");
+            log(L.Get("I0020"));
             var installedFiles = new List<string>();
             ExtractPayload(path, installedFiles, () => tracker.Step());
 
@@ -335,7 +337,7 @@ namespace AdbToolsInstaller
             string uninstallExe = Path.Combine(path, InstallConsts.UninstallExeName);
             if (!File.Exists(uninstallExe))
             {
-                log("正在写入卸载程序...");
+                log(L.Get("I0021"));
                 File.Copy(Assembly.GetExecutingAssembly().Location, uninstallExe, true);
             }
             installedFiles.Add(InstallConsts.UninstallExeName);
@@ -343,11 +345,11 @@ namespace AdbToolsInstaller
             // 写入安装清单：卸载时只删除清单内的文件，绝不按目录整体删除
             WriteInstallManifest(path, installedFiles);
 
-            log("正在创建快捷方式...");
+            log(L.Get("I0022"));
             CreateShortcuts(path);
             tracker.Step(2);
 
-            log("正在写入注册表...");
+            log(L.Get("I0023"));
             WriteUninstallEntry(path, version);
             tracker.Step(1);
 
@@ -355,7 +357,7 @@ namespace AdbToolsInstaller
             CleanupOldEntries();
 
             progress(100);
-            log("安装完成。");
+            log(L.Get("I0024"));
         }
 
         /// <summary>
@@ -368,7 +370,7 @@ namespace AdbToolsInstaller
         {
             if (string.IsNullOrEmpty(installPath) || !Directory.Exists(installPath)) return;
 
-            log?.Invoke("正在解除文件占用...");
+            log?.Invoke(L.Get("I0025"));
 
             int selfId = Process.GetCurrentProcess().Id;
             string selfFile = null;
@@ -403,7 +405,7 @@ namespace AdbToolsInstaller
 
             if (!WaitFileHandlesReleased(installPath, selfFile, TimeSpan.FromSeconds(5)))
             {
-                log?.Invoke("仍有文件被占用，解压时会自动重试...");
+                log?.Invoke(L.Get("I0026"));
             }
         }
 
@@ -583,7 +585,7 @@ namespace AdbToolsInstaller
             using (var res = asm.GetManifestResourceStream("AdbToolsInstaller.Payload"))
             {
                 if (res == null)
-                    throw new InvalidDataException("未找到内嵌的 Payload 资源。请重新生成(Rebuild)安装程序项目以嵌入 payload.zip。");
+                    throw new InvalidDataException(L.Get("I0068"));
                 var ms = new MemoryStream();
                 res.CopyTo(ms);
                 ms.Position = 0;
@@ -595,7 +597,7 @@ namespace AdbToolsInstaller
         {
             string target = Path.Combine(installPath, InstallConsts.AppExe);
             string icon = target;
-            string desc = InstallConsts.ProductName;
+            string desc = L.Get("I0065");
 
             try
             {
@@ -611,7 +613,7 @@ namespace AdbToolsInstaller
                 Directory.CreateDirectory(smFolder);
                 CreateShortcut(Path.Combine(smFolder, InstallConsts.ProductName + ".lnk"), target, installPath, desc, icon);
                 string uninstallExe = Path.Combine(installPath, InstallConsts.UninstallExeName);
-                CreateShortcut(Path.Combine(smFolder, "卸载 " + InstallConsts.ProductName + ".lnk"), uninstallExe, installPath, "卸载 " + InstallConsts.ProductName, uninstallExe);
+                CreateShortcut(Path.Combine(smFolder, L.Get("I0011")  + " " + L.Get("I0065") + ".lnk"), uninstallExe, installPath, L.Get("I0011")  + " " + L.Get("I0065"), uninstallExe);
             }
             catch { }
         }
@@ -634,7 +636,7 @@ namespace AdbToolsInstaller
             var baseKey = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64);
             using (var key = baseKey.CreateSubKey(InstallConsts.UninstallSubKey))
             {
-                if (key == null) throw new UnauthorizedAccessException("无法写入注册表，请以管理员身份运行安装程序。");
+                if (key == null) throw new UnauthorizedAccessException(L.Get("I0069"));
                 string uninstallExe = Path.Combine(installPath, InstallConsts.UninstallExeName);
                 key.SetValue("DisplayName", InstallConsts.ProductName, RegistryValueKind.String);
                 key.SetValue("DisplayVersion", version, RegistryValueKind.String);
@@ -665,7 +667,7 @@ namespace AdbToolsInstaller
             var tracker = new ProgressTracker(1 + 2 + targets.Count + (deleteConfig ? 1 : 0), progress);
 
             // 先清理注册表：即使随后文件因占用删不掉，也保证从“程序和功能”中移除
-            log("正在清理注册表...");
+            log(L.Get("I0027"));
             // 用 HKLM 根键 + 完整子键路径删除
             try
             {
@@ -681,7 +683,7 @@ namespace AdbToolsInstaller
             catch { }
             tracker.Step();
 
-            log("正在移除快捷方式...");
+            log(L.Get("I0028"));
             RemoveShortcuts();
 
             // 开机启动项属于当前用户：卸载时一并移除（写入时不需要管理员，删除同理）
@@ -701,21 +703,21 @@ namespace AdbToolsInstaller
                 if (IsProtectedDirectory(path))
                 {
                     // 极端情况：注册表中的安装位置被改成系统目录或盘符根，绝不删除任何文件
-                    log("安装位置为系统目录或磁盘根目录，已跳过文件删除，请手动清理残留文件。");
+                    log(L.Get("I0029"));
                 }
                 else
                 {
                     // 先解除占用安装目录的进程（主程序、adb 服务等），再按清单精确删除
                     ReleaseFileLocks(path, log);
 
-                    log("正在删除文件...");
+                    log(L.Get("I0030"));
                     DeleteInstalledFiles(path, targets, log, tracker);
                 }
             }
 
             if (deleteConfig)
             {
-                log("正在删除用户配置...");
+                log(L.Get("I0031"));
                 try
                 {
                     string cfgDir = ConfigDir();
@@ -726,7 +728,7 @@ namespace AdbToolsInstaller
             }
 
             progress(100);
-            log("卸载完成。");
+            log(L.Get("I0032"));
 
             // 本卸载程序自身运行时无法自删：启动独立进程，等本进程退出后删除自身并移除空目录。
             // 注意：只删除自身文件与空目录（不加 -Recurse），避免在公共目录里误删其他程序的文件。
@@ -803,7 +805,7 @@ namespace AdbToolsInstaller
 
             if (pending.Count > 0)
             {
-                log($"有 {pending.Count} 个文件仍被占用，将在程序退出后自动清理。");
+                log(string.Format(L.Get("I0033"), pending.Count));
             }
 
             // 自底向上清理空目录：只删除空目录，绝不递归删除内容
@@ -831,7 +833,7 @@ namespace AdbToolsInstaller
 
             if (targets.Count == 0)
             {
-                log?.Invoke("未找到安装清单，按已知文件名卸载。");
+                log?.Invoke(L.Get("I0034"));
                 targets.AddRange(InstallConsts.LegacyFileNames);
             }
 

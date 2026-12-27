@@ -176,7 +176,7 @@ namespace AdbTools.Windows
             {
                 return;
             }
-            // ToggleButton 无 GroupName，手动互斥
+            // 两页签同组互斥，显式同步 IsChecked 保证只显示当前面板
             bool qr = sender == tabQr;
             tabQr.IsChecked = qr;
             tabCode.IsChecked = !qr;
@@ -222,13 +222,13 @@ namespace AdbTools.Windows
 
             // 输入校验直接标在字段上（红框 + 气泡说明），不再用 Dialog 打断操作
             if (!FormField.Check(deviceAddress, Globals.IsValidIPEndPoint(address),
-                    "配对地址格式不对，应形如 192.168.0.1:5555"))
+                    L.Get("S2472")))
             {
                 deviceAddress.Focus();
                 deviceAddress.SelectAll();
                 return;
             }
-            if (!FormField.Check(pairCode, !string.IsNullOrWhiteSpace(code), "请输入手机显示的 6 位配对码"))
+            if (!FormField.Check(pairCode, !string.IsNullOrWhiteSpace(code), L.Get("S2473")))
             {
                 pairCode.Focus();
                 pairCode.SelectAll();
@@ -259,12 +259,12 @@ namespace AdbTools.Windows
                     // 开关关闭或通知发不出去都不再提醒，结果以设备列表为准。
                     if (Globals.AppSettings.NOTIFY_PAIR_RESULT)
                     {
-                        App.Notify("配对成功\r\n" + address + "\r\n正在连接设备…", BalloonIcon.Info, "pair");
+                        App.Notify(L.Get("S2474") + address + L.Get("S2475"), BalloonIcon.Info, "pair");
                     }
                 }
                 else
                 {
-                    Dialogs.Show("设备配对失败！\r\n1.确认IP地址和端口是否处于配对状态；\r\n2.配对码输入是否正确。", "提示", MessageBoxImage.Warning, this);
+                    Dialogs.Show(L.Get("S2476"), L.Get("S0007"), MessageBoxImage.Warning, this);
                 }
             }, null);
         }
@@ -294,7 +294,7 @@ namespace AdbTools.Windows
         {
             if (closed || !string.IsNullOrWhiteSpace(deviceAddress.Text)) return;
 
-            SetDiscoverHint("正在自动查找配对地址…");
+            SetDiscoverHint(L.Get("S2477"));
 
             // 扫描要起 adb 进程（冷启动可能几秒），放后台线程，避免冻住窗口
             new Thread(() =>
@@ -310,15 +310,15 @@ namespace AdbTools.Windows
                         if (addresses.Count == 1)
                         {
                             deviceAddress.Text = addresses[0];
-                            SetDiscoverHint("已自动填入发现的配对地址，输入手机显示的配对码即可配对。");
+                            SetDiscoverHint(L.Get("S2478"));
                         }
                         else if (addresses.Count > 1)
                         {
-                            SetDiscoverHint("发现 " + addresses.Count + " 台可配对设备，点「发现」选择。");
+                            SetDiscoverHint(L.Get("S0563") + " " + addresses.Count + " " + L.Get("S2479"));
                         }
                         else
                         {
-                            SetDiscoverHint("未发现设备：请先在手机上打开「无线调试 → 使用配对码配对设备」。");
+                            SetDiscoverHint(L.Get("S2480"));
                         }
                     }));
                 }
@@ -370,7 +370,7 @@ namespace AdbTools.Windows
             serviceName = $"adbtools-{Guid.NewGuid().ToString("N").Substring(0, 8)}";
             pairCodeText.Text = pairPin;
             qrImage.Source = RenderQr($"WIFI:T:ADB;S:{serviceName};P:{pairPin};;");
-            statusText.Text = "等待手机扫码…";
+            statusText.Text = L.Get("S0584");
             StartPoll();
         }
 
@@ -415,7 +415,7 @@ namespace AdbTools.Windows
                 if (address != null)
                 {
                     // 出现同名配对服务，说明手机已完成扫码，直接配对
-                    SetStatus($"已发现设备 {address}，正在配对…");
+                    SetStatus(L.Format("S2481", address));
                     string output = ExecuteAdb($"pair {address} {pairPin}");
                     if (stopFlag || gen != generation)
                     {
@@ -430,13 +430,13 @@ namespace AdbTools.Windows
                     retries++;
                     if (retries >= MAX_PAIR_RETRY)
                     {
-                        SetStatus("配对失败！请点击「重新生成二维码」后重新扫描，或返回使用输入配对码方式。");
+                        SetStatus(L.Get("S2482"));
                         return;
                     }
                 }
                 else if ((DateTime.Now - lastHint).TotalSeconds > 30)
                 {
-                    SetStatus("仍未发现设备：请确认 ①手机与电脑同一 Wi-Fi；②手机停留在「使用二维码配对设备」界面；③电脑防火墙未拦截 mDNS(5353/UDP)。");
+                    SetStatus(L.Get("S2483"));
                     lastHint = DateTime.Now;
                 }
                 Thread.Sleep(POLL_INTERVAL_MS);

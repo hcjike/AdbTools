@@ -73,7 +73,7 @@ namespace AdbTools.RemoteControl
                 if (!File.Exists(temp) || new FileInfo(temp).Length < 64)
                 {
                     TryDelete(temp);
-                    return Result.Fail("设备端截图失败：" + FirstLine(output + " " + pull));
+                    return Result.Fail(L.Get("S0745") + FirstLine(output + " " + pull));
                 }
 
                 int width, height;
@@ -81,7 +81,7 @@ namespace AdbTools.RemoteControl
                 {
                     // 典型的 CRLF 破坏：换个通道用 raw 重试
                     TryDelete(temp);
-                    return Result.Fail("截图数据不是有效 PNG（adb 通道可能发生了换行转换）");
+                    return Result.Fail(L.Get("S0746"));
                 }
 
                 string path = RemoteCaptureStorage.BuildScreenshotPath(deviceName, width, height);
@@ -116,13 +116,13 @@ namespace AdbTools.RemoteControl
                 if (!File.Exists(temp) || new FileInfo(temp).Length < 12)
                 {
                     TryDelete(temp);
-                    return Result.Fail("设备端 raw 截图失败：" + FirstLine(output + " " + pull));
+                    return Result.Fail(L.Get("S0747") + FirstLine(output + " " + pull));
                 }
 
                 byte[] data = File.ReadAllBytes(temp);
                 TryDelete(temp);
 
-                if (data.Length < 12) return Result.Fail("raw 截图数据过短");
+                if (data.Length < 12) return Result.Fail(L.Get("S0748"));
 
                 int width = BitConverter.ToInt32(data, 0);
                 int height = BitConverter.ToInt32(data, 4);
@@ -131,8 +131,8 @@ namespace AdbTools.RemoteControl
                 long needed = 12L + (long)width * height * 4;
                 if (width <= 0 || height <= 0 || data.Length < needed)
                 {
-                    return Result.Fail("raw 截图尺寸异常：" + width + "x" + height
-                        + "（format=" + format + "，数据 " + data.Length + " 字节）");
+                    return Result.Fail(L.Get("S0749") + width + "x" + height
+                        + "（format=" + format + L.Get("S0750") + " " + data.Length + " " + L.Get("S0751"));
                 }
 
                 byte[] bgra = new byte[width * height * 4];
@@ -255,7 +255,7 @@ namespace AdbTools.RemoteControl
             }
             catch (Exception ex)
             {
-                return "命令执行失败：" + ex.Message;
+                return L.Get("S0752") + ex.Message;
             }
         }
 
@@ -266,9 +266,9 @@ namespace AdbTools.RemoteControl
 
         private static string FirstLine(string text)
         {
-            if (string.IsNullOrEmpty(text)) return "未知原因";
+            if (string.IsNullOrEmpty(text)) return L.Get("S0753");
             string[] lines = text.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
-            return lines.Length > 0 ? lines[0].Trim() : "未知原因";
+            return lines.Length > 0 ? lines[0].Trim() : L.Get("S0753");
         }
 
         private static void TryDelete(string path)

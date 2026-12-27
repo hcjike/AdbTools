@@ -66,15 +66,15 @@ namespace AdbTools.Windows
         private void ApplyServiceType()
         {
             bool pairing = IsPairing;
-            Title = pairing ? "发现配对设备" : "发现设备";
+            Title = pairing ? L.Get("S2263") : L.Get("S0439");
             titleText.Text = Title;
             hintText.Text = pairing
-                ? "扫描局域网内停留在「无线调试 → 使用配对码配对设备」页面的手机，选中后点「填入」写入配对地址。"
-                : "扫描局域网内已开启「无线调试」的设备，选中后点「连接」直接填入并连接。";
-            fillButton.Content = pairing ? "填入" : "连接";
+                ? L.Get("S2264")
+                : L.Get("S2265");
+            fillButton.Content = pairing ? L.Get("S0445") : L.Get("S0561");
             fillButton.ToolTip = pairing
-                ? "把选中的地址填入配对地址框（快捷键 Enter）"
-                : "填入地址框并立即连接该设备（快捷键 Enter）";
+                ? L.Get("S2266")
+                : L.Get("S2267");
         }
 
         /// <summary>
@@ -183,8 +183,8 @@ namespace AdbTools.Windows
             if (closed) return;
 
             devices.Clear();
-            statusText.Text = IsPairing ? "正在扫描可配对的设备…" : "正在扫描局域网内的设备…";
-            emptyText.Text = "正在扫描…";
+            statusText.Text = IsPairing ? L.Get("S2268") : L.Get("S2269");
+            emptyText.Text = L.Get("S0442");
             emptyText.Visibility = Visibility.Visible;
             rescanButton.IsEnabled = false;
             fillButton.IsEnabled = false;
@@ -207,10 +207,10 @@ namespace AdbTools.Windows
 
             if (devices.Count == 0)
             {
-                statusText.Text = IsPairing ? "没有发现可配对的设备" : "没有发现可连接的设备";
+                statusText.Text = IsPairing ? L.Get("S2270") : L.Get("S2271");
                 emptyText.Text = IsPairing
-                    ? "没有发现设备\r\n请确认：①手机停留在「无线调试 → 使用配对码配对设备」页面；②手机与本机在同一局域网；③电脑防火墙未拦截 mDNS（5353/UDP）"
-                    : "没有发现设备\r\n请确认：①手机已开启「无线调试」；②手机与本机在同一局域网；③电脑防火墙未拦截 mDNS（5353/UDP）";
+                    ? L.Get("S2272")
+                    : L.Get("S2273");
                 emptyText.Visibility = Visibility.Visible;
                 return;
             }
@@ -220,8 +220,8 @@ namespace AdbTools.Windows
             // 默认选中第一台并把焦点交给列表：上下键换选、回车直接生效
             deviceList.SelectedIndex = 0;
             deviceList.Focus();
-            statusText.Text = "发现 " + devices.Count + " 台设备，选中后点"
-                + (IsPairing ? "「填入」" : "「连接」") + "或双击";
+            statusText.Text = L.Get("S0563") + " " + devices.Count + " " + L.Get("S2274")
+                + (IsPairing ? L.Get("S2275") : L.Get("S2276")) + L.Get("S2277");
         }
 
         private bool OnScanError(string err)
@@ -230,8 +230,8 @@ namespace AdbTools.Windows
 
             rescanButton.IsEnabled = true;
             string reason = FirstLine(err);
-            statusText.Text = "扫描失败：" + reason;
-            emptyText.Text = "扫描失败\r\n" + reason + "\r\n点「重新扫描」重试。";
+            statusText.Text = L.Get("S2278") + reason;
+            emptyText.Text = L.Get("S2279") + reason + L.Get("S2280");
             emptyText.Visibility = Visibility.Visible;
 
             return true; // 已自行提示，不再触发成功回调
@@ -269,8 +269,8 @@ namespace AdbTools.Windows
                 {
                     Address = endpoint,
                     Note = string.IsNullOrWhiteSpace(name)
-                        ? (known ? "已在连接列表" : (pairing ? "可配对设备" : "无线调试设备"))
-                        : (known ? name + " · 已在连接列表" : name)
+                        ? (known ? L.Get("S2281") : (pairing ? L.Get("S2282") : L.Get("S2283")))
+                        : (known ? name + " " + L.Get("S2284") : name)
                 });
             }
             return list;
@@ -278,7 +278,7 @@ namespace AdbTools.Windows
 
         private static string FirstLine(string text)
         {
-            if (string.IsNullOrWhiteSpace(text)) return "adb 无响应或超时";
+            if (string.IsNullOrWhiteSpace(text)) return L.Get("S2285");
 
             foreach (string line in text.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
             {
@@ -307,7 +307,7 @@ namespace AdbTools.Windows
             DiscoveredDevice device = deviceList.SelectedItem as DiscoveredDevice;
             if (device == null)
             {
-                statusText.Text = "请先在列表中选择一台设备";
+                statusText.Text = L.Get("S2286");
                 return;
             }
 

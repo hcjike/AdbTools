@@ -777,7 +777,7 @@ namespace AdbTools.Windows
                     break;
                 case "SU":
                     // which su 没找到时输出为空，同样算一条有效结果
-                    value.RootState = string.IsNullOrWhiteSpace(Get(simple, "SU")) ? "未见 su" : "存在 su";
+                    value.RootState = string.IsNullOrWhiteSpace(Get(simple, "SU")) ? L.Get("S2021") : L.Get("S2022");
                     break;
                 case "T":
                     value.Uptime = FormatUptime(Get(simple, "T"));
@@ -795,7 +795,7 @@ namespace AdbTools.Windows
                     value.ScreenTimeout = FormatTimeout(Get(simple, "TO"));
                     break;
                 case "AR":
-                    value.AutoRotate = FormatToggle(Get(simple, "AR"), "已开启", "已锁定");
+                    value.AutoRotate = FormatToggle(Get(simple, "AR"), L.Get("S0852"), L.Get("S2023"));
                     break;
                 case "BAT":
                 case "BATF":
@@ -991,10 +991,10 @@ namespace AdbTools.Windows
 
             List<string> powers = new List<string>();
             if (usb) powers.Add("USB");
-            if (ac) powers.Add("电源适配器");
-            if (wireless) powers.Add("无线充电");
+            if (ac) powers.Add(L.Get("S2024"));
+            if (wireless) powers.Add(L.Get("S2025"));
             value.BatteryPlugged = powers.Count > 0;
-            value.BatteryPower = powers.Count == 0 ? "未接电源" : string.Join(" + ", powers) + " 供电";
+            value.BatteryPower = powers.Count == 0 ? L.Get("S2026") : string.Join(" + ", powers) + " " + L.Get("S2027");
 
             int millivolts;
             if (int.TryParse(voltage, out millivolts) && millivolts > 0)
@@ -1181,8 +1181,8 @@ namespace AdbTools.Windows
                 double magnitude = Math.Abs(amps);
                 string current = FormatAmps(magnitude);
                 value.PowerCurrentAmps = magnitude;
-                value.PowerCurrent = discharging ? "放电 " + current
-                    : charging ? "充电 " + current : current;
+                value.PowerCurrent = discharging ? L.Get("S2028") + " " + current
+                    : charging ? L.Get("S2029") + current : current;
 
                 if (hasVoltage)
                 {
@@ -1194,14 +1194,14 @@ namespace AdbTools.Windows
                         {
                             value.PowerTotal = FormatWatts(watts);
                             value.PowerGaugeValue = value.PowerTotal;
-                            value.PowerGaugeDetail = "放电中 · 整机功耗";
+                            value.PowerGaugeDetail = L.Get("S2030");
                             value.PowerGaugeWatt = watts;
                         }
                         else if (charging)
                         {
                             value.PowerCharge = FormatWatts(watts);
                             value.PowerGaugeValue = value.PowerCharge;
-                            value.PowerGaugeDetail = "充电中 · 电池输入";
+                            value.PowerGaugeDetail = L.Get("S2031");
                             value.PowerGaugeWatt = watts;
                         }
                         else
@@ -1325,8 +1325,8 @@ namespace AdbTools.Windows
             value.PowerCurrentAmps = magnitude;
             bool charging = string.Equals(value.BatteryStatus, "充电中", StringComparison.Ordinal);
             bool discharging = string.Equals(value.BatteryStatus, "放电中", StringComparison.Ordinal);
-            value.PowerCurrent = discharging ? "放电 " + current
-                : charging ? "充电 " + current : current;
+            value.PowerCurrent = discharging ? L.Get("S2028") + " " + current
+                : charging ? L.Get("S2029") + current : current;
             value.PowerRead = true;
 
             double volts;
@@ -1347,14 +1347,14 @@ namespace AdbTools.Windows
             {
                 value.PowerTotal = FormatWatts(watts);
                 value.PowerGaugeValue = value.PowerTotal;
-                value.PowerGaugeDetail = "放电中 · 整机功耗";
+                value.PowerGaugeDetail = L.Get("S2030");
                 value.PowerGaugeWatt = watts;
             }
             else if (charging)
             {
                 value.PowerCharge = FormatWatts(watts);
                 value.PowerGaugeValue = value.PowerCharge;
-                value.PowerGaugeDetail = "充电中 · 电池输入";
+                value.PowerGaugeDetail = L.Get("S2031");
                 value.PowerGaugeWatt = watts;
             }
             else
@@ -1372,8 +1372,8 @@ namespace AdbTools.Windows
             value.PowerBattery = FormatWatts(watts);
             value.PowerGaugeValue = value.PowerBattery;
             value.PowerGaugeDetail = value.BatteryPlugged
-                ? "外接供电 · 电池净功率"
-                : "状态未知 · 电池侧功率";
+                ? L.Get("S2032")
+                : L.Get("S2033");
             value.PowerGaugeWatt = watts;
         }
 
@@ -1654,7 +1654,7 @@ namespace AdbTools.Windows
             if (mark.IndexOf("WIRELESS", StringComparison.Ordinal) >= 0
                 || name.IndexOf("WIRELESS", StringComparison.Ordinal) >= 0)
             {
-                return "无线充电";
+                return L.Get("S2025");
             }
 
             if (mark.IndexOf("USB", StringComparison.Ordinal) >= 0
@@ -1668,10 +1668,10 @@ namespace AdbTools.Windows
             if (mark.IndexOf("MAINS", StringComparison.Ordinal) >= 0
                 || name == "AC" || name == "MAINS")
             {
-                return "电源适配器";
+                return L.Get("S2024");
             }
 
-            return "充电输入";
+            return L.Get("S2034");
         }
 
         private static string FormatVolts(double volts)
@@ -1962,11 +1962,11 @@ namespace AdbTools.Windows
         {
             switch ((status ?? string.Empty).Trim())
             {
-                case "1": return "未知";
-                case "2": return "充电中";
-                case "3": return "放电中";
-                case "4": return "未充电";
-                case "5": return "已充满";
+                case "1": return L.Get("S0944");
+                case "2": return L.Get("S2035");
+                case "3": return L.Get("S2036");
+                case "4": return L.Get("S2037");
+                case "5": return L.Get("S2038");
                 default: return null;
             }
         }
@@ -1975,13 +1975,13 @@ namespace AdbTools.Windows
         {
             switch ((health ?? string.Empty).Trim())
             {
-                case "1": return "未知";
-                case "2": return "良好";
-                case "3": return "过热";
-                case "4": return "损坏";
-                case "5": return "过压";
-                case "6": return "故障";
-                case "7": return "过冷";
+                case "1": return L.Get("S0944");
+                case "2": return L.Get("S2039");
+                case "3": return L.Get("S2040");
+                case "4": return L.Get("S2041");
+                case "5": return L.Get("S2042");
+                case "6": return L.Get("S2043");
+                case "7": return L.Get("S2044");
                 default: return null;
             }
         }
@@ -2028,7 +2028,7 @@ namespace AdbTools.Windows
             // 老内核没有 MemAvailable，用 MemFree 兜底
             long usable = available > 0 ? available : free;
             value.MemoryTotal = FormatSize(total * 1024);
-            value.MemoryFree = FormatSize(usable * 1024) + " 可用";
+            value.MemoryFree = FormatSize(usable * 1024) + " " + L.Get("S2045");
             value.MemoryPercent = ((total - usable) * 100 / total).ToString(CultureInfo.InvariantCulture) + "%";
         }
 
@@ -2061,8 +2061,8 @@ namespace AdbTools.Windows
                 }
 
                 value.StorageTotal = FormatSize(total * 1024);
-                value.StorageFree = FormatSize(free * 1024) + " 可用";
-                value.StorageUsed = FormatSize(used * 1024) + " 已用";
+                value.StorageFree = FormatSize(free * 1024) + " " + L.Get("S2045");
+                value.StorageUsed = FormatSize(used * 1024) + L.Get("S2046");
                 value.StoragePercent = (used * 100 / total).ToString(CultureInfo.InvariantCulture) + "%";
                 return;
             }
@@ -2124,7 +2124,7 @@ namespace AdbTools.Windows
                 }
             }
 
-            value.CpuCores = cores > 0 ? cores + " 核" : null;
+            value.CpuCores = cores > 0 ? cores + " " + L.Get("S2047") : null;
             value.CpuModel = model ?? hardware ?? title;
         }
 
@@ -2696,13 +2696,13 @@ namespace AdbTools.Windows
             switch (raw.Trim().ToLowerInvariant())
             {
                 case "green":
-                    return "未解锁";
+                    return L.Get("S2048");
                 case "orange":
-                    return "已解锁";
+                    return L.Get("S2049");
                 case "yellow":
-                    return "已解锁（自签）";
+                    return L.Get("S2050");
                 case "red":
-                    return "校验失败";
+                    return L.Get("S2051");
                 default:
                     return raw.Trim();
             }
@@ -2739,14 +2739,14 @@ namespace AdbTools.Windows
             string name;
             switch (status)
             {
-                case 0: name = "正常"; break;
-                case 1: name = "轻度降频"; break;
-                case 2: name = "中度降频"; break;
-                case 3: name = "严重降频"; break;
-                case 4: name = "临界"; break;
-                case 5: name = "紧急"; break;
-                case 6: name = "即将关机"; break;
-                default: name = "未知"; break;
+                case 0: name = L.Get("S2052"); break;
+                case 1: name = L.Get("S2053"); break;
+                case 2: name = L.Get("S2054"); break;
+                case 3: name = L.Get("S2055"); break;
+                case 4: name = L.Get("S2056"); break;
+                case 5: name = L.Get("S2057"); break;
+                case 6: name = L.Get("S2058"); break;
+                default: name = L.Get("S0944"); break;
             }
 
             return name + "（" + status.ToString(CultureInfo.InvariantCulture) + "）";
@@ -2771,7 +2771,7 @@ namespace AdbTools.Windows
             string main = FormatHz(normal > 0 ? normal : peak);
             if (normal > 0 && peak > normal + 0.5)
             {
-                return main + "（峰值 " + FormatHz(peak) + "）";
+                return main + L.Get("S2059") + " " + FormatHz(peak) + "）";
             }
 
             return main;
@@ -2894,12 +2894,12 @@ namespace AdbTools.Windows
                 // 开着但没连上，或者已经关掉；老系统没有 cmd wifi 时两种都读不到，留空不猜
                 if (text.IndexOf("Wifi is enabled", StringComparison.OrdinalIgnoreCase) >= 0)
                 {
-                    value.WifiSsid = "未连接";
+                    value.WifiSsid = L.Get("S2060");
                 }
                 else if (text.IndexOf("Wifi is disabled", StringComparison.OrdinalIgnoreCase) >= 0
                     || text.IndexOf("Wifi is off", StringComparison.OrdinalIgnoreCase) >= 0)
                 {
-                    value.WifiSsid = "未启用";
+                    value.WifiSsid = L.Get("S2061");
                 }
 
                 return;
@@ -2909,7 +2909,7 @@ namespace AdbTools.Windows
             int at = text.IndexOf(ssidKey, StringComparison.Ordinal);
             if (at < 0)
             {
-                value.WifiSsid = "未连接";
+                value.WifiSsid = L.Get("S2060");
                 return;
             }
 
@@ -2926,7 +2926,7 @@ namespace AdbTools.Windows
                 ssid = comma > 0 ? raw.Substring(0, comma).Trim() : raw.Trim();
             }
 
-            value.WifiSsid = string.IsNullOrWhiteSpace(ssid) || ssid == "<unknown ssid>" ? "未连接" : ssid;
+            value.WifiSsid = string.IsNullOrWhiteSpace(ssid) || ssid == "<unknown ssid>" ? L.Get("S2060") : ssid;
 
             List<string> details = new List<string>();
 
@@ -3122,8 +3122,8 @@ namespace AdbTools.Windows
             // 只有一个传感器时说明卡片上的数值来自哪一颗，多于一个时列出全部（按温度从高到低）
             StringBuilder builder = new StringBuilder();
             builder.Append(sorted.Count > 1
-                ? "共 " + sorted.Count + " 个传感器（从高到低）："
-                : "读数来源：");
+                ? L.Get("S0729") + " " + sorted.Count + " " + L.Get("S2062")
+                : L.Get("S2063"));
 
             int shown = Math.Min(sorted.Count, maxLines);
             for (int i = 0; i < shown; i++)
@@ -3312,7 +3312,7 @@ namespace AdbTools.Windows
             // flash 指 UFS/闪存温度（高通叫 flash_therm，不叫 ufs），和 ddr / pop-mem 一起归到内存
             if (type.Contains("ddr") || type.Contains("mem") || type.Contains("ufs") || type.Contains("flash"))
             {
-                return "内存";
+                return L.Get("S2064");
             }
 
             if (type.Contains("soc") || type.Contains("aoss") || type.Contains("pmic") || type.Contains("board"))
@@ -3324,7 +3324,7 @@ namespace AdbTools.Windows
             // 只认 "pmic" 会让电源管理芯片的温度一直读不到，这里按「pm 开头 + _tz 结尾」补上
             if (type.StartsWith("pm", StringComparison.Ordinal) && type.EndsWith("_tz", StringComparison.Ordinal))
             {
-                return "电源管理";
+                return L.Get("S2065");
             }
 
             return null;
@@ -3340,13 +3340,13 @@ namespace AdbTools.Windows
                 case "NPU":
                     return name;
                 case "BATTERY":
-                    return "电池";
+                    return L.Get("S2066");
                 case "SKIN":
-                    return "外壳";
+                    return L.Get("S2067");
                 case "DISPLAY":
-                    return "屏幕";
+                    return L.Get("S2068");
                 case "POWER_AMPLIFIER":
-                    return "功放";
+                    return L.Get("S2069");
                 default:
                     return string.IsNullOrWhiteSpace(name) ? null : name;
             }
@@ -3512,7 +3512,7 @@ namespace AdbTools.Windows
             if (percent > 100) percent = 100;
 
             bool auto = (mode ?? string.Empty).Trim() == "1";
-            return percent + "%（" + (auto ? "自动" : "手动") + "）";
+            return percent + "%（" + (auto ? L.Get("S2070") : L.Get("S2071")) + "）";
         }
 
         private static string FormatTimeout(string timeout)
@@ -3524,20 +3524,20 @@ namespace AdbTools.Windows
             }
             if (milliseconds == int.MaxValue || milliseconds >= 2147483647L)
             {
-                return "永不熄屏";
+                return L.Get("S2072");
             }
 
             long seconds = milliseconds / 1000;
             if (seconds < 60)
             {
-                return seconds + " 秒";
+                return seconds + " " + L.Get("S0654");
             }
             long minutes = seconds / 60;
             if (minutes < 60)
             {
-                return minutes + " 分钟";
+                return minutes + " " + L.Get("S1738");
             }
-            return minutes / 60 + " 小时 " + minutes % 60 + " 分钟";
+            return minutes / 60 + " " + L.Get("S2073") + " " + minutes % 60 + " " + L.Get("S1738");
         }
 
         private static string FormatToggle(string value, string onText, string offText)
@@ -3578,13 +3578,13 @@ namespace AdbTools.Windows
             TimeSpan span = TimeSpan.FromSeconds(seconds);
             if (span.TotalDays >= 1)
             {
-                return (int)span.TotalDays + " 天 " + span.Hours + " 小时 " + span.Minutes + " 分钟";
+                return (int)span.TotalDays + " " + L.Get("S0836") + " " + span.Hours + " " + L.Get("S2073") + " " + span.Minutes + " " + L.Get("S1738");
             }
             if (span.TotalHours >= 1)
             {
-                return span.Hours + " 小时 " + span.Minutes + " 分钟";
+                return span.Hours + " " + L.Get("S2073") + " " + span.Minutes + " " + L.Get("S1738");
             }
-            return Math.Max(1, span.Minutes) + " 分钟";
+            return Math.Max(1, span.Minutes) + " " + L.Get("S1738");
         }
 
         private static string FormatSize(double bytes)
@@ -3862,7 +3862,7 @@ namespace AdbTools.Windows
             CustomWindowHelper.EnableMinimize(this, minButton);
             CustomWindowHelper.EnableMaximize(this, maxButton, maximizeIcon, restoreIcon);
 
-            Title = "设备信息 - " + _deviceName;
+            Title = L.Get("S2074") + " " + _deviceName;
 
             // 档位存在全局配置里，下次打开沿用
             RestoreAutoRefreshSetting();
@@ -3955,6 +3955,17 @@ namespace AdbTools.Windows
             LoadAsync();
         }
 
+        /// <summary>窗口级统一转发滚轮给内容区：固定指标区、底部按钮区或卡片内不滚动区域都不会吞掉滚轮。</summary>
+        private void Window_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
+        {
+            if (contentScroller == null) return;
+            e.Handled = true;
+            contentScroller.RaiseEvent(new MouseWheelEventArgs(e.MouseDevice, e.Timestamp, e.Delta)
+            {
+                RoutedEvent = UIElement.MouseWheelEvent
+            });
+        }
+
         protected override void OnClosed(EventArgs e)
         {
             // 窗口关掉后必须停表，否则计时器会一直引用已关闭的窗口继续发 adb 命令
@@ -4003,7 +4014,7 @@ namespace AdbTools.Windows
             _sawOutput = false;
             refreshButton.IsEnabled = false;
             statusText.Foreground = StatusBrush;
-            statusText.Text = "正在读取…";
+            statusText.Text = L.Get("S1244");
 
             RenderSkeleton();
 
@@ -4118,17 +4129,17 @@ namespace AdbTools.Windows
                     _loading = false;
                     refreshButton.IsEnabled = true;
                     statusText.Foreground = ErrorBrush;
-                    statusText.Text = "读取失败";
+                    statusText.Text = L.Get("S1748");
 
                     // 界面上已经没有卡片了，定时刷新先停下，等手动刷新成功后自然恢复
                     _lastInfo = null;
 
                     _plainMuted = false;
                     _plainText.Clear();
-                    _plainText.AppendLine("读取设备信息失败：");
+                    _plainText.AppendLine(L.Get("S2075"));
                     _plainText.Append(err.Trim());
 
-                    RenderHint("读取设备信息失败，请确认设备仍然连接后点「刷新」重试。\r\n" + FirstLine(err), ErrorBrush);
+                    RenderHint(L.Get("S2076") + FirstLine(err), ErrorBrush);
                     exportButton.IsEnabled = true;
                     return true;
                 },
@@ -4167,14 +4178,14 @@ namespace AdbTools.Windows
             }
             else
             {
-                partialWarningText.Text = "部分信息读取失败：" + FirstLine(error)
-                    + "。已显示读到的数据，可点「刷新」重试。";
+                partialWarningText.Text = L.Get("S2077") + FirstLine(error)
+                    + L.Get("S2078");
                 partialWarning.Visibility = Visibility.Visible;
                 statusText.Foreground = ErrorBrush;
-                statusText.Text = "部分信息读取失败";
+                statusText.Text = L.Get("S2079");
 
                 _plainText.AppendLine();
-                _plainText.AppendLine("部分信息读取失败：");
+                _plainText.AppendLine(L.Get("S2077"));
                 _plainText.AppendLine(error);
             }
 
@@ -4233,26 +4244,26 @@ namespace AdbTools.Windows
             _plainMuted = false;
 
             _plainText.Clear();
-            _plainText.AppendLine("设备信息");
-            _plainText.AppendLine("设备：" + _deviceName);
+            _plainText.AppendLine(L.Get("S0414"));
+            _plainText.AppendLine(L.Get("S2080") + _deviceName);
             _plainText.AppendLine(new string('-', 40));
 
             // BuildOverview 会把 CPU / 内存 / 存储 / 电量四项写进复制文本
             BuildOverview(info);
 
             StackPanel scratch = new StackPanel();
-            FillDeviceCard(AddCard(scratch, "设备", AccentBlue, ChipBlueBg, IconDevice), info);
-            FillCpuCard(AddCard(scratch, "处理器", AccentPurple, ChipPurpleBg, IconCpu), info);
-            FillMemoryCard(AddCard(scratch, "内存", AccentTeal, ChipTealBg, IconMemory), info);
-            FillNetworkCard(AddCard(scratch, "网络", AccentSky, ChipSkyBg, IconNetwork), info);
-            FillBatteryCard(AddCard(scratch, "电池", AccentGreen, ChipGreenBg, IconBattery), info);
+            FillDeviceCard(AddCard(scratch, L.Get("S0320"), AccentBlue, ChipBlueBg, IconDevice), info);
+            FillCpuCard(AddCard(scratch, L.Get("S2081"), AccentPurple, ChipPurpleBg, IconCpu), info);
+            FillMemoryCard(AddCard(scratch, L.Get("S2064"), AccentTeal, ChipTealBg, IconMemory), info);
+            FillNetworkCard(AddCard(scratch, L.Get("S2082"), AccentSky, ChipSkyBg, IconNetwork), info);
+            FillBatteryCard(AddCard(scratch, L.Get("S2066"), AccentGreen, ChipGreenBg, IconBattery), info);
             if (DeviceInfoSnapshot.HasPowerData(info))
             {
-                FillPowerCard(AddCard(scratch, "功耗", AccentAmber, ChipAmberBg, IconPower), info);
+                FillPowerCard(AddCard(scratch, L.Get("S2083"), AccentAmber, ChipAmberBg, IconPower), info);
             }
-            FillThermalCard(AddCard(scratch, "硬件温度", AccentCoral, ChipCoralBg, IconThermo), info);
-            FillStorageCard(AddCard(scratch, "存储", AccentAmber, ChipAmberBg, IconStorage), info);
-            FillScreenCard(AddCard(scratch, "屏幕", AccentRose, ChipRoseBg, IconScreen), info);
+            FillThermalCard(AddCard(scratch, L.Get("S2084"), AccentCoral, ChipCoralBg, IconThermo), info);
+            FillStorageCard(AddCard(scratch, L.Get("S2085"), AccentAmber, ChipAmberBg, IconStorage), info);
+            FillScreenCard(AddCard(scratch, L.Get("S2068"), AccentRose, ChipRoseBg, IconScreen), info);
         }
 
         /// <summary>
@@ -4298,13 +4309,13 @@ namespace AdbTools.Windows
             AddChip(heroChips, _deviceKindText, AccentAmber, ChipAmberBg);
             BuildOverview(new DeviceInfoSnapshot());
 
-            AddPendingCard("device", leftColumn, AddCard(leftColumn, "设备", AccentBlue, ChipBlueBg, IconDevice));
-            AddPendingCard("cpu", leftColumn, AddCard(leftColumn, "处理器", AccentPurple, ChipPurpleBg, IconCpu));
+            AddPendingCard("device", leftColumn, AddCard(leftColumn, L.Get("S0320"), AccentBlue, ChipBlueBg, IconDevice));
+            AddPendingCard("cpu", leftColumn, AddCard(leftColumn, L.Get("S2081"), AccentPurple, ChipPurpleBg, IconCpu));
             AddProcessCard(leftColumn);
-            AddPendingCard("memory", leftColumn, AddCard(leftColumn, "内存", AccentTeal, ChipTealBg, IconMemory));
-            AddPendingCard("network", leftColumn, AddCard(leftColumn, "网络", AccentSky, ChipSkyBg, IconNetwork));
-            AddPendingCard("battery", rightColumn, AddCard(rightColumn, "电池", AccentGreen, ChipGreenBg, IconBattery));
-            AddPendingCard("power", rightColumn, AddCard(rightColumn, "功耗", AccentAmber, ChipAmberBg, IconPower));
+            AddPendingCard("memory", leftColumn, AddCard(leftColumn, L.Get("S2064"), AccentTeal, ChipTealBg, IconMemory));
+            AddPendingCard("network", leftColumn, AddCard(leftColumn, L.Get("S2082"), AccentSky, ChipSkyBg, IconNetwork));
+            AddPendingCard("battery", rightColumn, AddCard(rightColumn, L.Get("S2066"), AccentGreen, ChipGreenBg, IconBattery));
+            AddPendingCard("power", rightColumn, AddCard(rightColumn, L.Get("S2083"), AccentAmber, ChipAmberBg, IconPower));
             // 功耗卡片先收起，读到可靠数据后显示；整卡隐藏时列平衡也不计入高度
             if (_cards.Count > 0)
             {
@@ -4312,9 +4323,9 @@ namespace AdbTools.Windows
                 _powerCardRoot.Visibility = Visibility.Collapsed;
             }
             AddTrendCard(rightColumn);
-            AddPendingCard("thermal", rightColumn, AddCard(rightColumn, "硬件温度", AccentCoral, ChipCoralBg, IconThermo));
-            AddPendingCard("storage", rightColumn, AddCard(rightColumn, "存储", AccentAmber, ChipAmberBg, IconStorage));
-            AddPendingCard("screen", rightColumn, AddCard(rightColumn, "屏幕", AccentRose, ChipRoseBg, IconScreen));
+            AddPendingCard("thermal", rightColumn, AddCard(rightColumn, L.Get("S2084"), AccentCoral, ChipCoralBg, IconThermo));
+            AddPendingCard("storage", rightColumn, AddCard(rightColumn, L.Get("S2085"), AccentAmber, ChipAmberBg, IconStorage));
+            AddPendingCard("screen", rightColumn, AddCard(rightColumn, L.Get("S2068"), AccentRose, ChipRoseBg, IconScreen));
         }
 
         /// <summary>还没拿到数据的卡片：居中的骨架条加一行提示，比单行「读取中…」更像占位。</summary>
@@ -4345,7 +4356,7 @@ namespace AdbTools.Windows
 
             pending.Children.Add(new TextBlock
             {
-                Text = "读取中…",
+                Text = L.Get("S1380"),
                 Foreground = HintBrush,
                 FontSize = 12,
                 HorizontalAlignment = HorizontalAlignment.Center,
@@ -4461,26 +4472,26 @@ namespace AdbTools.Windows
 
         private void FillDeviceCard(StackPanel body, DeviceInfoSnapshot info)
         {
-            AddRow(body, "品牌", info.Brand);
-            AddRow(body, "厂商", info.Manufacturer);
-            AddRow(body, "型号", info.Model);
-            AddRow(body, "系统版本", Join(info.AndroidVersion, string.IsNullOrEmpty(info.SdkVersion) ? null : "SDK " + info.SdkVersion));
-            AddRow(body, "安全补丁", info.SecurityPatch);
-            AddRow(body, "构建号", info.BuildId);
+            AddRow(body, L.Get("S2086"), info.Brand);
+            AddRow(body, L.Get("S2087"), info.Manufacturer);
+            AddRow(body, L.Get("S2088"), info.Model);
+            AddRow(body, L.Get("S2089"), Join(info.AndroidVersion, string.IsNullOrEmpty(info.SdkVersion) ? null : "SDK " + info.SdkVersion));
+            AddRow(body, L.Get("S2090"), info.SecurityPatch);
+            AddRow(body, L.Get("S2091"), info.BuildId);
             // 解锁与 root 状态：排查能不能刷机、能不能改系统时最先看这两项
-            AddRow(body, "解锁状态", info.BootState, null,
+            AddRow(body, L.Get("S2092"), info.BootState, null,
                 info.BootState != null && info.BootState.StartsWith("已解锁", StringComparison.Ordinal)
                     ? AccentAmber
                     : null);
             // 提权读取时一并标出，便于确认这些数据是以 root 身份读到的
             string rootText = info.Elevated
-                ? (string.IsNullOrWhiteSpace(info.RootState) ? "已提权读取" : info.RootState + " · 已提权读取")
+                ? (string.IsNullOrWhiteSpace(info.RootState) ? L.Get("S2093") : info.RootState + " " + L.Get("S2094"))
                 : info.RootState;
-            AddRow(body, "超级权限", rootText, null,
+            AddRow(body, L.Get("S2095"), rootText, null,
                 info.RootState == "存在 su" || info.Elevated ? AccentAmber : null);
-            AddRow(body, "CPU 架构", info.Abi);
-            AddRow(body, "序列号", info.Serial);
-            AddRow(body, "已运行", info.Uptime, null, null, null, "device.uptime");
+            AddRow(body, L.Get("S2096"), info.Abi);
+            AddRow(body, L.Get("S2097"), info.Serial);
+            AddRow(body, L.Get("S2098"), info.Uptime, null, null, null, "device.uptime");
         }
 
         private void FillBatteryCard(StackPanel body, DeviceInfoSnapshot info)
@@ -4491,10 +4502,10 @@ namespace AdbTools.Windows
             }
 
             bool absent = info.BatteryPresenceState == BatteryPresence.Absent;
-            AddRow(body, "状态", BatteryStatusText(info), null,
+            AddRow(body, L.Get("S2099"), BatteryStatusText(info), null,
                 absent ? AccentAmber : null, null, "battery.status",
-                absent ? "设备没有可用的电池节点，系统也未上报电池电压或容量，按外部电源供电设备处理。" : null);
-            AddRow(body, "供电", info.BatteryPower, null, null, null, "battery.power");
+                absent ? L.Get("S2100") : null);
+            AddRow(body, L.Get("S2027"), info.BatteryPower, null, null, null, "battery.power");
 
             if (absent)
             {
@@ -4506,26 +4517,26 @@ namespace AdbTools.Windows
             bool healthKnown = !string.IsNullOrWhiteSpace(info.BatteryHealthPercent);
             if (healthKnown)
             {
-                AddRow(body, "健康", info.BatteryHealth, null, null, null, "battery.health");
+                AddRow(body, L.Get("S2101"), info.BatteryHealth, null, null, null, "battery.health");
             }
 
-            AddRow(body, "健康度",
+            AddRow(body, L.Get("S2102"),
                 healthKnown ? info.BatteryHealthPercent : info.BatteryHealth,
                 null,
                 healthKnown ? AccentGreen : null,
                 null,
                 "battery.healthPercent");
             // 容量只能从设备电量计拿，来源与可信度做成标签，悬停看细节
-            string design = string.IsNullOrWhiteSpace(info.BatteryDesign) ? null : "设计容量 " + info.BatteryDesign;
-            AddRow(body, "容量", info.BatteryCapacity, design, null, BatteryCapacityTags(info), "battery.capacity");
-            AddRow(body, "温度", info.BatteryTemperature, null, null, null, "battery.temperature");
-            AddRow(body, "电压", info.BatteryVoltage, null, null, null, "battery.voltage");
+            string design = string.IsNullOrWhiteSpace(info.BatteryDesign) ? null : L.Get("S2103") + " " + info.BatteryDesign;
+            AddRow(body, L.Get("S2104"), info.BatteryCapacity, design, null, BatteryCapacityTags(info), "battery.capacity");
+            AddRow(body, L.Get("S2105"), info.BatteryTemperature, null, null, null, "battery.temperature");
+            AddRow(body, L.Get("S2106"), info.BatteryVoltage, null, null, null, "battery.voltage");
         }
 
         /// <summary>电池状态行的显示文字：判定无电池时直接写明，避免假电量带上来的系统状态误导。</summary>
         private static string BatteryStatusText(DeviceInfoSnapshot info)
         {
-            return info.BatteryPresenceState == BatteryPresence.Absent ? "未检测到电池" : info.BatteryStatus;
+            return info.BatteryPresenceState == BatteryPresence.Absent ? L.Get("S2107") : info.BatteryStatus;
         }
 
         /// <summary>电池存在判定翻转时重建一次电池卡片，行集合会随有电池 / 无电池变化。</summary>
@@ -4565,21 +4576,21 @@ namespace AdbTools.Windows
 
             // 疑似固定值的标签挂在电流与由它算出的功耗行上，悬停可看判定依据
             List<RowTag> suspectTags = PowerSuspectTags(info);
-            AddPowerRow(body, "电压", "power.voltage", info.PowerVoltage,
-                "电量计电压，取自系统 battery 服务，缺失时回退供电节点。");
-            AddPowerRow(body, "电流", "power.current", info.PowerCurrent,
-                "电量计电流，按量级校验单位，并按充放电状态给出方向。", suspectTags);
+            AddPowerRow(body, L.Get("S2106"), "power.voltage", info.PowerVoltage,
+                L.Get("S2108"));
+            AddPowerRow(body, L.Get("S2109"), "power.current", info.PowerCurrent,
+                L.Get("S2110"), suspectTags);
             string batteryPowerTip = info.BatteryPlugged
-                ? "充放电状态未明确时按电池电压 × 电池净电流计算。外接供电且未充放电时系统由适配器直接供电，"
-                    + "电池净功率接近 0，不代表屏幕等整机功耗。"
-                : "充放电状态未明确时按电池电压 × 电池电流计算的电池侧净功率。";
-            AddPowerRow(body, "电池净功率", "power.battery", info.PowerBattery, batteryPowerTip, suspectTags);
-            AddPowerRow(body, "整机功耗", "power.total", info.PowerTotal,
-                "放电时由电池电压 × 电流计算，等于整机当前总功耗。", suspectTags);
-            AddPowerRow(body, "充电功率", "power.charge", info.PowerCharge,
-                "充电时由电池电压 × 电流计算，是进入电池的充电功率。", suspectTags);
-            AddPowerRow(body, "充电输入", "power.input", info.PowerInput,
-                "来自适配器 / USB / 无线供电轨的电压、电流与计算功率。");
+                ? L.Get("S2111")
+                    + L.Get("S2112")
+                : L.Get("S2113");
+            AddPowerRow(body, L.Get("S2114"), "power.battery", info.PowerBattery, batteryPowerTip, suspectTags);
+            AddPowerRow(body, L.Get("S2115"), "power.total", info.PowerTotal,
+                L.Get("S2116"), suspectTags);
+            AddPowerRow(body, L.Get("S2117"), "power.charge", info.PowerCharge,
+                L.Get("S2118"), suspectTags);
+            AddPowerRow(body, L.Get("S2034"), "power.input", info.PowerInput,
+                L.Get("S2571"));
 
             if (_captureLiveCells)
             {
@@ -4702,9 +4713,9 @@ namespace AdbTools.Windows
             {
                 tags.Add(new RowTag
                 {
-                    Text = "系统估算",
-                    Tip = "设备没有开放 charge_full，这里取 dumpsys batterystats 学到的满电容量。"
-                        + "系统会按充放电累计电量逐渐修正，通常比单次反推稳定，但仍不是电池规格书上的标称值。",
+                    Text = L.Get("S2119"),
+                    Tip = L.Get("S2120")
+                        + L.Get("S2121"),
                     Foreground = AccentSky,
                     Background = ChipSkyBg
                 });
@@ -4713,9 +4724,9 @@ namespace AdbTools.Windows
             {
                 tags.Add(new RowTag
                 {
-                    Text = "估算",
-                    Tip = "设备没有提供 charge_full，这里用「充电计数 ÷ 电量百分比」反推满电容量，"
-                        + "并校验了量级；明显不合理的结果不会显示。",
+                    Text = L.Get("S2122"),
+                    Tip = L.Get("S2123")
+                        + L.Get("S2124"),
                     Foreground = AccentSky,
                     Background = ChipSkyBg
                 });
@@ -4724,9 +4735,9 @@ namespace AdbTools.Windows
             {
                 tags.Add(new RowTag
                 {
-                    Text = "设备上报",
-                    Tip = "容量取自设备电量计（/sys/class/power_supply/battery/charge_full），"
-                        + "是设备自己认定的满电容量，不一定等于电池规格书上的标称容量。",
+                    Text = L.Get("S2125"),
+                    Tip = L.Get("S2572")
+                        + L.Get("S2126"),
                     Foreground = TagForeground,
                     Background = TagBackground
                 });
@@ -4736,10 +4747,10 @@ namespace AdbTools.Windows
             {
                 tags.Add(new RowTag
                 {
-                    Text = "固件数据可疑",
-                    Tip = "设备上报的 charge_full_design 比 charge_full 少一个数量级"
-                        + "（例如 294000 对 2946000 µAh），说明固件里的电池配置有误，"
-                        + "上报容量可能明显小于电池的真实容量。",
+                    Text = L.Get("S2127"),
+                    Tip = L.Get("S2128")
+                        + L.Get("S2129")
+                        + L.Get("S2130"),
                     Foreground = AccentAmber,
                     Background = ChipAmberBg
                 });
@@ -4753,13 +4764,13 @@ namespace AdbTools.Windows
             _thermalLabels.Clear();
 
             // 温控等级：0 正常，数值越大降频越狠，比单个温度读数更能说明「现在为什么卡」
-            AddRow(body, "温控", info.ThermalStatus, null, ThermalStatusBrush(info.ThermalStatus),
+            AddRow(body, L.Get("S2131"), info.ThermalStatus, null, ThermalStatusBrush(info.ThermalStatus),
                 null, ThermalStatusKey);
 
             // 温度来自 /sys/class/thermal 或 thermalservice，同类传感器取最高值，只列设备实际有的类别
             if (info.Temperatures.Count == 0)
             {
-                AddRow(body, "读数", null);
+                AddRow(body, L.Get("S2132"), null);
                 return;
             }
 
@@ -4864,18 +4875,18 @@ namespace AdbTools.Windows
 
         private void FillStorageCard(StackPanel body, DeviceInfoSnapshot info)
         {
-            AddRow(body, "总容量", info.StorageTotal);
-            AddRow(body, "已占用", info.StorageUsed, null, null, null, "storage.used");
-            AddRow(body, "剩余", info.StorageFree, null, null, null, "storage.free");
+            AddRow(body, L.Get("S2133"), info.StorageTotal);
+            AddRow(body, L.Get("S2134"), info.StorageUsed, null, null, null, "storage.used");
+            AddRow(body, L.Get("S2135"), info.StorageFree, null, null, null, "storage.free");
         }
 
         private void FillCpuCard(StackPanel body, DeviceInfoSnapshot info)
         {
-            AddRow(body, "使用率", info.CpuUsage, null, AccentPurple, null, "cpu.usage");
-            AddRow(body, "核心数", info.CpuCores);
-            AddRow(body, "芯片", info.Soc);
-            AddRow(body, "型号", info.CpuModel);
-            AddRow(body, "内核", info.KernelVersion);
+            AddRow(body, L.Get("S2136"), info.CpuUsage, null, AccentPurple, null, "cpu.usage");
+            AddRow(body, L.Get("S2137"), info.CpuCores);
+            AddRow(body, L.Get("S2138"), info.Soc);
+            AddRow(body, L.Get("S2088"), info.CpuModel);
+            AddRow(body, L.Get("S2139"), info.KernelVersion);
             AddRow(body, "GPU", info.Gpu, null, null, null, "cpu.gpu");
 
             // 各核心的当前 / 总频率，右侧带该核心的使用率；定时刷新时按核心就地改这一行
@@ -5004,7 +5015,6 @@ namespace AdbTools.Windows
 
         private StackPanel _processList;
         private TextBlock _processSummary;
-        private TextBlock _processStatus;
 
         /// <summary>登记卡片的根元素：两列重新分配时按测量高度给它们排队。</summary>
         private void RegisterCard(string key, StackPanel host)
@@ -5120,11 +5130,11 @@ namespace AdbTools.Windows
         /// </summary>
         private void AddProcessCard(StackPanel host)
         {
-            StackPanel body = AddCard(host, "进程占用", AccentPurple, ChipPurpleBg, IconCpu, CopyProcessList);
+            StackPanel body = AddCard(host, L.Get("S2140"), AccentPurple, ChipPurpleBg, IconCpu, CopyProcessList);
 
             _processSummary = new TextBlock
             {
-                Text = "正在读取进程数据…",
+                Text = L.Get("S2141"),
                 Foreground = LabelBrush,
                 FontSize = 12,
                 TextWrapping = TextWrapping.Wrap,
@@ -5132,25 +5142,11 @@ namespace AdbTools.Windows
             };
             body.Children.Add(_processSummary);
 
-            _processList = new StackPanel();
-            body.Children.Add(new ScrollViewer
+            _processList = new StackPanel
             {
-                Height = ProcessRowCount * ProcessRowHeight,
-                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
-                Focusable = false,
-                Content = _processList
-            });
-
-            _processStatus = new TextBlock
-            {
-                Text = "正在读取进程数据…",
-                Foreground = StatusBrush,
-                FontSize = 11.5,
-                TextTrimming = TextTrimming.CharacterEllipsis,
-                Margin = new Thickness(0, 6, 0, 0)
+                Height = ProcessRowCount * ProcessRowHeight
             };
-            body.Children.Add(_processStatus);
+            body.Children.Add(_processList);
 
             RegisterCard("proc", host);
         }
@@ -5291,7 +5287,7 @@ namespace AdbTools.Windows
             {
                 hoverOverlay.Children.Clear();
             }
-            StackPanel body = AddCard(host, "性能趋势", AccentPurple, ChipPurpleBg, IconGauge,
+            StackPanel body = AddCard(host, L.Get("S2142"), AccentPurple, ChipPurpleBg, IconGauge,
                 CopyTrendText, ExportTrendCsv);
 
             _trendCanvas = new Canvas
@@ -5349,9 +5345,9 @@ namespace AdbTools.Windows
                 Margin = new Thickness(0, 4, 0, 0)
             };
             legend.Children.Add(CreateTrendLegendItem(TrendSeries.Cpu, AccentPurple, "CPU", out _trendCpuText));
-            legend.Children.Add(CreateTrendLegendItem(TrendSeries.Memory, AccentBlue, "内存", out _trendMemoryText));
-            legend.Children.Add(CreateTrendLegendItem(TrendSeries.Battery, AccentGreen, "电量", out _trendBatteryText));
-            legend.Children.Add(CreateTrendLegendItem(TrendSeries.Power, AccentAmber, "功耗", out _trendPowerText));
+            legend.Children.Add(CreateTrendLegendItem(TrendSeries.Memory, AccentBlue, L.Get("S2064"), out _trendMemoryText));
+            legend.Children.Add(CreateTrendLegendItem(TrendSeries.Battery, AccentGreen, L.Get("S2143"), out _trendBatteryText));
+            legend.Children.Add(CreateTrendLegendItem(TrendSeries.Power, AccentAmber, L.Get("S2083"), out _trendPowerText));
             body.Children.Add(legend);
 
             ApplyTrendSeriesVisuals();
@@ -5401,8 +5397,8 @@ namespace AdbTools.Windows
                 VerticalAlignment = VerticalAlignment.Center,
                 Child = content,
                 ToolTip = series == TrendSeries.Power
-                    ? "功耗：点击显示 / 隐藏（曲线按 30 W 满量程绘制，悬停看实际瓦数）"
-                    : name + "：点击显示 / 隐藏"
+                    ? L.Get("S2573")
+                    : name + L.Get("S2574")
             };
             item.MouseEnter += (s, e) => item.Background = TrendLegendHoverBrush;
             item.MouseLeave += (s, e) => item.Background = Brushes.Transparent;
@@ -5541,9 +5537,9 @@ namespace AdbTools.Windows
             rows.Children.Add(_trendHoverTime);
 
             _trendHoverCpuRow = CreateTrendHoverRow(AccentPurple, "CPU", out _trendHoverCpuValue);
-            _trendHoverMemoryRow = CreateTrendHoverRow(AccentBlue, "内存", out _trendHoverMemoryValue);
-            _trendHoverBatteryRow = CreateTrendHoverRow(AccentGreen, "电量", out _trendHoverBatteryValue);
-            _trendHoverPowerRow = CreateTrendHoverRow(AccentAmber, "功耗", out _trendHoverPowerValue);
+            _trendHoverMemoryRow = CreateTrendHoverRow(AccentBlue, L.Get("S2064"), out _trendHoverMemoryValue);
+            _trendHoverBatteryRow = CreateTrendHoverRow(AccentGreen, L.Get("S2143"), out _trendHoverBatteryValue);
+            _trendHoverPowerRow = CreateTrendHoverRow(AccentAmber, L.Get("S2083"), out _trendHoverPowerValue);
             rows.Children.Add(_trendHoverCpuRow);
             rows.Children.Add(_trendHoverMemoryRow);
             rows.Children.Add(_trendHoverBatteryRow);
@@ -5756,7 +5752,7 @@ namespace AdbTools.Windows
         /// <summary>悬停文本：百分比在前，绝对值在后；采样不到的位置明确写「无数据」。</summary>
         private static string DescribeHoverValue(int value, string detail)
         {
-            if (value < 0) return "无数据";
+            if (value < 0) return L.Get("S2144");
 
             string text = value + "%";
             return string.IsNullOrWhiteSpace(detail) ? text : text + " · " + detail;
@@ -5772,7 +5768,7 @@ namespace AdbTools.Windows
         private static string DescribePowerHoverValue(List<string> details, int index)
         {
             string detail = DetailAt(details, index);
-            return string.IsNullOrWhiteSpace(detail) ? "无数据" : detail;
+            return string.IsNullOrWhiteSpace(detail) ? L.Get("S2144") : detail;
         }
 
         /// <summary>每次刷新追加一个采样点；两次采样过近时忽略，避免同一次刷新重复记点。</summary>
@@ -5822,12 +5818,12 @@ namespace AdbTools.Windows
 
             // 悬停要显示的具体值：内存的绝对占用、电池的满电容量、功耗的实际瓦数
             string memoryDetail = Join(
-                string.IsNullOrWhiteSpace(info.MemoryTotal) ? null : "共 " + info.MemoryTotal,
+                string.IsNullOrWhiteSpace(info.MemoryTotal) ? null : L.Get("S0729") + " " + info.MemoryTotal,
                 info.MemoryFree);
             _trendMemoryDetail.Add(memoryDetail == null ? null : memoryDetail.Replace(" · ", "，"));
             _trendBatteryDetail.Add(string.IsNullOrWhiteSpace(info.BatteryCapacity)
                 ? null
-                : "满电 " + info.BatteryCapacity);
+                : L.Get("S2145") + " " + info.BatteryCapacity);
             _trendPowerDetail.Add(powerNow
                 ? (string.IsNullOrWhiteSpace(info.PowerGaugeValue)
                     ? PowerGaugeNumber(info.PowerGaugeWatt) + " W" : info.PowerGaugeValue)
@@ -5895,9 +5891,9 @@ namespace AdbTools.Windows
                 DrawTrendDots(step, plotHeight, visibleStart);
 
                 _trendCpuText.Text = "CPU " + DescribeTrendValue(_trendCpu);
-                _trendMemoryText.Text = "内存 " + DescribeTrendValue(_trendMemory);
-                _trendBatteryText.Text = "电量 " + DescribeTrendValue(_trendBattery);
-                _trendPowerText.Text = "功耗 " + DescribePowerTrendValue(_trendPowerDetail);
+                _trendMemoryText.Text = L.Get("S2064") + " " + DescribeTrendValue(_trendMemory);
+                _trendBatteryText.Text = L.Get("S2143") + DescribeTrendValue(_trendBattery);
+                _trendPowerText.Text = L.Get("S2083") + DescribePowerTrendValue(_trendPowerDetail);
 
                 // 数据或宽度变了，正显示的指示线要落到新的位置上；滚出显示范围就收起
                 if (_trendHoverIndex < _trendVisibleStart || _trendHoverIndex >= _trendCpu.Count)
@@ -6114,15 +6110,15 @@ namespace AdbTools.Windows
         {
             if (_trendCpu.Count == 0)
             {
-                ShowToast("暂时没有可复制的「性能趋势」信息");
+                ShowToast(L.Get("S2146"));
                 return;
             }
 
             StringBuilder builder = new StringBuilder();
-            builder.AppendLine("性能趋势");
-            builder.AppendLine("最近 " + _trendCpu.Count + " 次采样，间隔约 3 秒");
+            builder.AppendLine(L.Get("S2142"));
+            builder.AppendLine(L.Get("S2147") + " " + _trendCpu.Count + " " + L.Get("S2148"));
             bool includePower = _trendPowerAvailable;
-            builder.AppendLine(includePower ? "时间\tCPU\t内存\t电量\t功耗" : "时间\tCPU\t内存\t电量");
+            builder.AppendLine(includePower ? L.Get("S2149") : L.Get("S2150"));
 
             for (int i = 0; i < _trendCpu.Count; i++)
             {
@@ -6141,11 +6137,11 @@ namespace AdbTools.Windows
             try
             {
                 Clipboard.SetText(builder.ToString().TrimEnd());
-                ShowToast("已复制「性能趋势」");
+                ShowToast(L.Get("S2151"));
             }
             catch (Exception)
             {
-                ShowToast("复制失败，请稍后重试", true);
+                ShowToast(L.Get("S2152"), true);
             }
         }
 
@@ -6157,14 +6153,14 @@ namespace AdbTools.Windows
         {
             if (_trendCpu.Count == 0)
             {
-                ShowToast("暂时没有可导出的「性能趋势」数据");
+                ShowToast(L.Get("S2153"));
                 return;
             }
 
             SaveFileDialog dialog = new SaveFileDialog
             {
-                Title = "导出「性能趋势」CSV",
-                Filter = "CSV 表格 (*.csv)|*.csv|所有文件 (*.*)|*.*",
+                Title = L.Get("S2154"),
+                Filter = L.Get("S2155"),
                 DefaultExt = ".csv",
                 FileName = "trend-" + DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture)
             };
@@ -6176,7 +6172,7 @@ namespace AdbTools.Windows
                 int total = _trendCpu.Count;
                 int start = Math.Max(0, total - TrendCsvMaxRows);
                 StringBuilder builder = new StringBuilder();
-                builder.AppendLine("时间,CPU(%),内存(%),电量(%),功耗(W)");
+                builder.AppendLine(L.Get("S2156"));
 
                 for (int i = start; i < total; i++)
                 {
@@ -6188,11 +6184,11 @@ namespace AdbTools.Windows
                 }
 
                 File.WriteAllText(dialog.FileName, builder.ToString(), new UTF8Encoding(true));
-                ShowToast("已导出 " + (total - start) + " 条趋势数据");
+                ShowToast(L.Get("S2157") + " " + (total - start) + " " + L.Get("S2158"));
             }
             catch (Exception ex)
             {
-                ShowToast("导出失败：" + ex.Message, true);
+                ShowToast(L.Get("S2159") + ex.Message, true);
             }
         }
 
@@ -6235,10 +6231,10 @@ namespace AdbTools.Windows
             int start = Math.Max(0, total - visibleCount);
             bool includePower = _trendPowerAvailable;
             StringBuilder builder = new StringBuilder();
-            builder.AppendLine("【性能趋势】");
-            builder.AppendLine("图表当前显示最近 " + (total - start) + " 次采样，间隔约 3 秒"
-                + "（完整数据请用卡片复制或导出 CSV）");
-            builder.AppendLine(includePower ? "时间\tCPU\t内存\t电量\t功耗" : "时间\tCPU\t内存\t电量");
+            builder.AppendLine(L.Get("S2160"));
+            builder.AppendLine(L.Get("S2161") + " " + (total - start) + " " + L.Get("S2148")
+                + L.Get("S2162"));
+            builder.AppendLine(includePower ? L.Get("S2149") : L.Get("S2150"));
 
             for (int i = start; i < total; i++)
             {
@@ -6299,13 +6295,11 @@ namespace AdbTools.Windows
             if (count == 0)
             {
                 // 提示都收在一行里，避免说明文字换行把卡片撑高
-                _processSummary.Text = info == null ? "正在读取进程数据…" : "当前没有进程占用 CPU";
-                _processStatus.Text = info == null ? string.Empty : "设备可能空闲，或该机型限制了 shell 读取进程信息";
+                _processSummary.Text = info == null ? L.Get("S2141") : L.Get("S2163");
                 return;
             }
 
-            _processSummary.Text = "按占整机 CPU 的百分比排序，采样窗口约 1 秒";
-            _processStatus.Text = "更新于 " + DateTime.Now.ToString("HH:mm:ss", CultureInfo.InvariantCulture);
+            _processSummary.Text = L.Get("S2165") + " ";
         }
 
         private static Grid CreateProcessRow(int index, DeviceInfoSnapshot.ProcessCpuReading proc)
@@ -6359,12 +6353,12 @@ namespace AdbTools.Windows
             List<DeviceInfoSnapshot.ProcessCpuReading> processes = _lastInfo == null ? null : _lastInfo.Processes;
             if (processes == null || processes.Count == 0)
             {
-                ShowToast("暂无可复制的进程占用数据");
+                ShowToast(L.Get("S2167"));
                 return;
             }
 
             StringBuilder text = new StringBuilder();
-            text.AppendLine("进程占用");
+            text.AppendLine(L.Get("S2140"));
             for (int i = 0; i < processes.Count; i++)
             {
                 text.Append(i + 1).Append(". ").Append(processes[i].Name)
@@ -6374,51 +6368,51 @@ namespace AdbTools.Windows
             try
             {
                 Clipboard.SetText(text.ToString());
-                ShowToast("已复制 " + processes.Count + " 条进程占用");
+                ShowToast(L.Get("S1214") + " " + processes.Count + " " + L.Get("S2168"));
             }
             catch (Exception)
             {
-                ShowToast("复制失败，请稍后重试", true);
+                ShowToast(L.Get("S2152"), true);
             }
         }
 
         private void FillMemoryCard(StackPanel body, DeviceInfoSnapshot info)
         {
-            AddRow(body, "总量", info.MemoryTotal);
-            AddRow(body, "可用", info.MemoryFree, null, null, null, "memory.free");
+            AddRow(body, L.Get("S2169"), info.MemoryTotal);
+            AddRow(body, L.Get("S2045"), info.MemoryFree, null, null, null, "memory.free");
         }
 
         private void FillNetworkCard(StackPanel body, DeviceInfoSnapshot info)
         {
-            AddRow(body, "IP 地址", info.IpAddress, null, AccentSky);
-            AddRow(body, "网卡", info.NetworkInterface);
+            AddRow(body, L.Get("S2170"), info.IpAddress, null, AccentSky);
+            AddRow(body, L.Get("S2171"), info.NetworkInterface);
             AddRow(body, "WiFi", info.WifiSsid, null, null, null, "network.wifi");
-            AddRow(body, "WiFi 信号", info.WifiSignal, null, null, null, "network.wifiSignal");
+            AddRow(body, L.Get("S2172"), info.WifiSignal, null, null, null, "network.wifiSignal");
         }
 
         private void FillScreenCard(StackPanel body, DeviceInfoSnapshot info)
         {
-            AddRow(body, "分辨率", info.ScreenSize);
-            AddRow(body, "密度", info.ScreenDensity);
-            AddRow(body, "刷新率", info.RefreshRate, null, null, null, "screen.refresh");
-            AddMeterRow(body, "亮度",
-                string.IsNullOrWhiteSpace(info.Brightness) ? null : "亮度 " + info.Brightness,
+            AddRow(body, L.Get("S2173") + " ", info.ScreenSize);
+            AddRow(body, L.Get("S2174"), info.ScreenDensity);
+            AddRow(body, L.Get("S2175"), info.RefreshRate, null, null, null, "screen.refresh");
+            AddMeterRow(body, L.Get("S0600"),
+                string.IsNullOrWhiteSpace(info.Brightness) ? null : L.Get("S0600") + info.Brightness,
                 null,
                 ParsePercent(info.Brightness), AccentRose);
-            AddRow(body, "自动旋转", info.AutoRotate);
-            AddRow(body, "休眠时间", info.ScreenTimeout);
+            AddRow(body, L.Get("S0608"), info.AutoRotate);
+            AddRow(body, L.Get("S0607"), info.ScreenTimeout);
         }
 
         private const double PowerGaugeMaxWatts = 100;
-        private const string PowerGaugeTip =
-            "功耗由电池电压 × 电流计算：放电时显示整机总功耗，充电时显示进入电池的充电功率。"
-            + "外接供电且电池未充放电时显示电池净功率，系统由适配器直接供电，不代表整机功耗。"
-            + "圆环按 100 W 满量程显示当前功率，超过 100 W 时环显示满格。";
+        private static string PowerGaugeTip =>
+            L.Get("S2176")
+            + L.Get("S2177")
+            + L.Get("S2178");
 
         /// <summary>功耗被判为疑似固定值时的说明文字：标签悬停与指标圆盘悬停共用。</summary>
-        private const string PowerSuspectTip =
-            "设备上报值疑似固定值：超过 15 秒电流读数没有变化，同时系统 Charge counter 也没有按电流累积"
-            + "（不足理论变化的 10%），多半是设备上报了固定的假电流或电量计未校准，此处的电流与功率仅供参考。";
+        private static string PowerSuspectTip =>
+            L.Get("S2179")
+            + L.Get("S2180");
 
         /// <summary>指标圆盘的功耗悬停说明：疑似固定值时在原有说明前补上原因。</summary>
         private static string PowerGaugeTipFor(DeviceInfoSnapshot info)
@@ -6438,7 +6432,7 @@ namespace AdbTools.Windows
             {
                 new RowTag
                 {
-                    Text = "疑似固定值",
+                    Text = L.Get("S2181"),
                     Tip = PowerSuspectTip,
                     Foreground = AccentAmber,
                     Background = ChipAmberBg
@@ -6465,7 +6459,7 @@ namespace AdbTools.Windows
             overviewHost.Children.Clear();
             _gauges.Clear();
 
-            StackPanel body = AddCard(overviewHost, "关键指标", AccentBlue, ChipBlueBg, IconGauge);
+            StackPanel body = AddCard(overviewHost, L.Get("S2182"), AccentBlue, ChipBlueBg, IconGauge);
 
             bool showBattery = info.BatteryPresenceState != BatteryPresence.Absent;
             bool showPower = info.PowerGaugeWatt > 0;
@@ -6487,22 +6481,22 @@ namespace AdbTools.Windows
             int gaugeColumn = 0;
             AddGauge(row, gaugeColumn, "CPU", AccentPurple, info.CpuUsage, CpuLoadText(info), null, null, tileWidth);
             gaugeColumn += 2;
-            AddGauge(row, gaugeColumn, "内存", AccentBlue, info.MemoryPercent,
-                Join(info.MemoryTotal == null ? null : "共 " + info.MemoryTotal, info.MemoryFree),
+            AddGauge(row, gaugeColumn, L.Get("S2064") + " ", AccentBlue, info.MemoryPercent,
+                Join(info.MemoryTotal == null ? null : L.Get("S0729") + info.MemoryTotal, info.MemoryFree),
                 null, null, tileWidth);
             gaugeColumn += 2;
-            AddGauge(row, gaugeColumn, "存储", AccentAmber, info.StoragePercent,
+            AddGauge(row, gaugeColumn, L.Get("S2085"), AccentAmber, info.StoragePercent,
                 Join(info.StorageUsed, info.StorageFree), null, null, tileWidth);
             gaugeColumn += 2;
             if (showBattery)
             {
-                AddGauge(row, gaugeColumn, "电量", AccentGreen, info.BatteryLevel,
+                AddGauge(row, gaugeColumn, L.Get("S2143"), AccentGreen, info.BatteryLevel,
                     Join(BatteryStatusText(info), info.BatteryPower), null, null, tileWidth);
                 gaugeColumn += 2;
             }
             if (showPower)
             {
-                AddGauge(row, gaugeColumn, "功耗", AccentAmber, PowerGaugeNumber(info.PowerGaugeWatt),
+                AddGauge(row, gaugeColumn, L.Get("S2083"), AccentAmber, PowerGaugeNumber(info.PowerGaugeWatt),
                     info.PowerGaugeDetail, PowerGaugeTipFor(info), PowerArcPercent(info.PowerGaugeWatt),
                     tileWidth, "W");
             }
@@ -6521,18 +6515,18 @@ namespace AdbTools.Windows
 
             body.Children.Add(row);
 
-            Plain.Append("CPU 使用率：").AppendLine(Fallback(info.CpuUsage));
+            Plain.Append(L.Get("S2183")).AppendLine(Fallback(info.CpuUsage));
             string cpuLoad = CpuLoadText(info);
             if (!string.IsNullOrEmpty(cpuLoad))
             {
-                Plain.Append("CPU 负载：").AppendLine(cpuLoad);
+                Plain.Append(L.Get("S2184")).AppendLine(cpuLoad);
             }
-            Plain.Append("内存占用：").AppendLine(Fallback(info.MemoryPercent));
-            Plain.Append("存储占用：").AppendLine(Fallback(info.StoragePercent));
-            Plain.Append("电量：").AppendLine(showBattery ? Fallback(info.BatteryLevel) : "未检测到电池");
+            Plain.Append(L.Get("S2185")).AppendLine(Fallback(info.MemoryPercent));
+            Plain.Append(L.Get("S2186")).AppendLine(Fallback(info.StoragePercent));
+            Plain.Append(L.Get("S2187")).AppendLine(showBattery ? Fallback(info.BatteryLevel) : L.Get("S2107"));
             if (showPower)
             {
-                Plain.Append("功耗：").AppendLine(Fallback(info.PowerGaugeValue));
+                Plain.Append(L.Get("S2188")).AppendLine(Fallback(info.PowerGaugeValue));
             }
         }
 
@@ -6551,7 +6545,7 @@ namespace AdbTools.Windows
             // 功耗环或电量环可能在刷新时出现或消失，此时重建一次指标区
             bool wantPower = info.PowerGaugeWatt > 0;
             bool wantBattery = info.BatteryPresenceState != BatteryPresence.Absent;
-            if (wantPower != _gauges.ContainsKey("功耗") || wantBattery != _gauges.ContainsKey("电量"))
+            if (wantPower != _gauges.ContainsKey(L.Get("S2083")) || wantBattery != _gauges.ContainsKey(L.Get("S2143")))
             {
                 BuildOverview(info);
                 return;
@@ -6560,18 +6554,18 @@ namespace AdbTools.Windows
             overviewHost.Visibility = Visibility.Visible;
 
             UpdateGauge(TryGauge("CPU"), info.CpuUsage, CpuLoadText(info), null);
-            UpdateGauge(TryGauge("内存"), info.MemoryPercent,
-                Join(info.MemoryTotal == null ? null : "共 " + info.MemoryTotal, info.MemoryFree), null);
-            UpdateGauge(TryGauge("存储"), info.StoragePercent,
+            UpdateGauge(TryGauge(L.Get("S2064") + " "), info.MemoryPercent,
+                Join(info.MemoryTotal == null ? null : L.Get("S0729") + info.MemoryTotal, info.MemoryFree), null);
+            UpdateGauge(TryGauge(L.Get("S2085")), info.StoragePercent,
                 Join(info.StorageUsed, info.StorageFree), null);
             if (wantBattery)
             {
-                UpdateGauge(TryGauge("电量"), info.BatteryLevel,
+                UpdateGauge(TryGauge(L.Get("S2143")), info.BatteryLevel,
                     Join(BatteryStatusText(info), info.BatteryPower), null);
             }
             if (wantPower)
             {
-                UpdateGauge(TryGauge("功耗"), PowerGaugeNumber(info.PowerGaugeWatt),
+                UpdateGauge(TryGauge(L.Get("S2083")), PowerGaugeNumber(info.PowerGaugeWatt),
                     info.PowerGaugeDetail, PowerGaugeTipFor(info), PowerArcPercent(info.PowerGaugeWatt), "W");
             }
         }
@@ -6596,8 +6590,8 @@ namespace AdbTools.Windows
 
             double percent = ParsePercent(info.CpuUsage);
             double used = Math.Min(cores, percent * cores / 100.0);
-            return used.ToString("0.0", CultureInfo.InvariantCulture) + " 核 / "
-                + cores.ToString(CultureInfo.InvariantCulture) + " 核";
+            return used.ToString("0.0", CultureInfo.InvariantCulture) +  " " + L.Get("S2575")  + " "
+                + cores.ToString(CultureInfo.InvariantCulture) + " " + L.Get("S2047");
         }
 
         /// <summary>核心数优先取「8 核」里的数字，读不到时按 /proc/stat 列出的在线核心数。</summary>
@@ -6881,7 +6875,7 @@ namespace AdbTools.Windows
                 || (string.IsNullOrEmpty(info.RootState) && _rootedHint);
             heroRootBadge.Visibility = rooted ? Visibility.Visible : Visibility.Collapsed;
             heroRootBadge.ToolTip = info.Elevated && !string.Equals(info.RootState, "存在 su", StringComparison.Ordinal)
-                ? "设备已具备 root 权限" : "已 Root（检测到 su）";
+                ? L.Get("S2189") : L.Get("S0416");
 
             string brand = FirstNonEmpty(info.Brand, info.Manufacturer);
 
@@ -6914,12 +6908,12 @@ namespace AdbTools.Windows
             AddChip(heroChips, info.IpAddress, AccentSky, ChipSkyBg);
             if (info.BatteryPresenceState == BatteryPresence.Absent)
             {
-                AddChip(heroChips, "无电池", AccentAmber, ChipAmberBg);
+                AddChip(heroChips, L.Get("S2190"), AccentAmber, ChipAmberBg);
             }
             else
             {
                 AddChip(heroChips,
-                    string.IsNullOrWhiteSpace(info.BatteryLevel) ? null : "电量 " + info.BatteryLevel,
+                    string.IsNullOrWhiteSpace(info.BatteryLevel) ? null : L.Get("S2143") + " " + info.BatteryLevel,
                     AccentGreen, ChipGreenBg);
             }
             AddChip(heroChips, info.CpuCores, AccentPurple, ChipPurpleBg);
@@ -6929,10 +6923,10 @@ namespace AdbTools.Windows
         {
             switch (kind)
             {
-                case DeviceKind.Watch: return "手表";
-                case DeviceKind.Tablet: return "平板";
+                case DeviceKind.Watch: return L.Get("S2191");
+                case DeviceKind.Tablet: return L.Get("S2192");
                 case DeviceKind.Tv: return "TV";
-                default: return "手机";
+                default: return L.Get("S2193");
             }
         }
 
@@ -6961,7 +6955,7 @@ namespace AdbTools.Windows
                 Style = (Style)FindResource("CardCopyButtonStyle"),
                 Width = 22,
                 Height = 22,
-                ToolTip = "导出「" + title + "」为 CSV 表格（最多 " + TrendCsvMaxRows + " 条）",
+                ToolTip = L.Get("S2194") + title + L.Get("S2195") + " " + TrendCsvMaxRows + " " + L.Get("S2196"),
                 Content = new System.Windows.Shapes.Path
                 {
                     Data = Geometry.Parse(IconTable),
@@ -6987,7 +6981,7 @@ namespace AdbTools.Windows
                 Style = (Style)FindResource("CardCopyButtonStyle"),
                 Width = 22,
                 Height = 22,
-                ToolTip = "复制「" + title + "」的内容"
+                ToolTip = L.Get("S2197") + title + L.Get("S2198")
             };
 
             button.Content = new System.Windows.Shapes.Path
@@ -7014,18 +7008,18 @@ namespace AdbTools.Windows
             string text = ExtractCardText(title);
             if (string.IsNullOrWhiteSpace(text))
             {
-                ShowToast("暂时没有可复制的「" + title + "」信息");
+                ShowToast(L.Get("S2199") + title + L.Get("S2200"));
                 return;
             }
 
             try
             {
                 Clipboard.SetText(text);
-                ShowToast("已复制「" + title + "」");
+                ShowToast(L.Get("S0913") + title + L.Get("S2592"));
             }
             catch (Exception)
             {
-                ShowToast("复制失败，请稍后重试", true);
+                ShowToast(L.Get("S2152"), true);
             }
         }
 
@@ -7175,7 +7169,7 @@ namespace AdbTools.Windows
         private Grid AddRow(StackPanel body, string label, string value, string extra = null, Brush accent = null,
             IList<RowTag> tags = null, string key = null, string tip = null)
         {
-            string text = string.IsNullOrWhiteSpace(value) ? "未知" : value;
+            string text = string.IsNullOrWhiteSpace(value) ? L.Get("S0944") : value;
 
             TextBlock valueBlock = new TextBlock
             {
@@ -7302,7 +7296,7 @@ namespace AdbTools.Windows
         /// <summary>带占用比例的数值行：大字百分比 + 灰色明细 + 细进度条。</summary>
         private void AddMeterRow(StackPanel body, string label, string headline, string detail, double percent, Brush accent)
         {
-            string text = string.IsNullOrWhiteSpace(headline) ? "未知" : headline;
+            string text = string.IsNullOrWhiteSpace(headline) ? L.Get("S0944") : headline;
 
             StackPanel valuePanel = new StackPanel();
             valuePanel.Children.Add(new TextBlock
@@ -7514,7 +7508,7 @@ namespace AdbTools.Windows
 
         private static string Fallback(string value)
         {
-            return string.IsNullOrWhiteSpace(value) ? "未知" : value;
+            return string.IsNullOrWhiteSpace(value) ? L.Get("S0944") : value;
         }
 
         private static string FirstNonEmpty(params string[] values)
@@ -7561,7 +7555,7 @@ namespace AdbTools.Windows
 
         private static string FirstLine(string text)
         {
-            if (string.IsNullOrWhiteSpace(text)) return "未知错误";
+            if (string.IsNullOrWhiteSpace(text)) return L.Get("S0916");
             string[] lines = text.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
             return lines.Length == 0 ? text.Trim() : lines[0].Trim();
         }
@@ -7580,7 +7574,7 @@ namespace AdbTools.Windows
         {
             // 显式设回常态灰：报错时这里被改成过红色，清掉本地值会退回默认黑
             statusText.Foreground = StatusBrush;
-            statusText.Text = "已更新 " + DateTime.Now.ToString("HH:mm:ss", CultureInfo.InvariantCulture);
+            statusText.Text = L.Get("S1691") + " " + DateTime.Now.ToString("HH:mm:ss", CultureInfo.InvariantCulture);
         }
 
         /// <summary>
@@ -7753,7 +7747,7 @@ namespace AdbTools.Windows
                     if (_lastInfo == null || sections.Count == 0)
                     {
                         statusText.Foreground = ErrorBrush;
-                        statusText.Text = "定时刷新失败";
+                        statusText.Text = L.Get("S2201");
                         return;
                     }
 
@@ -7768,7 +7762,7 @@ namespace AdbTools.Windows
                     {
                         // 界面更新出问题也不清屏，保留上一轮的内容，下一轮继续
                         statusText.Foreground = ErrorBrush;
-                        statusText.Text = "定时刷新失败";
+                        statusText.Text = L.Get("S2201");
                     }
                 },
                 err =>
@@ -7790,7 +7784,7 @@ namespace AdbTools.Windows
 
                     // 完全没读到任何东西：不清屏、不动已有数据，只提示一次，下个周期继续尝试
                     statusText.Foreground = ErrorBrush;
-                    statusText.Text = "定时刷新失败";
+                    statusText.Text = L.Get("S2201");
                     return true;
                 },
                 20);
@@ -8025,7 +8019,7 @@ namespace AdbTools.Windows
             }
 
             bool known = !string.IsNullOrWhiteSpace(value);
-            string text = known ? value : "未知";
+            string text = known ? value : L.Get("S0944");
 
             block.Text = text;
             block.Foreground = known ? (accent ?? ValueBrush) : HintBrush;
@@ -8087,14 +8081,14 @@ namespace AdbTools.Windows
             string text = BuildWholeCopyText();
             if (string.IsNullOrWhiteSpace(text))
             {
-                ShowToast("暂时没有可导出的设备信息");
+                ShowToast(L.Get("S2202"));
                 return;
             }
 
             SaveFileDialog dialog = new SaveFileDialog
             {
-                Title = "导出设备信息",
-                Filter = "Excel 工作簿 (*.xlsx)|*.xlsx|所有文件 (*.*)|*.*",
+                Title = L.Get("S2203"),
+                Filter = L.Get("S2204"),
                 DefaultExt = ".xlsx",
                 FileName = BuildExportFileName()
             };
@@ -8104,11 +8098,11 @@ namespace AdbTools.Windows
             try
             {
                 int sheetCount = WriteDeviceWorkbook(dialog.FileName, text);
-                ShowToast("已导出 " + sheetCount + " 个工作表到 " + System.IO.Path.GetFileName(dialog.FileName));
+                ShowToast(L.Get("S2157") + " " + sheetCount + " " + L.Get("S2205") + " " + System.IO.Path.GetFileName(dialog.FileName));
             }
             catch (Exception ex)
             {
-                ShowToast("导出失败：" + ex.Message, true);
+                ShowToast(L.Get("S2159") + ex.Message, true);
             }
         }
 
@@ -8210,7 +8204,7 @@ namespace AdbTools.Windows
             }
 
             string trimmed = text.TrimEnd();
-            string marker = "【硬件温度】";
+            string marker = L.Get("S2206");
             int at = trimmed.IndexOf(marker, StringComparison.Ordinal);
             if (at >= 0)
             {
@@ -8243,7 +8237,7 @@ namespace AdbTools.Windows
         {
             List<SheetTable> sheets = new List<SheetTable>();
             SheetTable current = null;
-            const string overviewName = "概览";
+            string overviewName = L.Get("S2207");
 
             foreach (string raw in text.Split('\n'))
             {

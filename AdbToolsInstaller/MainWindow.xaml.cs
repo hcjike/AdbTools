@@ -16,11 +16,44 @@ namespace AdbToolsInstaller
         private bool _upgrading;
         private bool _uninstallMode;
         private bool _isDowngrade;
+        private bool _suppressLanguageChange = true;
 
         public MainWindow(bool uninstallMode = false)
         {
             InitializeComponent();
+            InstallerLocalization.Changed += RefreshLocalizedTexts;
+
+            foreach (System.Windows.Controls.ComboBoxItem item in LanguageBox.Items)
+            {
+                if (string.Equals(item.Tag as string, InstallerLocalization.Language, StringComparison.OrdinalIgnoreCase))
+                {
+                    LanguageBox.SelectedItem = item;
+                    break;
+                }
+            }
+            _suppressLanguageChange = false;
+
             if (uninstallMode) SetupUninstallMode();
+            else LoadState();
+        }
+
+        protected override void OnClosed(EventArgs e)
+        {
+            InstallerLocalization.Changed -= RefreshLocalizedTexts;
+            base.OnClosed(e);
+        }
+
+        private void LanguageBox_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
+        {
+            if (_suppressLanguageChange) return;
+            var item = LanguageBox.SelectedItem as System.Windows.Controls.ComboBoxItem;
+            string culture = item?.Tag as string;
+            if (!string.IsNullOrEmpty(culture)) InstallerLocalization.SetLanguage(culture);
+        }
+
+        private void RefreshLocalizedTexts()
+        {
+            if (_uninstallMode) SetupUninstallMode();
             else LoadState();
         }
 
@@ -74,24 +107,24 @@ namespace AdbToolsInstaller
         private void SetupUninstallMode()
         {
             // 安装/卸载为两个独立窗口：卸载窗口的标题与顶部文案单独区分
-            Title = "Adb连接工具 卸载程序";
-            HeaderTitle.Text = "Adb连接工具 卸载程序";
-            HeaderSubtitle.Text = "安全卸载 · 可选择是否保留用户配置";
+            Title = L.Get("I0035");
+            HeaderTitle.Text = L.Get("I0035");
+            HeaderSubtitle.Text = L.Get("I0036");
 
             InstallPanel.Visibility = Visibility.Collapsed;
             string installed = InstallEngine.GetInstalledPath();
-            StatusText.Text = "确定要卸载 " + InstallConsts.ProductName + " 吗？"
-                + (string.IsNullOrEmpty(installed) ? "" : ("\n安装位置：" + installed));
-            LogBox.Text = "点击“确定”开始卸载…";
+            StatusText.Text = L.Get("I0037")  + " " + L.Get("I0065") + L.Get("I0038")
+                + (string.IsNullOrEmpty(installed) ? "" : (L.Get("I0039") + installed));
+            LogBox.Text = L.Get("I0040");
             DeleteConfigPanel.Visibility = Visibility.Visible;
             InstallButton.Visibility = Visibility.Collapsed;
             // “确定”用主按钮（蓝色）样式，“取消”保持幽灵样式，两者大小一致
             UninstallButton.Visibility = Visibility.Visible;
             UninstallButton.Style = (Style)FindResource("PrimaryButton");
-            UninstallButton.Content = "确定";
+            UninstallButton.Content = L.Get("I0041");
             UninstallButton.Width = 120;
             UninstallButton.Margin = new Thickness(0, 0, 8, 0);
-            ExitButton.Content = "退出";
+            ExitButton.Content = L.Get("I0012");
             ExitButton.Width = 120;
             _uninstallMode = true;
         }
@@ -101,7 +134,7 @@ namespace AdbToolsInstaller
             string installed = InstallEngine.GetInstalledPath();
             string installedVer = InstallEngine.GetInstalledVersion();
             string pkgVer = InstallEngine.GetPackageVersion();
-            string pkgVerText = string.IsNullOrEmpty(pkgVer) ? "（未知版本）" : ("v" + pkgVer);
+            string pkgVerText = string.IsNullOrEmpty(pkgVer) ? L.Get("I0042") : ("v" + pkgVer);
             _upgrading = !string.IsNullOrEmpty(installed) && Directory.Exists(installed);
             _isDowngrade = false;
 
@@ -113,31 +146,31 @@ namespace AdbToolsInstaller
 
                 if (vi == null || vp == null)
                 {
-                    StatusText.Text = "已安装版本 " + (installedVer ?? "（未知）") + "，当前安装包版本 " + pkgVerText
-                        + "，将覆盖安装到原位置。";
-                    InstallButton.Content = "升级安装";
+                    StatusText.Text = L.Get("I0043")  + " " + (installedVer ?? L.Get("I0044")) + L.Get("I0045")  + " " + pkgVerText
+                        + L.Get("I0046");
+                    InstallButton.Content = L.Get("I0047");
                 }
                 else
                 {
                     int cmp = vp.CompareTo(vi);
                     if (cmp > 0)
                     {
-                        StatusText.Text = "已安装版本 " + installedVer + "，当前安装包版本 " + pkgVerText
-                            + "，将升级到新版本并覆盖到原位置。";
-                        InstallButton.Content = "升级安装";
+                        StatusText.Text = L.Get("I0043")  + " " + installedVer + L.Get("I0045")  + " " + pkgVerText
+                            + L.Get("I0048");
+                        InstallButton.Content = L.Get("I0047");
                     }
                     else if (cmp < 0)
                     {
-                        StatusText.Text = "已安装版本 " + installedVer + "，当前安装包版本 " + pkgVerText
-                            + "，当前安装包较旧，将降级为旧版本并覆盖到原位置。";
-                        InstallButton.Content = "降级安装";
+                        StatusText.Text = L.Get("I0043")  + " " + installedVer + L.Get("I0045")  + " " + pkgVerText
+                            + L.Get("I0049");
+                        InstallButton.Content = L.Get("I0050");
                         _isDowngrade = true;
                     }
                     else
                     {
-                        StatusText.Text = "已安装版本 " + installedVer + "，当前安装包版本 " + pkgVerText
-                            + "，版本相同，将重新安装并覆盖到原位置。";
-                        InstallButton.Content = "重新安装";
+                        StatusText.Text = L.Get("I0043")  + " " + installedVer + L.Get("I0045")  + " " + pkgVerText
+                            + L.Get("I0051");
+                        InstallButton.Content = L.Get("I0052");
                     }
                 }
                 UninstallButton.Visibility = Visibility.Visible;
@@ -145,9 +178,9 @@ namespace AdbToolsInstaller
             else
             {
                 PathBox.Text = InstallEngine.DefaultInstallPath();
-                StatusText.Text = "首次安装：将安装 " + InstallConsts.ProductName + " " + pkgVerText
-                    + " 到以下位置（系统中保持唯一条目，支持升级覆盖与卸载）：";
-                InstallButton.Content = "安装";
+                StatusText.Text = L.Get("I0053")  + " " + L.Get("I0065") + " " + pkgVerText
+                    +  " " + L.Get("I0054");
+                InstallButton.Content = L.Get("I0010");
                 UninstallButton.Visibility = Visibility.Collapsed;
             }
         }
@@ -170,15 +203,15 @@ namespace AdbToolsInstaller
             using (var dlg = new System.Windows.Forms.FolderBrowserDialog())
             {
                 dlg.SelectedPath = PathBox.Text;
-                dlg.Description = "选择安装目录（将自动创建 " + InstallConsts.ProductName + " 文件夹）";
+                dlg.Description = L.Get("I0055") + L.Get("I0065") + L.Get("I0056");
                 if (dlg.ShowDialog() == System.Windows.Forms.DialogResult.OK)
                     PathBox.Text = AppendProductFolder(dlg.SelectedPath);
             }
         }
 
         /// <summary>
-        /// 选择的目录末尾自动补上本程序目录名；若已以该目录名结尾则不重复追加。
-        /// 例：选择 D:\Apps → D:\Apps\Adb连接工具；选择 D:\Apps\Adb连接工具 → 保持不变。
+        /// 选择的目录末尾自动补上默认目录名 AdbTools；若已以新版或旧版中文目录名结尾则不重复追加。
+        /// 例：选择 D:\Apps → D:\Apps\AdbTools；选择 D:\Apps\AdbTools 或 D:\Apps\Adb连接工具 → 保持不变。
         /// </summary>
         private static string AppendProductFolder(string selected)
         {
@@ -188,13 +221,15 @@ namespace AdbToolsInstaller
             try { full = Path.GetFullPath(selected.Trim()); }
             catch { return selected; }
 
-            string name = Path.GetFileName(full.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
-            if (string.Equals(name, InstallConsts.ProductName, StringComparison.OrdinalIgnoreCase))
+            string trimmed = full.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            string name = Path.GetFileName(trimmed);
+            if (string.Equals(name, InstallConsts.DefaultFolderName, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(name, InstallConsts.ProductName, StringComparison.OrdinalIgnoreCase))
             {
-                return full.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+                return trimmed;
             }
 
-            return Path.Combine(full, InstallConsts.ProductName);
+            return Path.Combine(full, InstallConsts.DefaultFolderName);
         }
 
         private void SetBusy(bool busy)
@@ -243,14 +278,14 @@ namespace AdbToolsInstaller
             string path = PathBox.Text.Trim();
             if (string.IsNullOrEmpty(path))
             {
-                System.Windows.MessageBox.Show("请选择安装目录。", "提示", MessageBoxButton.OK, MessageBoxImage.Warning);
+                System.Windows.MessageBox.Show(L.Get("I0057"), L.Get("I0058"), MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
             if (_isDowngrade)
             {
                 if (System.Windows.MessageBox.Show(
-                    "当前安装包版本比已安装版本更旧，将降级覆盖安装。\n是否继续？",
-                    "降级确认", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+                    L.Get("I0059"),
+                    L.Get("I0060"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
                     return;
             }
             SetBusy(true);
@@ -260,9 +295,11 @@ namespace AdbToolsInstaller
                 try
                 {
                     InstallEngine.Install(path, Log, SetProgress);
+                    // 安装完成后把安装界面所选语言写入主程序配置，下次启动主程序直接使用
+                    InstallerLocalization.WriteToMainAppConfig(InstallerLocalization.Language, path);
                     Dispatcher.Invoke(() =>
                     {
-                        System.Windows.MessageBox.Show("安装完成！", "完成", MessageBoxButton.OK, MessageBoxImage.Information);
+                        System.Windows.MessageBox.Show(L.Get("I0061"), L.Get("I0062"), MessageBoxButton.OK, MessageBoxImage.Information);
                         if (LaunchCheck.IsChecked == true)
                         {
                             // 必须以普通权限启动：安装程序是管理员进程，直接 Process.Start 会让主程序
@@ -276,8 +313,8 @@ namespace AdbToolsInstaller
                 {
                     Dispatcher.Invoke(() =>
                     {
-                        Log("错误：" + ex.Message);
-                        System.Windows.MessageBox.Show("安装失败：" + ex.Message, "错误", MessageBoxButton.OK, MessageBoxImage.Error);
+                        Log(L.Get("I0063") + ex.Message);
+                        System.Windows.MessageBox.Show(L.Get("I0013") + ex.Message, L.Get("I0014"), MessageBoxButton.OK, MessageBoxImage.Error);
                         SetBusy(false);
                     });
                 }
@@ -289,7 +326,7 @@ namespace AdbToolsInstaller
             if (!_uninstallMode)
             {
                 // 安装/升级窗口里的“卸载”：先确认，再关闭本窗口，并以 /uninstall 参数重新打开专属卸载窗口
-                if (System.Windows.MessageBox.Show("确定要卸载 " + InstallConsts.ProductName + " 吗？", "卸载",
+                if (System.Windows.MessageBox.Show(L.Get("I0037")  + " " + L.Get("I0065") + L.Get("I0038"), L.Get("I0011"),
                         MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
                     return;
 
@@ -300,7 +337,7 @@ namespace AdbToolsInstaller
                 }
                 catch (Exception ex)
                 {
-                    System.Windows.MessageBox.Show("无法打开卸载窗口：" + ex.Message, "错误", MessageBoxButton.OK, MessageBoxImage.Error);
+                    System.Windows.MessageBox.Show(L.Get("I0064") + ex.Message, L.Get("I0014"), MessageBoxButton.OK, MessageBoxImage.Error);
                     return;
                 }
 
@@ -323,18 +360,18 @@ namespace AdbToolsInstaller
                 catch (Exception ex)
                 {
                     err = ex.Message;
-                    Log("错误：" + ex.Message);
+                    Log(L.Get("I0063") + ex.Message);
                 }
                 Dispatcher.Invoke(() =>
                 {
                     if (err == null)
                     {
-                        System.Windows.MessageBox.Show("卸载完成。", "完成", MessageBoxButton.OK, MessageBoxImage.Information);
+                        System.Windows.MessageBox.Show(L.Get("I0032"), L.Get("I0062"), MessageBoxButton.OK, MessageBoxImage.Information);
                         Environment.Exit(0);
                     }
                     else
                     {
-                        System.Windows.MessageBox.Show("卸载失败：" + err, "错误", MessageBoxButton.OK, MessageBoxImage.Error);
+                        System.Windows.MessageBox.Show(L.Get("I0015") + err, L.Get("I0014"), MessageBoxButton.OK, MessageBoxImage.Error);
                         SetBusy(false);
                     }
                 });

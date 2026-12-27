@@ -153,7 +153,7 @@ namespace AdbTools.AccessInterface
                 {
                     bool hasInstaller = releases.Assets != null
                         && releases.Assets.Any(a => IsInstallerAsset(a.Name));
-                    string message = hasInstaller ? null : "该版本未提供安装程序附件，无法自动更新。";
+                    string message = hasInstaller ? null : L.Get("S0962");
                     Dispatch(mainWindow, () =>
                     {
                         if (hasInstaller)
@@ -216,7 +216,7 @@ namespace AdbTools.AccessInterface
         {
             failure = null;
             bool github = Globals.AppSettings.IS_GITHUB_UPDATE_SOURCE;
-            string source = github ? "GitHub" : "Gitea 镜像站";
+            string source = github ? "GitHub" : L.Get("S0963");
             string text;
 
             try
@@ -257,7 +257,7 @@ namespace AdbTools.AccessInterface
             catch (Exception)
             {
                 // 镜像站限流页、代理登录页、运营商错误页都会落到这里：返回的不是 JSON 数组
-                failure = SourceName(source) + "返回的内容不是发布列表，可能被代理或登录页拦截";
+                failure = SourceName(source) + L.Get("S0964");
                 return null;
             }
 
@@ -267,7 +267,7 @@ namespace AdbTools.AccessInterface
                 .FirstOrDefault();
             if (latest == null)
             {
-                failure = SourceName(source) + "上没有可用的正式发布（可能只有草稿或预发布）";
+                failure = SourceName(source) + L.Get("S0965");
             }
             return latest;
         }
@@ -284,9 +284,9 @@ namespace AdbTools.AccessInterface
         /// </summary>
         private static string BuildFailureMessage(string reason, bool githubSource)
         {
-            string other = githubSource ? "Gitea 镜像站" : "GitHub";
+            string other = githubSource ? L.Get("S0963") : "GitHub";
             // 原因文案各分支结尾不统一（有的自带括号或标点），这里统一补一个句号，避免出现“。。”
-            string detail = string.IsNullOrEmpty(reason) ? "未知原因" : reason.Trim();
+            string detail = string.IsNullOrEmpty(reason) ? L.Get("S0753") : reason.Trim();
             if (!detail.EndsWith("。", StringComparison.Ordinal)
                 && !detail.EndsWith("！", StringComparison.Ordinal)
                 && !detail.EndsWith("？", StringComparison.Ordinal)
@@ -294,9 +294,9 @@ namespace AdbTools.AccessInterface
             {
                 detail += "。";
             }
-            return "检查更新失败：" + detail + "\r\n\r\n"
-                + "如果重试仍然失败，可以在「关于 → 版本信息 → 更新源」里切换到"
-                + SourceName(other) + "再试。";
+            return L.Get("S0966") + detail + "\r\n\r\n"
+                + L.Get("S0967")
+                + SourceName(other) + L.Get("S0968");
         }
 
         /// <summary>
@@ -327,54 +327,54 @@ namespace AdbTools.AccessInterface
                     int code = (int)response.StatusCode;
                     if (code == 401 || code == 403)
                     {
-                        return SourceName(source) + "拒绝了本次请求（HTTP " + code
-                            + "），未登录访问有速率限制，也可能被网络或代理拦截";
+                        return SourceName(source) + L.Get("S0969") + " " + code
+                            + L.Get("S0970");
                     }
                     if (code == 404)
                     {
-                        return SourceName(source) + "的发布接口不存在（HTTP 404），仓库地址或源配置可能有误";
+                        return SourceName(source) + L.Get("S0971");
                     }
                     if (code == 429)
                     {
-                        return SourceName(source) + "提示请求过于频繁（HTTP 429），已被限流";
+                        return SourceName(source) + L.Get("S0972");
                     }
                     if (code >= 500)
                     {
-                        return SourceName(source) + "服务器暂时不可用（HTTP " + code + "）";
+                        return SourceName(source) + L.Get("S0973") + " " + code + "）";
                     }
-                    return SourceName(source) + "返回了 HTTP " + code;
+                    return SourceName(source) + L.Get("S0974") + " " + code;
                 }
 
                 switch (web.Status)
                 {
                     case WebExceptionStatus.Timeout:
-                        return "连接" + SourceName(source) + "超时";
+                        return L.Get("S0561") + SourceName(source) + L.Get("S0322");
                     case WebExceptionStatus.NameResolutionFailure:
-                        return "无法解析" + SourceName(source) + "的域名，请检查 DNS 或网络";
+                        return L.Get("S0975") + SourceName(source) + L.Get("S0976");
                     case WebExceptionStatus.ProxyNameResolutionFailure:
-                        return "无法解析代理服务器地址，请检查系统代理设置";
+                        return L.Get("S0977");
                     case WebExceptionStatus.ConnectFailure:
                         // 后接全角逗号，源名右侧不补空格，避免“GitHub ，”这种排版
-                        return "无法连接" + SourceName(source).TrimEnd() + "，可能被防火墙或网络拦截";
+                        return L.Get("S0978") + SourceName(source).TrimEnd() + L.Get("S0979");
                     case WebExceptionStatus.TrustFailure:
                     case WebExceptionStatus.SecureChannelFailure:
-                        return "与" + SourceName(source) + "建立 HTTPS 连接失败，可能被代理或安全软件拦截";
+                        return L.Get("S0980") + SourceName(source) + L.Get("S0981");
                     case WebExceptionStatus.ReceiveFailure:
                     case WebExceptionStatus.KeepAliveFailure:
-                        return "从" + SourceName(source) + "接收数据被中断";
+                        return L.Get("S0982") + SourceName(source) + L.Get("S0983");
                     case WebExceptionStatus.SendFailure:
-                        return "向" + SourceName(source) + "发送请求失败";
+                        return L.Get("S0984") + SourceName(source) + L.Get("S0985");
                 }
 
-                return "访问" + SourceName(source) + "失败（" + web.Status + "）";
+                return L.Get("S0986") + SourceName(source) + L.Get("S0987") + web.Status + "）";
             }
 
             if (ex is UriFormatException || ex is NotSupportedException)
             {
-                return "更新接口地址格式不正确";
+                return L.Get("S0988");
             }
 
-            return "访问" + SourceName(source) + "出错（" + ex.Message + "）";
+            return L.Get("S0986") + SourceName(source) + L.Get("S0989") + ex.Message + "）";
         }
 
     }

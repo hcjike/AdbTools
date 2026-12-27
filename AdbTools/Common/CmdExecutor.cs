@@ -251,12 +251,12 @@ namespace AdbTools.Common
             }
             catch (Exception ex)
             {
-                err = "命令执行异常：" + ex.Message;
+                err = L.Get("S0647") + ex.Message;
             }
 
             if (canceled)
             {
-                const string cancelMessage = "命令已取消。";
+                string cancelMessage = L.Get("S0648");
                 err = string.IsNullOrWhiteSpace(err)
                     ? cancelMessage
                     : err.TrimEnd() + Environment.NewLine + cancelMessage;
@@ -264,7 +264,7 @@ namespace AdbTools.Common
             else if (timedOut)
             {
                 // 超时会让调用方拿到半截输出，必须显式告知，避免被当成成功
-                string timeoutMessage = "命令执行超时（" + timeout + " 秒），已终止。";
+                string timeoutMessage = L.Get("S0649") + timeout + " " + L.Get("S0650");
                 err = string.IsNullOrWhiteSpace(err)
                     ? timeoutMessage
                     : err.TrimEnd() + Environment.NewLine + timeoutMessage;
@@ -685,7 +685,7 @@ namespace AdbTools.Common
             }
             catch (Exception)
             {
-                Dialogs.Show("启动命令行窗口失败！", "提示", MessageBoxImage.Warning);
+                Dialogs.Show(L.Get("S1009"), L.Get("S0007"), MessageBoxImage.Warning);
             }
         }
 

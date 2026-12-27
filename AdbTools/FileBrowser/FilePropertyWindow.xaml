@@ -4,7 +4,7 @@
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         mc:Ignorable="d"
-        Title="属性" FontSize="13" Width="900" Height="690" MinWidth="780" MinHeight="580"
+        Title="{DynamicResource S0120}" FontSize="13" Width="900" Height="690" MinWidth="780" MinHeight="580"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         ResizeMode="CanResize" WindowStartupLocation="CenterOwner"
         ShowInTaskbar="False" UseLayoutRounding="True" SnapsToDevicePixels="True"
@@ -162,23 +162,23 @@
                             </Border>
                         </Grid>
                         <StackPanel Grid.Column="1" Margin="10,0,32,0" VerticalAlignment="Center">
-                            <TextBlock x:Name="titleText" Style="{StaticResource TitleBarTextStyle}" Text="属性"/>
+                            <TextBlock x:Name="titleText" Style="{StaticResource TitleBarTextStyle}" Text="{DynamicResource S0120}"/>
                             <TextBlock x:Name="deviceText" Style="{StaticResource TitleBarSubTextStyle}"
                                        ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
                         </StackPanel>
                         <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                            <Button x:Name="windowMinButton" Style="{StaticResource WindowMinButton}" ToolTip="最小化">
+                            <Button x:Name="windowMinButton" Style="{StaticResource WindowMinButton}" ToolTip="{DynamicResource S0021}">
                                 <Path Style="{StaticResource WindowIconMinimize}"/>
                             </Button>
                             <Button x:Name="windowMaxButton" Style="{StaticResource WindowMaxButton}"
-                                    Margin="2,0,0,0" ToolTip="最大化">
+                                    Margin="2,0,0,0" ToolTip="{DynamicResource S0022}">
                                 <Grid Width="12" Height="12">
                                     <Path x:Name="maximizeIcon" Style="{StaticResource WindowIconMaximize}"/>
                                     <Path x:Name="restoreIcon" Style="{StaticResource WindowIconRestore}" Visibility="Collapsed"/>
                                 </Grid>
                             </Button>
                             <Button Style="{StaticResource WindowCloseButton}" Margin="2,0,0,0"
-                                    ToolTip="关闭（Esc）" Click="closeButton_Click">
+                                    ToolTip="{DynamicResource S0136}" Click="closeButton_Click">
                                 <Path Style="{StaticResource WindowIconClose}"/>
                             </Button>
                         </StackPanel>
@@ -220,23 +220,23 @@
                                        HorizontalAlignment="Left" Margin="0,0,0,9"/>
                             <WrapPanel Orientation="Horizontal">
                                 <Border x:Name="typeBadge" Background="#26FFFFFF" BorderBrush="#59FFFFFF"
-                                        BorderThickness="1" CornerRadius="6" Padding="8,2" Margin="0,0,6,0">
+                                        BorderThickness="1" CornerRadius="6" Padding="8,2" Margin="0,2,6,2">
                                     <TextBlock x:Name="typeBadgeText" Foreground="White" FontSize="11.5"
                                                FontWeight="SemiBold"/>
                                 </Border>
                                 <Border x:Name="writeBadge" Background="#FFD1FAE5" BorderBrush="#FF34D399"
-                                        BorderThickness="1" CornerRadius="6" Padding="9,3" Margin="0,0,6,0">
+                                        BorderThickness="1" CornerRadius="6" Padding="9,3" Margin="0,2,6,2">
                                     <TextBlock x:Name="writeBadgeText" Foreground="#FF065F46" FontSize="12"
                                                FontWeight="Bold"/>
                                 </Border>
                                 <Border x:Name="appBadge" Background="#FFEDE9FE" BorderBrush="#FFC4B5FD"
-                                        BorderThickness="1" CornerRadius="6" Padding="9,3" Margin="0,0,6,0"
+                                        BorderThickness="1" CornerRadius="6" Padding="9,3" Margin="0,2,6,2"
                                         Visibility="Collapsed">
                                     <TextBlock x:Name="appBadgeText" Foreground="#FF4C1D95" FontSize="12"
                                                FontWeight="SemiBold"/>
                                 </Border>
                                 <Border x:Name="countBadge" Background="#FFE0E7FF" BorderBrush="#FFA5B4FC"
-                                        BorderThickness="1" CornerRadius="6" Padding="9,3" Margin="0,0,6,0"
+                                        BorderThickness="1" CornerRadius="6" Padding="9,3" Margin="0,2,6,2"
                                         Visibility="Collapsed">
                                     <TextBlock x:Name="countBadgeText" Foreground="#FF1E1B4B" FontSize="12"
                                                FontWeight="SemiBold"/>
@@ -272,7 +272,7 @@
                                                 <Path Data="{StaticResource IconInfo}" Stroke="White" StrokeThickness="1.6"
                                                       Stretch="Uniform" Width="14" Height="14"/>
                                             </Border>
-                                            <TextBlock Text="基本信息" Style="{StaticResource SectionTitleStyle}"/>
+                                            <TextBlock Text="{DynamicResource S0137}" Style="{StaticResource SectionTitleStyle}"/>
                                         </StackPanel>
                                     </Grid>
                                     <Border Height="1" Background="#FFE2E8F0" Margin="0,0,0,8"/>
@@ -282,7 +282,7 @@
                                                 <Border BorderBrush="#FFF1F5F9" BorderThickness="0,0,0,1" Padding="2,6,2,6">
                                                     <Grid>
                                                         <Grid.ColumnDefinitions>
-                                                            <ColumnDefinition Width="116"/>
+                                                            <ColumnDefinition Width="170"/>
                                                             <ColumnDefinition Width="*"/>
                                                         </Grid.ColumnDefinitions>
                                                         <TextBlock Grid.Column="0" Text="{Binding Label}"
@@ -315,7 +315,7 @@
                                                 <Path Data="{StaticResource IconPercent}" Stroke="White" StrokeThickness="1.6"
                                                       Stretch="Uniform" Width="14" Height="14"/>
                                             </Border>
-                                            <TextBlock x:Name="statsTitleText" Text="文件夹统计"
+                                            <TextBlock x:Name="statsTitleText" Text="{DynamicResource S0138}"
                                                        Style="{StaticResource SectionTitleStyle}"/>
                                         </StackPanel>
                                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right"
@@ -325,7 +325,7 @@
                                                 <TextBlock x:Name="statsStateText" Foreground="#FF5B21B6" FontSize="12"
                                                            FontWeight="SemiBold" VerticalAlignment="Center"/>
                                             </Border>
-                                            <Button x:Name="cancelScanButton" Content="取消统计"
+                                            <Button x:Name="cancelScanButton" Content="{DynamicResource S0139}"
                                                     Style="{StaticResource CancelScanButtonStyle}"
                                                     Visibility="Collapsed" Click="cancelScanButton_Click"/>
                                         </StackPanel>
@@ -340,7 +340,7 @@
                                                 <Border BorderBrush="#FFF0E9FF" BorderThickness="0,0,0,1" Padding="2,6,2,6">
                                                     <Grid>
                                                         <Grid.ColumnDefinitions>
-                                                            <ColumnDefinition Width="116"/>
+                                                            <ColumnDefinition Width="170"/>
                                                             <ColumnDefinition Width="*"/>
                                                         </Grid.ColumnDefinitions>
                                                         <TextBlock Grid.Column="0" Text="{Binding Label}"
@@ -386,10 +386,10 @@
                                             <Path Data="{StaticResource IconList}" Stroke="White" StrokeThickness="1.6"
                                                   Stretch="Uniform" Width="13" Height="13"/>
                                         </Border>
-                                        <TextBlock x:Name="detailTitleText" Text="选中项目" FontSize="13.5"
+                                        <TextBlock x:Name="detailTitleText" Text="{DynamicResource S0140}" FontSize="13.5"
                                                    FontWeight="Bold" Foreground="#FF0F172A" VerticalAlignment="Center"/>
                                     </StackPanel>
-                                    <TextBlock Text="只读一览" FontSize="11.5" Foreground="#FF64748B"
+                                    <TextBlock Text="{DynamicResource S0141}" FontSize="11.5" Foreground="#FF64748B"
                                                HorizontalAlignment="Right" VerticalAlignment="Center"/>
                                 </Grid>
                             </Border>
@@ -444,22 +444,21 @@
                         </Grid.ColumnDefinitions>
                         <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,0">
                             <Ellipse Width="8" Height="8" Fill="#FF2563EB" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                            <TextBlock x:Name="footerStatus" Foreground="#FF334155" FontSize="12.5"
+                            <TextBlock TextWrapping="Wrap" x:Name="footerStatus" Foreground="#FF334155" FontSize="12.5"
                                        FontWeight="SemiBold" VerticalAlignment="Center"
-                                       TextTrimming="CharacterEllipsis"
                                        ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
                         </StackPanel>
                         <StackPanel Grid.Column="1" Orientation="Horizontal">
-                            <Button x:Name="refreshButton" Content="刷新统计" Style="{StaticResource RefreshButtonStyle}"
-                                    ToolTip="重新读取属性并统计文件夹大小（F5）" Click="refreshButton_Click"/>
-                            <Button x:Name="copyPropertiesButton" Content="复制属性"
+                            <Button x:Name="refreshButton" Content="{DynamicResource S0142}" Style="{StaticResource RefreshButtonStyle}"
+                                    ToolTip="{DynamicResource S0143}" Click="refreshButton_Click"/>
+                            <Button x:Name="copyPropertiesButton" Content="{DynamicResource S0144}"
                                     Style="{StaticResource CopyPropertyButtonStyle}"
-                                    ToolTip="把当前全部属性与统计结果复制为文本" Click="copyProperties_Click"/>
-                            <Button x:Name="copyPathButton" Content="复制路径"
+                                    ToolTip="{DynamicResource S0145}" Click="copyProperties_Click"/>
+                            <Button x:Name="copyPathButton" Content="{DynamicResource S0146}"
                                     Style="{StaticResource CopyPathButtonStyle}"
                                     IsEnabled="False" Click="copyPath_Click"
-                                    ToolTip="复制路径，多选时按 Ctrl / Shift 在右侧列表中选择，Ctrl+A 全选，每行一个"/>
-                            <Button x:Name="closeButton" Content="关闭" IsCancel="True"
+                                    ToolTip="{DynamicResource S0147}"/>
+                            <Button x:Name="closeButton" Content="{DynamicResource S0023}" IsCancel="True"
                                     Style="{StaticResource CloseActionButtonStyle}" Click="closeButton_Click"/>
                         </StackPanel>
                     </Grid>

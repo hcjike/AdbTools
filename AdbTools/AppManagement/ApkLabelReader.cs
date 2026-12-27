@@ -1344,9 +1344,16 @@ namespace AdbTools
                     pos += (int)size;
                 }
 
+                int[] order = BuildLanguageOrder();
                 foreach (KeyValuePair<byte, List<int>> pair in _types)
                 {
-                    pair.Value.Sort((a, b) => ConfigRank(a).CompareTo(ConfigRank(b)));
+                    pair.Value.Sort((a, b) =>
+                    {
+                        int ra = LanguageRank(a, order);
+                        int rb = LanguageRank(b, order);
+                        if (ra != rb) return ra.CompareTo(rb);
+                        return SpecificityRank(a).CompareTo(SpecificityRank(b));
+                    });
 
                     List<int> byDensity = new List<int>(pair.Value);
                     byDensity.Sort((a, b) => DensityRank(a).CompareTo(DensityRank(b)));
@@ -1451,13 +1458,89 @@ namespace AdbTools
                 return 10000 - density;
             }
 
+            /// <summary>资源语言类别：简体中文、繁体中文、英文（含默认配置）、其他语言。</summary>
+            private const int LangHans = 0;
+            private const int LangHant = 1;
+            private const int LangEn = 2;
+            private const int LangOther = 3;
+
             /// <summary>
-            /// 语言优先级：简体中文 0，繁体中文 1，默认配置 2，其他语言 3。
-            /// 简体中文包含 zh-CN、zh-SG、zh-MY、zh-Hans 与只写 zh 的通用中文；
-            /// 繁体中文包含 zh-TW、zh-HK、zh-MO、zh-Hant 以及其他未单独列出的 zh 地区。
-            /// 默认配置通常是英文，优先于其他非中文语言。
+            /// 生成配置优先级：当前选定语言排最前，其后固定按简体中文 → 繁体中文 → 英文 → 其他语言回退。
             /// </summary>
-            private int ConfigRank(int chunkPos)
+            private static int[] BuildLanguageOrder()
+            {
+                string culture = Localization.LocalizationManager.EffectiveCulture;
+                int primary = LangHans;
+                if (string.Equals(culture, Localization.LocalizationManager.ZhTw, StringComparison.OrdinalIgnoreCase))
+                {
+                    primary = LangHant;
+                }
+                else if (string.Equals(culture, Localization.LocalizationManager.EnUs, StringComparison.OrdinalIgnoreCase))
+                {
+                    primary = LangEn;
+                }
+
+                int[] order = new int[4];
+                order[0] = primary;
+                int fill = 1;
+                for (int lang = 0; lang <= LangOther; lang++)
+                {
+                    if (lang != primary) order[fill++] = lang;
+                }
+                return order;
+            }
+
+            private int LanguageRank(int chunkPos, int[] order)
+            {
+                int lang = ConfigLanguage(chunkPos);
+                for (int i = 0; i < order.Length; i++)
+                {
+                    if (order[i] == lang) return i;
+                }
+                return order.Length - 1;
+            }
+
+            /// <summary>同语言类别内的细分：与当前界面语言精确匹配的地区排最前，默认配置排最后。</summary>
+            private int SpecificityRank(int chunkPos)
+            {
+                int headerSize = ChunkReader.U16(_data, chunkPos + 2);
+                int configStart = chunkPos + 20;
+                int configSize = headerSize - 20;
+                if (configSize < 12 || configStart + 12 > _data.Length)
+                {
+                    return 1;
+                }
+
+                byte l0 = _data[configStart + 8];
+                byte l1 = _data[configStart + 9];
+                string region = ((char)_data[configStart + 10]).ToString()
+                    + ((char)_data[configStart + 11]).ToString();
+                region = region.Trim('\0').ToUpperInvariant();
+
+                string culture = Localization.LocalizationManager.EffectiveCulture;
+                if (string.Equals(culture, Localization.LocalizationManager.ZhCn, StringComparison.OrdinalIgnoreCase))
+                {
+                    return region == "CN" ? 0 : 1;
+                }
+                if (string.Equals(culture, Localization.LocalizationManager.ZhTw, StringComparison.OrdinalIgnoreCase))
+                {
+                    return region == "TW" ? 0 : 1;
+                }
+                if (string.Equals(culture, Localization.LocalizationManager.EnUs, StringComparison.OrdinalIgnoreCase))
+                {
+                    if (l0 == 0 && l1 == 0) return 1; // 默认配置排在显式 en 之后
+                    if ((l0 | 0x20) == (byte)'e' && (l1 | 0x20) == (byte)'n') return 0;
+                }
+                return 1;
+            }
+
+            /// <summary>
+            /// 识别配置所属语言类别。
+            /// 简体中文包含 zh-CN、zh-SG、zh-MY、zh-Hans 与只写 zh 的通用中文；
+            /// 繁体中文包含 zh-TW、zh-HK、zh-MO、zh-Hant 以及其他未单独列出的 zh 地区；
+            /// 英文包含显式 en 与无语言限定的默认配置。
+            /// </summary>
+            private int ConfigLanguage(int chunkPos)
             {
                 int headerSize = ChunkReader.U16(_data, chunkPos + 2);
                 int configStart = chunkPos + 20;
@@ -1465,7 +1548,7 @@ namespace AdbTools
                 // ResTable_config：size(4) + imsi(4) + locale(4)，language 在 +8，country 在 +10
                 if (configSize < 12 || configStart + 12 > _data.Length)
                 {
-                    return 2;
+                    return LangEn;
                 }
 
                 byte l0 = _data[configStart + 8];
@@ -1475,13 +1558,15 @@ namespace AdbTools
 
                 if (l0 == 0 && l1 == 0)
                 {
-                    // 没有语言限定（默认配置，或仅密度/夜间等限定）
-                    return 2;
+                    return LangEn; // 默认配置（通常为英文）
                 }
-
+                if ((l0 | 0x20) == (byte)'e' && (l1 | 0x20) == (byte)'n')
+                {
+                    return LangEn;
+                }
                 if ((l0 | 0x20) != (byte)'z' || (l1 | 0x20) != (byte)'h')
                 {
-                    return 3;
+                    return LangOther;
                 }
 
                 // BCP47 风格的语言脚本在 ResTable_config 偏移 36 起 4 字节，仅现代资源表才有
@@ -1499,16 +1584,16 @@ namespace AdbTools
 
                 if (!string.IsNullOrEmpty(script))
                 {
-                    if (script.StartsWith("Hans", StringComparison.OrdinalIgnoreCase)) return 0;
-                    if (script.StartsWith("Hant", StringComparison.OrdinalIgnoreCase)) return 1;
+                    if (script.StartsWith("Hans", StringComparison.OrdinalIgnoreCase)) return LangHans;
+                    if (script.StartsWith("Hant", StringComparison.OrdinalIgnoreCase)) return LangHant;
                 }
 
                 string region = ((char)c0).ToString() + ((char)c1).ToString();
                 region = region.Trim('\0').ToUpperInvariant();
-                if (region == "CN" || region == "SG" || region == "MY") return 0;
-                if (region == "TW" || region == "HK" || region == "MO") return 1;
-                if (region.Length == 0) return 0; // 只有 zh 的通用中文，按简体处理
-                return 1; // 其他 zh 地区归入繁体中文回退
+                if (region == "CN" || region == "SG" || region == "MY") return LangHans;
+                if (region == "TW" || region == "HK" || region == "MO") return LangHant;
+                if (region.Length == 0) return LangHans; // 只有 zh 的通用中文，按简体处理
+                return LangHant; // 其他 zh 地区归入繁体中文回退
             }
 
             private bool TryReadEntry(int chunkPos, int entryIndex, out byte valueType, out uint valueData)

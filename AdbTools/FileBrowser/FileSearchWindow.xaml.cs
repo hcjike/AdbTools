@@ -70,7 +70,7 @@ namespace AdbTools.FileBrowser
             _startDirectory = string.IsNullOrWhiteSpace(startDirectory) ? "/sdcard" : startDirectory;
             _navigate = navigate;
 
-            Title = string.IsNullOrEmpty(deviceName) ? "查找文件" : "查找文件 - " + deviceName;
+            Title = string.IsNullOrEmpty(deviceName) ? L.Get("S0148") : L.Get("S0696") + " " + deviceName;
             deviceText.Text = deviceName ?? string.Empty;
         }
 
@@ -121,12 +121,12 @@ namespace AdbTools.FileBrowser
 
         private void Window_Loaded(object sender, RoutedEventArgs e)
         {
-            titleText.Text = "查找文件";
+            titleText.Text = L.Get("S0148");
             dirBox.Text = _startDirectory;
             depthBox.SelectedIndex = 1;
             keywordBox.Focus();
 
-            statusText.Text = "已就绪";
+            statusText.Text = L.Get("S0697");
             emptyPanel.Visibility = Visibility.Visible;
         }
 
@@ -137,14 +137,14 @@ namespace AdbTools.FileBrowser
             string directory = (dirBox.Text ?? string.Empty).Trim();
             if (directory.Length == 0)
             {
-                statusText.Text = "请填写起始目录";
+                statusText.Text = L.Get("S0698");
                 return;
             }
 
             string keyword = (keywordBox.Text ?? string.Empty).Trim();
             if (keyword.Length == 0)
             {
-                statusText.Text = "请填写关键字，例如 *.log 或 config";
+                statusText.Text = L.Get("S2561");
                 keywordBox.Focus();
                 return;
             }
@@ -168,7 +168,7 @@ namespace AdbTools.FileBrowser
 
             _busy = true;
             SetBusyState(true);
-            statusText.Text = "正在查找…";
+            statusText.Text = L.Get("S0699");
             resultList.ItemsSource = null;
             emptyPanel.Visibility = Visibility.Collapsed;
 
@@ -180,7 +180,7 @@ namespace AdbTools.FileBrowser
                     {
                         _busy = false;
                         SetBusyState(false);
-                        statusText.Text = "没有找到匹配的文件";
+                        statusText.Text = L.Get("S0700");
                         emptyPanel.Visibility = Visibility.Visible;
                         return;
                     }
@@ -191,8 +191,8 @@ namespace AdbTools.FileBrowser
                 {
                     _busy = false;
                     SetBusyState(false);
-                    statusText.Text = "查找失败";
-                    Dialogs.Show("查找失败。\r\n" + FirstLine(err), "查找文件", MessageBoxImage.Warning, this);
+                    statusText.Text = L.Get("S0701");
+                    Dialogs.Show(L.Get("S0702") + FirstLine(err), L.Get("S0148"), MessageBoxImage.Warning, this);
                 });
         }
 
@@ -216,8 +216,8 @@ namespace AdbTools.FileBrowser
                 _busy = false;
                 SetBusyState(false);
                 resultList.ItemsSource = BuildResults(visible, string.Join("\n", lsOutput.ToArray()));
-                statusText.Text = "找到 " + all.Count + " 项"
-                    + (all.Count >= MaxResults ? "，仅显示前 " + MaxResults + " 项" : string.Empty);
+                statusText.Text = L.Get("S0703") + " " + all.Count + " " + L.Get("S0704")
+                    + (all.Count >= MaxResults ? L.Get("S0705") + MaxResults + L.Get("S0704") : string.Empty);
                 return;
             }
 
@@ -267,13 +267,13 @@ namespace AdbTools.FileBrowser
                 string typeText;
                 switch (kind)
                 {
-                    case 'd': typeText = "文件夹"; break;
-                    case 'l': typeText = "符号链接"; break;
-                    case 'c': typeText = "字符设备"; break;
-                    case 'b': typeText = "块设备"; break;
+                    case 'd': typeText = L.Get("S0069"); break;
+                    case 'l': typeText = L.Get("S1350"); break;
+                    case 'c': typeText = L.Get("S1467"); break;
+                    case 'b': typeText = L.Get("S1468"); break;
                     case 's': typeText = "Socket"; break;
-                    case 'p': typeText = "管道"; break;
-                    default: typeText = "文件"; break;
+                    case 'p': typeText = L.Get("S1469"); break;
+                    default: typeText = L.Get("S0694"); break;
                 }
 
                 string name = GetName(matched);
@@ -320,14 +320,14 @@ namespace AdbTools.FileBrowser
         {
             if (_busy)
             {
-                statusText.Text = "上一个任务还没结束，稍等一下";
+                statusText.Text = L.Get("S1470");
                 return;
             }
 
             string directory = (dirBox.Text ?? string.Empty).Trim();
             if (directory.Length == 0)
             {
-                statusText.Text = "请填写起始目录";
+                statusText.Text = L.Get("S0698");
                 return;
             }
 
@@ -339,7 +339,7 @@ namespace AdbTools.FileBrowser
 
             _busy = true;
             SetBusyState(true);
-            statusText.Text = "正在统计占用，目录越大越慢…";
+            statusText.Text = L.Get("S1471");
             resultList.ItemsSource = null;
             emptyPanel.Visibility = Visibility.Collapsed;
 
@@ -393,7 +393,7 @@ namespace AdbTools.FileBrowser
                             && other.FullPath.StartsWith(item.FullPath + "/", StringComparison.Ordinal));
 
                         item.IsDirectory = isDir;
-                        item.TypeText = isDir ? "文件夹" : "文件";
+                        item.TypeText = isDir ? L.Get("S0069") : L.Get("S0694");
                         item.Icon = FileIcons.Get(item.Name, isDir, false);
                     }
 
@@ -407,16 +407,16 @@ namespace AdbTools.FileBrowser
 
                     resultList.ItemsSource = items;
                     emptyPanel.Visibility = items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-                    statusText.Text = items.Count == 0 ? "没有统计数据" : "按占用从大到小列出前 " + items.Count + " 项";
+                    statusText.Text = items.Count == 0 ? L.Get("S1472") : L.Get("S1473") + " " + items.Count + " " + L.Get("S0704");
                 },
                 err =>
                 {
                     _busy = false;
                     SetBusyState(false);
-                    statusText.Text = "统计失败";
-                    Dialogs.Show("统计大文件失败。\r\n" + FirstLine(err)
-                        + "\r\n\r\n整卡统计比较慢，可以先把起始目录填小一点再试。",
-                        "查找文件", MessageBoxImage.Warning, this);
+                    statusText.Text = L.Get("S1422");
+                    Dialogs.Show(L.Get("S1474") + FirstLine(err)
+                        + L.Get("S1475"),
+                        L.Get("S0148"), MessageBoxImage.Warning, this);
                 },
                 240000);
         }
@@ -457,7 +457,7 @@ namespace AdbTools.FileBrowser
                         if (!process.WaitForExit(timeoutMs))
                         {
                             try { process.Kill(); } catch { }
-                            stderr = "命令执行超时，已终止";
+                            stderr = L.Get("S1476");
                         }
                         else
                         {
@@ -477,7 +477,7 @@ namespace AdbTools.FileBrowser
                     // 这里还能剩下的是 adb 自己的告警。只要拿到了输出就按成功处理，
                     // 否则一条告警就会把所有大小清空，变成「未能读取大小」
                     if (!string.IsNullOrWhiteSpace(stdout)) onSuccess(stdout);
-                    else onError(DeviceFileService.DescribeError(stderr, "命令没有返回内容"));
+                    else onError(DeviceFileService.DescribeError(stderr, L.Get("S1477")));
                 }));
             })
             {
@@ -534,7 +534,7 @@ namespace AdbTools.FileBrowser
 
         private static string FirstLine(string text)
         {
-            if (string.IsNullOrWhiteSpace(text)) return "未知错误";
+            if (string.IsNullOrWhiteSpace(text)) return L.Get("S0916");
             string[] lines = text.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
             return lines.Length == 0 ? text.Trim() : lines[0].Trim();
         }
@@ -566,7 +566,7 @@ namespace AdbTools.FileBrowser
             SearchResultItem item = resultList.SelectedItem as SearchResultItem;
             if (item == null)
             {
-                statusText.Text = "请先选择一条结果";
+                statusText.Text = L.Get("S1478");
                 return;
             }
 
@@ -607,18 +607,18 @@ namespace AdbTools.FileBrowser
             SearchResultItem item = resultList.SelectedItem as SearchResultItem;
             if (item == null)
             {
-                statusText.Text = "请先选择一条结果";
+                statusText.Text = L.Get("S1478");
                 return;
             }
 
             try
             {
                 Clipboard.SetText(item.FullPath);
-                statusText.Text = "路径已复制";
+                statusText.Text = L.Get("S1479");
             }
             catch
             {
-                statusText.Text = "复制失败，剪贴板可能被其它程序占用";
+                statusText.Text = L.Get("S1480");
             }
         }
 
