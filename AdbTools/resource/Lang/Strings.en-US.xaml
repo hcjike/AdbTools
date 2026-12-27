@@ -642,13 +642,13 @@
     <!-- S0323: 命令最长执行时间，超时后进程会被结束；选择会保存到全局配置，下次打开沿用 -->
     <sys:String x:Key="S0323">Maximum execution time for commands. The process will be terminated after the timeout. The selection will be saved to the global configuration and used the next time it is opened.</sys:String>
     <!-- S0324: 10 秒 -->
-    <sys:String x:Key="S0324">10 Seconds</sys:String>
+    <sys:String x:Key="S0324">10 seconds</sys:String>
     <!-- S0325: 30 秒 -->
     <sys:String x:Key="S0325">30 seconds</sys:String>
     <!-- S0326: 60 秒 -->
-    <sys:String x:Key="S0326">60 Seconds</sys:String>
+    <sys:String x:Key="S0326">60 seconds</sys:String>
     <!-- S0327: 120 秒 -->
-    <sys:String x:Key="S0327">120 Seconds</sys:String>
+    <sys:String x:Key="S0327">120 seconds</sys:String>
     <!-- S0328: 300 秒 -->
     <sys:String x:Key="S0328">300 seconds</sys:String>
     <!-- S0329: 命令 -->
@@ -832,11 +832,11 @@
     <!-- S0418: 不刷新 -->
     <sys:String x:Key="S0418">Off</sys:String>
     <!-- S0419: 3 秒 -->
-    <sys:String x:Key="S0419">3 s</sys:String>
+    <sys:String x:Key="S0419">3 seconds</sys:String>
     <!-- S0420: 5 秒 -->
-    <sys:String x:Key="S0420">5 s</sys:String>
+    <sys:String x:Key="S0420">5 seconds</sys:String>
     <!-- S0421: 15 秒 -->
-    <sys:String x:Key="S0421">15 s</sys:String>
+    <sys:String x:Key="S0421">15 seconds</sys:String>
     <!-- S0422: 导出 -->
     <sys:String x:Key="S0422">Export</sys:String>
     <!-- S0423: 导出为 Excel 工作簿（.xlsx），各卡片内容分别放在不同工作表 -->
@@ -996,19 +996,19 @@
     <!-- S0500: 结束并重新拉起 adb 服务，用于连接卡死或设备不显示；会中断所有设备连接 -->
     <sys:String x:Key="S0500">Stop and restart the adb service for connections that are frozen or devices that are not displayed; this will disconnect all devices.</sys:String>
     <!-- S0501: 3秒 -->
-    <sys:String x:Key="S0501">3 s</sys:String>
+    <sys:String x:Key="S0501">3 seconds</sys:String>
     <!-- S0502: 5秒 -->
-    <sys:String x:Key="S0502">5 s</sys:String>
+    <sys:String x:Key="S0502">5 seconds</sys:String>
     <!-- S0503: 10秒 -->
-    <sys:String x:Key="S0503">10 s</sys:String>
+    <sys:String x:Key="S0503">10 seconds</sys:String>
     <!-- S0504: 15秒 -->
-    <sys:String x:Key="S0504">15 s</sys:String>
+    <sys:String x:Key="S0504">15 seconds</sys:String>
     <!-- S0505: 20秒 -->
-    <sys:String x:Key="S0505">20 s</sys:String>
+    <sys:String x:Key="S0505">20 seconds</sys:String>
     <!-- S0506: 30秒 -->
-    <sys:String x:Key="S0506">30 s</sys:String>
+    <sys:String x:Key="S0506">30 seconds</sys:String>
     <!-- S0507: 60秒 -->
-    <sys:String x:Key="S0507">60 s</sys:String>
+    <sys:String x:Key="S0507">60 seconds</sys:String>
     <!-- S0508: 设备上线、离线时提示。&#x0A;依赖设备列表刷新：手动刷新（F5）或开启「定时刷新」时才会发现变化。 -->
     <sys:String x:Key="S0508">Notification when a device goes online or offline.&#x0A;Dependent device list refresh: Changes will only be detected when manually refreshing (F5) or when "Scheduled Refresh" is enabled.</sys:String>
     <!-- S0509: 设备连接/断开 -->

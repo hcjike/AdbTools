@@ -1730,6 +1730,16 @@ namespace AdbTools.FileBrowser
             }
 
             Key key = e.Key == Key.System ? e.SystemKey : e.Key;
+            bool ctrlDown = (Keyboard.Modifiers & ModifierKeys.Control) != 0;
+            bool shiftDown = (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
+            bool altDown = (Keyboard.Modifiers & ModifierKeys.Alt) != 0;
+            if (ctrlDown && shiftDown && !altDown && key == Key.A)
+            {
+                InvertSelection();
+                e.Handled = true;
+                return;
+            }
+
             bool altOnly = (Keyboard.Modifiers & ModifierKeys.Alt) != 0
                 && (Keyboard.Modifiers & (ModifierKeys.Control | ModifierKeys.Shift)) == 0;
             if (altOnly && key == Key.Enter)
@@ -6047,6 +6057,22 @@ namespace AdbTools.FileBrowser
 
             if (selected > 0) text += " " + L.Get("S1345") + " " + selected + " " + L.Get("S0704");
             statusText.Text = text;
+        }
+
+        private void InvertSelection()
+        {
+            if (_visibleEntries.Count == 0) return;
+            var selected = new HashSet<DeviceFileEntry>(
+                fileList.SelectedItems.Cast<DeviceFileEntry>());
+            fileList.UnselectAll();
+            foreach (DeviceFileEntry entry in _visibleEntries)
+            {
+                if (!selected.Contains(entry))
+                {
+                    fileList.SelectedItems.Add(entry);
+                }
+            }
+            UpdateCountStatus();
         }
 
         private void fileList_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
