@@ -71,6 +71,8 @@ namespace AdbToolsInstaller
             try
             {
                 InstallEngine.Install(path, m => { if (!silent) Console.WriteLine(m); }, p => { });
+                // 静默安装没有交互窗口，同样把语言选择写入主程序配置，全新安装时创建配置文件
+                InstallerLocalization.WriteToMainAppConfig(InstallerLocalization.SelectedLanguage, path);
                 return true;
             }
             catch (Exception ex)

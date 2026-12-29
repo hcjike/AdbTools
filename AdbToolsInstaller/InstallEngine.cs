@@ -5,6 +5,7 @@ using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Security.AccessControl;
 using System.Text;
 using Microsoft.Win32;
@@ -21,6 +22,8 @@ namespace AdbToolsInstaller
     internal static class InstallConsts
     {
         public const string ProductName = "AdbTools";
+        // 系统 Toast 通知身份与主程序 App.AppUserModelId 保持一致
+        public const string AppUserModelId = "Hcjike.AdbTools";
         public const string Publisher = "宏尘极客";
         public const string AppExe = "AdbTools.exe";
         public const string UninstallExeName = "uninstall.exe";
@@ -67,6 +70,9 @@ namespace AdbToolsInstaller
 
     internal static class InstallEngine
     {
+        [DllImport("shell32.dll")]
+        private static extern void SHChangeNotify(int eventId, uint flags, IntPtr item1, IntPtr item2);
+
         /// <summary>
         /// 首次安装的默认位置：
         /// 1) 若存在系统盘以外的本地固定磁盘，取盘符顺序最靠前的一个，使用其 Program Files 目录；
@@ -356,6 +362,7 @@ namespace AdbToolsInstaller
 
             log(L.Get("I0022"));
             CreateShortcuts(path);
+            WriteToastIdentity();
             tracker.Step(2);
 
             log(L.Get("I0023"));
@@ -641,6 +648,30 @@ namespace AdbToolsInstaller
             shortcut.Description = description;
             shortcut.IconLocation = iconPath + ",0";
             shortcut.Save();
+        }
+
+        /// <summary>
+        /// 写入或修正 Toast 通知中心显示的应用名。旧版本写的是中文产品名，
+        /// 覆盖安装时必须更新为 AdbTools，与主程序的通知标题保持一致。
+        /// </summary>
+        private static void WriteToastIdentity()
+        {
+            try
+            {
+                using (RegistryKey key = Registry.CurrentUser.CreateSubKey(
+                    @"Software\Classes\AppUserModelId\" + InstallConsts.AppUserModelId))
+                {
+                    if (key == null) return;
+                    key.SetValue("DisplayName", InstallConsts.ProductName, RegistryValueKind.String);
+                }
+
+                // 通知资源管理器刷新 AUMID 显示名缓存，升级后不必重启即可在通知中心生效
+                SHChangeNotify(0x08000000, 0x0000, IntPtr.Zero, IntPtr.Zero);
+            }
+            catch
+            {
+                // 仅影响通知中心里显示的应用名，不阻断安装
+            }
         }
 
         private static void WriteUninstallEntry(string installPath, string version)

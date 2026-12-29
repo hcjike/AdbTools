@@ -56,7 +56,7 @@ namespace AdbTools.Windows
         /// <summary>包名 → 应用，用于把外部数据与内部数据的 du 结果映射回列表行。</summary>
         private Dictionary<string, AppInfo> _appsByPackage;
 
-        /// <summary>排序是否倒序；字段与方向分开选择，任何字段都能正序或倒序。</summary>
+        /// <summary>排序是否倒序；默认按包名正序，应用名只作显示。</summary>
         private bool _sortDescending;
         private bool _batchCancelled;
 
@@ -598,7 +598,7 @@ namespace AdbTools.Windows
             _appsByPackage = null;
 
             // 占用排序下新值会改变顺序，全部读完后重排一次
-            if (sortBox != null && sortBox.SelectedIndex == 3)
+            if (sortBox != null && sortBox.SelectedIndex == 2)
             {
                 _view.Refresh();
             }
@@ -655,13 +655,11 @@ namespace AdbTools.Windows
                 _resolver = null;
             }
 
-            // 排序：第三方在前（常处理），其次系统应用，已卸载的排最后
+            // 读取顺序同样按包名排，避免视图重建时出现与默认排序不一致的顺序
             List<KeyValuePair<string, string>> entries = ParsePackagePaths(allOutput)
                 .GroupBy(x => x.Key, StringComparer.OrdinalIgnoreCase)
                 .Select(g => g.First())
-                .OrderBy(x => installed != null && !installed.Contains(x.Key) ? 2 : 0)
-                .ThenBy(x => system.Contains(x.Key) ? 1 : 0)
-                .ThenBy(x => x.Key, StringComparer.OrdinalIgnoreCase)
+                .OrderBy(x => x.Key, StringComparer.OrdinalIgnoreCase)
                 .ToList();
 
             // 一次 IN 查询把该设备已缓存的名称、版本、解析状态、服务标记与图标全部取回，避免逐条查库
@@ -2635,9 +2633,8 @@ namespace AdbTools.Windows
         {
             if (sortBox == null) return;
 
-            // 换字段时给一个合适的方向：名称与包名默认正序，占用大小默认倒序
-            if (sortBox.SelectedIndex == 3) _sortDescending = true;
-            else if (sortBox.SelectedIndex > 0) _sortDescending = false;
+            // 换字段时给一个合适的方向：包名与名称默认正序，占用大小默认倒序
+            _sortDescending = sortBox.SelectedIndex == 2;
 
             UpdateSortDirectionUi();
             ApplySort();
@@ -2645,29 +2642,24 @@ namespace AdbTools.Windows
 
         private void SortDirection_Click(object sender, RoutedEventArgs e)
         {
-            if (sortBox == null || sortBox.SelectedIndex == 0) return;
+            if (sortBox == null) return;
 
             _sortDescending = !_sortDescending;
             UpdateSortDirectionUi();
             ApplySort();
         }
 
-        /// <summary>方向按钮只在选了具体字段时可用，箭头与提示跟随当前方向。</summary>
+        /// <summary>箭头与提示跟随当前排序方向。</summary>
         private void UpdateSortDirectionUi()
         {
             if (sortDirectionButton == null || sortDirectionText == null || sortBox == null) return;
 
-            bool enabled = sortBox.SelectedIndex > 0;
-            sortDirectionButton.IsEnabled = enabled;
             sortDirectionText.Text = _sortDescending ? "↓" : "↑";
-            sortDirectionButton.ToolTip = enabled
-                ? (_sortDescending ? L.Get("S1903") : L.Get("S1904"))
-                : L.Get("S2568");
+            sortDirectionButton.ToolTip = _sortDescending ? L.Get("S1903") : L.Get("S1904");
         }
 
         /// <summary>
-        /// 排序只改视图，不动 _apps 的原始顺序：默认项清空排序规则后回到
-        /// 「第三方在前、系统应用其次、已卸载最后」的读取顺序。
+        /// 排序只改视图，不动 _apps 的原始顺序。默认按包名正序，名称回填只更新显示，不触发重排。
         /// 体积排序时未读到体积的行值为 -1，升序会排在最前、降序会沉到最后。
         /// </summary>
         private void ApplySort()
@@ -2684,13 +2676,13 @@ namespace AdbTools.Windows
                 _view.SortDescriptions.Clear();
                 switch (index)
                 {
+                    case 0:
+                        _view.SortDescriptions.Add(new SortDescription("PackageName", direction));
+                        break;
                     case 1:
                         _view.SortDescriptions.Add(new SortDescription("Title", direction));
                         break;
                     case 2:
-                        _view.SortDescriptions.Add(new SortDescription("PackageName", direction));
-                        break;
-                    case 3:
                         _view.SortDescriptions.Add(new SortDescription("SizeBytes", direction));
                         break;
                 }

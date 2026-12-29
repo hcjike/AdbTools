@@ -139,4 +139,6 @@
     <sys:String x:Key="I0068">未找到內嵌的 Payload 資源。請重新產生(Rebuild)安裝程式專案以嵌入 payload.zip。</sys:String>
     <!-- I0069: 无法写入注册表 -->
     <sys:String x:Key="I0069">無法寫入登錄檔，請以系統管理員身分執行安裝程式。</sys:String>
+    <!-- I0070: 跟随系统 -->
+    <sys:String x:Key="I0070">跟隨系統</sys:String>
 </ResourceDictionary>

@@ -7,7 +7,7 @@ using System.Windows;
 // 有关程序集的一般信息由以下
 // 控制。更改这些特性值可修改
 // 与程序集关联的信息。
-[assembly: AssemblyTitle("Adb连接工具")]
+[assembly: AssemblyTitle("AdbTools")]
 [assembly: AssemblyDescription("Adb无线连接工具")]
 [assembly: AssemblyConfiguration("")]
 [assembly: AssemblyCompany("宏尘")]

@@ -442,6 +442,7 @@ namespace AdbTools.Windows
         private bool _packagesLoading;
         private bool _pickerOpen;
         private bool _pickerForMockLocation;
+        private string _pickerKeyword;
         private bool _suppressEvents;
         private bool _loaded;
         private bool _running;
@@ -724,7 +725,7 @@ namespace AdbTools.Windows
                     UpdateAppFields();
                     if (_pickerOpen)
                     {
-                        RefreshPickerList();
+                        RefreshPickerList(true);
                         ShowPickerAt(_pickerForMockLocation ? (FrameworkElement)mockLocationField : debugAppField);
                     }
                     StartAppInfoLoad(packages, apkPaths);
@@ -924,7 +925,7 @@ namespace AdbTools.Windows
             _pickerOpen = true;
             pickerTitleText.Text = mockLocation ? L.Get("S1951") : L.Get("S1952");
             pickerSearchBox.Text = string.Empty;
-            RefreshPickerList();
+            RefreshPickerList(true);
             ShowPickerAt(mockLocation ? (FrameworkElement)mockLocationField : debugAppField);
             // 面板在 Popup 里，等展开布局完成后再把输入焦点给搜索框
             Dispatcher.BeginInvoke(new Action(() =>
@@ -1080,7 +1081,11 @@ namespace AdbTools.Windows
             else SelectDebugApp(package ?? string.Empty);
         }
 
-        private void RefreshPickerList()
+        /// <summary>
+        /// 刷新应用选择面板。列表按包名顺序建立，搜索词变化或重新打开时才重建；
+        /// 应用名与图标回填只更新条目属性，避免面板滚动位置跳动。
+        /// </summary>
+        private void RefreshPickerList(bool rebuild = false)
         {
             if (pickerList == null) return;
             if (!_packagesLoaded)
@@ -1090,24 +1095,33 @@ namespace AdbTools.Windows
             }
 
             string keyword = (pickerSearchBox.Text ?? string.Empty).Trim();
-            var visible = new List<DeveloperAppItem>();
-            foreach (DeveloperAppItem item in _appItems)
+            List<DeveloperAppItem> visible = pickerList.ItemsSource as List<DeveloperAppItem>;
+            bool rebuilt = false;
+            if (rebuild || !string.Equals(keyword, _pickerKeyword, StringComparison.Ordinal))
             {
-                if (item.IsNone)
+                rebuilt = true;
+                _pickerKeyword = keyword;
+                visible = new List<DeveloperAppItem>();
+                foreach (DeveloperAppItem item in _appItems)
                 {
-                    if (keyword.Length == 0) visible.Add(item);
-                    continue;
+                    if (item.IsNone)
+                    {
+                        if (keyword.Length == 0) visible.Add(item);
+                        continue;
+                    }
+
+                    if (keyword.Length == 0
+                        || item.Package.IndexOf(keyword, StringComparison.OrdinalIgnoreCase) >= 0
+                        || item.DisplayName.IndexOf(keyword, StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        visible.Add(item);
+                    }
                 }
 
-                if (keyword.Length == 0
-                    || item.Package.IndexOf(keyword, StringComparison.OrdinalIgnoreCase) >= 0
-                    || item.DisplayName.IndexOf(keyword, StringComparison.OrdinalIgnoreCase) >= 0)
-                {
-                    visible.Add(item);
-                }
+                pickerList.ItemsSource = visible;
             }
 
-            pickerList.ItemsSource = visible;
+            if (visible == null) return;
 
             string current = (_pickerForMockLocation ? _state.MockLocationApp : _state.DebugApp) ?? string.Empty;
             DeveloperAppItem selected = null;
@@ -1117,8 +1131,8 @@ namespace AdbTools.Windows
                 selected = item;
                 break;
             }
-            pickerList.SelectedItem = selected;
-            if (selected != null) pickerList.ScrollIntoView(selected);
+            if (!Equals(pickerList.SelectedItem, selected)) pickerList.SelectedItem = selected;
+            if (rebuilt && selected != null) pickerList.ScrollIntoView(selected);
         }
 
         private void UpdateAppFields()

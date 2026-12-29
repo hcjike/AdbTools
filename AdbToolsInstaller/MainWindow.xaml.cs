@@ -25,7 +25,7 @@ namespace AdbToolsInstaller
 
             foreach (System.Windows.Controls.ComboBoxItem item in LanguageBox.Items)
             {
-                if (string.Equals(item.Tag as string, InstallerLocalization.Language, StringComparison.OrdinalIgnoreCase))
+                if (string.Equals(item.Tag as string, InstallerLocalization.SelectedLanguage, StringComparison.OrdinalIgnoreCase))
                 {
                     LanguageBox.SelectedItem = item;
                     break;
@@ -296,7 +296,7 @@ namespace AdbToolsInstaller
                 {
                     InstallEngine.Install(path, Log, SetProgress);
                     // 安装完成后把安装界面所选语言写入主程序配置，下次启动主程序直接使用
-                    InstallerLocalization.WriteToMainAppConfig(InstallerLocalization.Language, path);
+                    InstallerLocalization.WriteToMainAppConfig(InstallerLocalization.SelectedLanguage, path);
                     Dispatcher.Invoke(() =>
                     {
                         System.Windows.MessageBox.Show(L.Get("I0061"), L.Get("I0062"), MessageBoxButton.OK, MessageBoxImage.Information);
