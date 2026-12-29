@@ -206,15 +206,14 @@
                               Style="{StaticResource UserComboBox}" SelectedIndex="0"
                               ToolTip="{DynamicResource S0262}"
                               SelectionChanged="SortBox_SelectionChanged">
-                        <ComboBoxItem Content="{DynamicResource S0263}" Tag="0" />
+                        <ComboBoxItem Content="{DynamicResource S0265}" Tag="0" />
                         <ComboBoxItem Content="{DynamicResource S0264}" Tag="1" />
-                        <ComboBoxItem Content="{DynamicResource S0265}" Tag="2" />
-                        <ComboBoxItem Content="{DynamicResource S0266}" Tag="3" />
+                        <ComboBoxItem Content="{DynamicResource S0266}" Tag="2" />
                     </ComboBox>
 
                     <Button x:Name="sortDirectionButton" Grid.Column="3" Width="38" Height="32"
                             Margin="6,0,0,0" Padding="0" Style="{StaticResource UserSecondaryButtonStyle}"
-                            IsEnabled="False" Click="SortDirection_Click">
+                            Click="SortDirection_Click">
                         <TextBlock x:Name="sortDirectionText" Text="↑" FontSize="15" FontWeight="SemiBold"
                                    Foreground="#FF2A9FFF" VerticalAlignment="Center"/>
                     </Button>

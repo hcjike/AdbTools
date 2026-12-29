@@ -1,4 +1,5 @@
 using System;
+using System.Runtime.InteropServices;
 using Microsoft.Toolkit.Uwp.Notifications;
 using Microsoft.Win32;
 
@@ -11,6 +12,9 @@ namespace AdbTools.Notify
     /// </summary>
     internal static class ToastService
     {
+        [DllImport("shell32.dll")]
+        private static extern void SHChangeNotify(int eventId, uint flags, IntPtr item1, IntPtr item2);
+
         /// <summary>系统版本检测只做一次。</summary>
         private static bool? _supported;
 
@@ -75,6 +79,9 @@ namespace AdbTools.Notify
                     if (key == null) return;
                     key.SetValue("DisplayName", App.NotificationTitle, RegistryValueKind.String);
                 }
+
+                // 名称被旧版本写过中文名时，通知资源管理器刷新缓存，避免继续显示旧名称
+                SHChangeNotify(0x08000000, 0x0000, IntPtr.Zero, IntPtr.Zero);
             }
             catch
             {

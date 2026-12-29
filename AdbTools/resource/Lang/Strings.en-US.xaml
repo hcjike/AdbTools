@@ -891,8 +891,8 @@
     <sys:String x:Key="S0447">Installation Failure Details</sys:String>
     <!-- S0448: 复制原因 -->
     <sys:String x:Key="S0448">Copy Reason</sys:String>
-    <!-- S0449: Adb连接工具 -->
-    <sys:String x:Key="S0449">Adb Connection Tool</sys:String>
+    <!-- S0449: AdbTools -->
+    <sys:String x:Key="S0449">AdbTools</sys:String>
     <!-- S0450: 查看全部应用，可卸载、停用/启用、清除数据 -->
     <sys:String x:Key="S0450">View all apps, uninstall, disable/enable, clear data</sys:String>
     <!-- S0451: 浏览设备文件，支持上传 / 下载文件与文件夹 -->
@@ -1277,8 +1277,8 @@
     <sys:String x:Key="S0640">Do not show the installation interface. The new version will open automatically after installation is complete.</sys:String>
     <!-- S0641: 以后再说 -->
     <sys:String x:Key="S0641">Not now</sys:String>
-    <!-- S0642: 已在后台启动&#x0D;&#x0A;Adb连接工具正在系统托盘运行，点击托盘图标可打开主窗口。 -->
-    <sys:String x:Key="S0642">Launched in the background&#x0D;&#x0A;The ADB connection tool is running in the system tray. Click the tray icon to open the main window.</sys:String>
+    <!-- S0642: 已在后台启动&#x0D;&#x0A;AdbTools 正在系统托盘运行，点击托盘图标可打开主窗口。 -->
+    <sys:String x:Key="S0642">Launched in the background&#x0D;&#x0A;AdbTools is running in the system tray. Click the tray icon to open the main window.</sys:String>
     <!-- S0643: 解析应用名异常： -->
     <sys:String x:Key="S0643">Exception in parsing application name:</sys:String>
     <!-- S0644: 程序异常 -->
@@ -1645,8 +1645,8 @@
     <sys:String x:Key="S0824">Refresh Devices</sys:String>
     <!-- S0825: 退出 -->
     <sys:String x:Key="S0825">Exit</sys:String>
-    <!-- S0826: Adb连接工具 v -->
-    <sys:String x:Key="S0826">Adb Connection Tool v</sys:String>
+    <!-- S0826: AdbTools v -->
+    <sys:String x:Key="S0826">AdbTools v</sys:String>
     <!-- S0827: 已连接 -->
     <sys:String x:Key="S0827">Connected</sys:String>
     <!-- S0828: 台设备 -->
@@ -5212,5 +5212,6 @@
       <!-- S2608: 证书数量 -->
       <sys:String x:Key="S2608">Certificates</sys:String>
       <!-- S2609: 台设备（复数，英文用；中文与单数相同） -->
-      <sys:String x:Key="S2609">devices</sys:String>
+      <sys:String x:Key="S2609">devices</sys:String>
+
 </ResourceDictionary>

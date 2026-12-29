@@ -139,4 +139,6 @@
     <sys:String x:Key="I0068">Embedded payload not found. Rebuild the installer project to embed payload.zip.</sys:String>
     <!-- I0069: 无法写入注册表 -->
     <sys:String x:Key="I0069">Unable to write to the registry. Run the installer as an administrator.</sys:String>
+    <!-- I0070: 跟随系统 -->
+    <sys:String x:Key="I0070">Follow System</sys:String>
 </ResourceDictionary>

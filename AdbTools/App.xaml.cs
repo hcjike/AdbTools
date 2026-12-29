@@ -50,7 +50,7 @@ namespace AdbTools
 
         /// <summary>
         /// 应用通知使用的 AUMID。Windows 需要它把 Toast 归属到本程序；
-        /// 安装器创建快捷方式时也会写入同一个值。
+        /// 安装器安装与升级时会把该 AUMID 的显示名更新为 NotificationTitle。
         /// </summary>
         internal const string AppUserModelId = "Hcjike.AdbTools";
 
