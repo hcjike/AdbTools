@@ -5400,7 +5400,7 @@ namespace AdbTools.FileBrowser
             int result = CompareByKey(a, b);
             if (result == 0)
             {
-                result = string.Compare(a.Name, b.Name, StringComparison.CurrentCultureIgnoreCase);
+                result = NaturalStringComparer.Instance.Compare(a.Name, b.Name);
             }
             return _sortAscending ? result : -result;
         }
@@ -5419,7 +5419,7 @@ namespace AdbTools.FileBrowser
                     return string.Compare(a.Permissions ?? string.Empty, b.Permissions ?? string.Empty,
                         StringComparison.Ordinal);
                 default:
-                    return string.Compare(a.Name, b.Name, StringComparison.CurrentCultureIgnoreCase);
+                    return NaturalStringComparer.Instance.Compare(a.Name, b.Name);
             }
         }
 
