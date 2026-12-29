@@ -45,8 +45,8 @@ namespace AdbTools
         [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
         private static extern int SetCurrentProcessExplicitAppUserModelID(string appId);
 
-        /// <summary>所有托盘通知统一使用的标题（与窗口标题一致）。</summary>
-        internal static string NotificationTitle => L.Get("S0449");
+        /// <summary>所有托盘通知与 Toast 统一使用的标题，不随界面语言变化。</summary>
+        internal const string NotificationTitle = "AdbTools";
 
         /// <summary>
         /// 应用通知使用的 AUMID。Windows 需要它把 Toast 归属到本程序；

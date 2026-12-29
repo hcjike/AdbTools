@@ -20,10 +20,12 @@ namespace AdbToolsInstaller
     /// </summary>
     internal static class InstallConsts
     {
-        public const string ProductName = "Adb连接工具";
+        public const string ProductName = "AdbTools";
         public const string Publisher = "宏尘极客";
         public const string AppExe = "AdbTools.exe";
         public const string UninstallExeName = "uninstall.exe";
+        // 旧版中文产品名：仅用于兼容已按该名称命名的旧安装目录
+        public const string LegacyProductName = "Adb连接工具";
         // 安装清单：记录本次安装写入的文件（相对路径），卸载时按清单删除，避免误删目录内的其他程序文件
         public const string ManifestFileName = "install.manifest";
         // 旧版本安装（没有清单文件）卸载时允许删除的已知文件名，除此之外一律不动
@@ -49,7 +51,8 @@ namespace AdbToolsInstaller
             ManifestFileName
         };
         // 固定子键：不随版本变化，因此系统中只会出现一个“程序和功能”条目
-        public const string UninstallSubKey = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\AdbTools";
+        public const string UninstallKeyName = "AdbTools";
+        public const string UninstallSubKey = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\" + UninstallKeyName;
         // 旧版 Setup Factory 安装留下的显示名，用于迁移清理，避免系统中出现多个条目
         public const string OldProductDisplayName = "AdbTools";
         // 用户配置目录名（位于 %APPDATA% 下，内含 AdbTools.config）
@@ -294,6 +297,12 @@ namespace AdbToolsInstaller
                 if (uk == null) return;
                 foreach (var name in uk.GetSubKeyNames())
                 {
+                    // 当前版本自己写入的条目同样以 AdbTools 为显示名，不能误删
+                    if (string.Equals(name, InstallConsts.UninstallKeyName, StringComparison.OrdinalIgnoreCase))
+                    {
+                        continue;
+                    }
+
                     using (var sk = uk.OpenSubKey(name, writable: false))
                     {
                         if (sk == null) continue;
@@ -595,6 +604,9 @@ namespace AdbToolsInstaller
 
         private static void CreateShortcuts(string installPath)
         {
+            // 升级旧版时清掉旧中文名称的快捷方式，避免新旧两套并存
+            RemoveLegacyShortcuts();
+
             string target = Path.Combine(installPath, InstallConsts.AppExe);
             string icon = target;
             string desc = L.Get("I0065");
@@ -906,6 +918,18 @@ namespace AdbToolsInstaller
             {
                 string smFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), InstallConsts.ProductName);
                 if (Directory.Exists(smFolder)) Directory.Delete(smFolder, true);
+            }
+            catch { }
+            RemoveLegacyShortcuts();
+        }
+
+        private static void RemoveLegacyShortcuts()
+        {
+            try { File.Delete(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Desktop), InstallConsts.LegacyProductName + ".lnk")); } catch { }
+            try
+            {
+                string legacyFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), InstallConsts.LegacyProductName);
+                if (Directory.Exists(legacyFolder)) Directory.Delete(legacyFolder, true);
             }
             catch { }
         }

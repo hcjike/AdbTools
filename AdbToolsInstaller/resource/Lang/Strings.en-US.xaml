@@ -1,8 +1,8 @@
 ﻿<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:sys="clr-namespace:System;assembly=mscorlib">
-    <!-- I0001: Adb连接工具 安装程序 -->
-    <sys:String x:Key="I0001">Adb Connection Tool Installer</sys:String>
+    <!-- I0001: AdbTools 安装程序 -->
+    <sys:String x:Key="I0001">AdbTools Installer</sys:String>
     <!-- I0002: 单文件安装 · 支持升级覆盖与卸载 -->
     <sys:String x:Key="I0002">Single-file installer · Upgrade &amp; uninstall</sys:String>
     <!-- I0003: 最小化 -->
@@ -17,8 +17,8 @@
     <sys:String x:Key="I0007">Choose the installation folder</sys:String>
     <!-- I0008: 浏览 -->
     <sys:String x:Key="I0008">Browse</sys:String>
-    <!-- I0009: 安装完成后启动 Adb连接工具 -->
-    <sys:String x:Key="I0009">Launch after installation</sys:String>
+    <!-- I0009: 安装完成后启动 AdbTools -->
+    <sys:String x:Key="I0009">Launch AdbTools after installation</sys:String>
     <!-- I0010: 安装 -->
     <sys:String x:Key="I0010">Install</sys:String>
     <!-- I0011: 卸载 -->
@@ -31,8 +31,8 @@
     <sys:String x:Key="I0014">Error</sys:String>
     <!-- I0015: 卸载失败： -->
     <sys:String x:Key="I0015">Uninstall failed: </sys:String>
-    <!-- I0016: Adb连接工具 -->
-    <sys:String x:Key="I0016">Adb Connection Tool</sys:String>
+    <!-- I0016: AdbTools -->
+    <sys:String x:Key="I0016">AdbTools</sys:String>
     <!-- I0017: 宏尘极客 -->
     <sys:String x:Key="I0017">Hongchen Geek</sys:String>
     <!-- I0018: 提示：当前安装位置为系统目录或磁盘根目录，建议卸载后重装到专属文件夹。 -->
@@ -69,8 +69,8 @@
     <sys:String x:Key="I0033">{0} file(s) still in use; they will be removed after the program exits.</sys:String>
     <!-- I0034: 未找到安装清单，按已知文件名卸载。 -->
     <sys:String x:Key="I0034">Installation manifest not found; uninstalling using known file names.</sys:String>
-    <!-- I0035: Adb连接工具 卸载程序 -->
-    <sys:String x:Key="I0035">Adb Connection Tool Uninstaller</sys:String>
+    <!-- I0035: AdbTools 卸载程序 -->
+    <sys:String x:Key="I0035">AdbTools Uninstaller</sys:String>
     <!-- I0036: 安全卸载 · 可选择是否保留用户配置 -->
     <sys:String x:Key="I0036">Safe uninstall · Optionally remove user config</sys:String>
     <!-- I0037: 确定要卸载 -->
@@ -130,7 +130,7 @@
     <!-- I0064: 无法打开卸载窗口： -->
     <sys:String x:Key="I0064">Unable to open the uninstall window: </sys:String>
     <!-- I0065: 产品名称 -->
-    <sys:String x:Key="I0065">Adb Connection Tool</sys:String>
+    <sys:String x:Key="I0065">AdbTools</sys:String>
     <!-- I0066: 右括号 -->
     <sys:String x:Key="I0066">).</sys:String>
     <!-- I0067: 安装目录无效 -->
