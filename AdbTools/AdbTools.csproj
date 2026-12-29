@@ -241,6 +241,7 @@
     <Compile Include="FileBrowser\FileFavoriteStore.cs" />
     <Compile Include="FileBrowser\FileIcons.cs" />
     <Compile Include="FileBrowser\ImagePreview.cs" />
+    <Compile Include="FileBrowser\NaturalStringComparer.cs" />
     <Compile Include="FileBrowser\FileBrowserWindow.xaml.cs">
       <DependentUpon>FileBrowserWindow.xaml</DependentUpon>
       <SubType>Code</SubType>

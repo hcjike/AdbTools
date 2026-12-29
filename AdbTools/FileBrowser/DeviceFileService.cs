@@ -395,7 +395,7 @@ namespace AdbTools.FileBrowser
             entries.Sort((a, b) =>
             {
                 if (a.IsDirectory != b.IsDirectory) return a.IsDirectory ? -1 : 1;
-                return string.Compare(a.Name, b.Name, StringComparison.CurrentCultureIgnoreCase);
+                return NaturalStringComparer.Instance.Compare(a.Name, b.Name);
             });
             return entries;
         }
