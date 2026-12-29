@@ -224,7 +224,7 @@ namespace AdbToolsInstaller
             string trimmed = full.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
             string name = Path.GetFileName(trimmed);
             if (string.Equals(name, InstallConsts.DefaultFolderName, StringComparison.OrdinalIgnoreCase)
-                || string.Equals(name, InstallConsts.ProductName, StringComparison.OrdinalIgnoreCase))
+                || string.Equals(name, InstallConsts.LegacyProductName, StringComparison.OrdinalIgnoreCase))
             {
                 return trimmed;
             }

@@ -62,7 +62,7 @@ namespace AdbTools.Notify
 
         /// <summary>
         /// 写入/修正通知身份：Windows 通知中心里显示的应用名取自该 AUMID 的 DisplayName。
-        /// Toolkit 首次注册时用的是进程名（AdbTools.exe → "AdbTools"），这里统一改成中文名；
+        /// Toolkit 首次注册时用的是进程名，这里统一写成固定名称 AdbTools，不随界面语言变化；
         /// 注册表写失败只影响显示名，不影响通知本身。
         /// </summary>
         public static void EnsureIdentity()
@@ -106,7 +106,7 @@ namespace AdbTools.Notify
                 // 没有用 reminder 场景，所以不需要用户手动关闭，系统会自动收起。
                 builder.Show();
 
-                // Toolkit 首次发送时会用进程名注册显示名，这里补一次，保证通知里是中文名
+                // Toolkit 首次发送时会用进程名注册显示名，这里补一次，保证通知里显示 AdbTools
                 EnsureIdentity();
                 return true;
             }
