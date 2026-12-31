@@ -11,6 +11,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Shapes;
 using System.Windows.Threading;
 
@@ -224,26 +225,27 @@ namespace AdbTools.Windows
         }
 
         /// <summary>
-        /// 模拟位置应用优先从 appops query-op 的输出里取包名，
-        /// 老系统没有该子命令时退回 secure mock_location 的值。
+        /// 模拟位置应用优先取 secure mock_location，缺失时从 appops query-op 的输出里取包名。
+        /// 只接受整行包名，忽略 "No operations." 这类提示文本。
         /// </summary>
         private static string ReadMockLocation(Dictionary<string, string> values, string queryKey, string settingKey)
         {
+            string setting = FirstValue(values, settingKey);
+            if (setting != null && IsPackageName(setting)) return setting;
+
             string raw;
             if (values.TryGetValue(queryKey, out raw) && !string.IsNullOrEmpty(raw))
             {
                 foreach (string line in raw.Split('\n'))
                 {
-                    foreach (string token in line.Split(
-                        new[] { ' ', '\t', ',', ';', '=', '(', ')', ':' }, StringSplitOptions.RemoveEmptyEntries))
-                    {
-                        if (IsPackageName(token)) return token;
-                    }
+                    string text = line.Trim();
+                    int separator = text.IndexOf(':');
+                    if (separator >= 0) text = text.Substring(0, separator).Trim();
+                    if (IsPackageName(text)) return text;
                 }
             }
 
-            string setting = FirstValue(values, settingKey);
-            return setting != null && IsPackageName(setting) ? setting : string.Empty;
+            return string.Empty;
         }
 
         private static bool IsPackageName(string value)
@@ -251,16 +253,19 @@ namespace AdbTools.Windows
             if (string.IsNullOrEmpty(value) || !char.IsLetter(value[0])) return false;
 
             bool hasDot = false;
+            char last = '\0';
             foreach (char c in value)
             {
                 if (c == '.')
                 {
                     hasDot = true;
+                    last = c;
                     continue;
                 }
                 if (!char.IsLetterOrDigit(c) && c != '_') return false;
+                last = c;
             }
-            return hasDot;
+            return hasDot && (char.IsLetterOrDigit(last) || last == '_');
         }
 
         /// <summary>
@@ -431,6 +436,7 @@ namespace AdbTools.Windows
         private readonly string _deviceName;
         private readonly string _deviceKey;
         private readonly DispatcherTimer _toastTimer;
+        private readonly DispatcherTimer _busyTimer;
         private readonly Queue<DeveloperCommand> _queue = new Queue<DeveloperCommand>();
         private DeveloperOptionsState _state;
         private List<string> _packages;
@@ -446,7 +452,9 @@ namespace AdbTools.Windows
         private bool _suppressEvents;
         private bool _loaded;
         private bool _running;
+        private bool _busySpinnerRunning;
         private bool _closed;
+        private string _busyAction;
 
         /// <summary>标题栏设备图标的数据源：设备类型轮廓与 ROOT 角标取自该设备。</summary>
         public Device DeviceBadge { get; set; }
@@ -461,17 +469,21 @@ namespace AdbTools.Windows
             _serialArg = serialArg ?? "\"\"";
             _serial = _serialArg.Trim().Trim('"');
             _deviceName = deviceName;
-            _deviceKey = string.IsNullOrEmpty(deviceKey) ? "unknown" : deviceKey;
+            _deviceKey = AppDeviceKey.Normalize(
+                string.IsNullOrEmpty(deviceKey) ? _serial : deviceKey);
             _state = state ?? new DeveloperOptionsState();
 
             _toastTimer = new DispatcherTimer();
             _toastTimer.Tick += toastTimer_Tick;
+            _busyTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(300) };
+            _busyTimer.Tick += busyTimer_Tick;
 
             Closed += (s, e) =>
             {
                 _closed = true;
                 StopAppResolver();
                 _toastTimer.Stop();
+                _busyTimer.Stop();
                 CloseAppPicker();
             };
 
@@ -722,6 +734,14 @@ namespace AdbTools.Windows
                     }
                     _packagesLoaded = true;
 
+                    // 设备回读的模拟位置应用可能已卸载或只是 appops 残留，
+                    // 不在已安装列表里时按未设置显示，切换时也不用再撤销
+                    if (!string.IsNullOrEmpty(_state.MockLocationApp)
+                        && !_appItemsByPackage.ContainsKey(_state.MockLocationApp))
+                    {
+                        _state.MockLocationApp = string.Empty;
+                    }
+
                     UpdateAppFields();
                     if (_pickerOpen)
                     {
@@ -853,7 +873,7 @@ namespace AdbTools.Windows
         private void StartAppResolver(List<AppInfo> pending)
         {
             StopAppResolver();
-            var resolver = new AppLabelResolver(_adbPath, _serial, _deviceKey, Dispatcher, message => { }, 3);
+            var resolver = new AppLabelResolver(_adbPath, _serialArg, _deviceKey, Dispatcher, message => { }, 3);
             _labelResolver = resolver;
 
             resolver.ItemResolved += (app, label, version, done, total) =>
@@ -1661,9 +1681,10 @@ namespace AdbTools.Windows
             UpdateAppFields();
 
             List<string> steps = new List<string>();
-            if (previous.Length > 0)
+            if (previous.Length > 0 && (!_packagesLoaded || _appItemsByPackage.ContainsKey(previous)))
             {
-                steps.Add("appops set " + previous + " android:mock_location default");
+                // 上一个应用可能已被卸载，撤销失败不应让本次选择报错
+                steps.Add("appops set " + previous + " android:mock_location default 2>/dev/null");
             }
             if (target.Length > 0)
             {
@@ -1852,7 +1873,7 @@ namespace AdbTools.Windows
                 + "logcat -G " + DeveloperOptionsState.DefaultLogBufferSize + " 2>/dev/null";
             if (!string.IsNullOrEmpty(_state.MockLocationApp))
             {
-                script += "; appops set " + _state.MockLocationApp + " android:mock_location default";
+                script += "; appops set " + _state.MockLocationApp + " android:mock_location default 2>/dev/null";
             }
 
             Enqueue(new DeveloperCommand
@@ -1903,6 +1924,8 @@ namespace AdbTools.Windows
         {
             if (command == null || _closed) return;
 
+            ScheduleBusy();
+
             if (!string.IsNullOrEmpty(command.CoalesceKey))
             {
                 foreach (DeveloperCommand queued in _queue)
@@ -1914,11 +1937,13 @@ namespace AdbTools.Windows
                     queued.SuccessText = command.SuccessText;
                     queued.OnSuccess = command.OnSuccess;
                     queued.OnFailure = command.OnFailure;
+                    if (busyIndicator.Visibility == Visibility.Visible) UpdateBusyTooltip();
                     return;
                 }
             }
 
             _queue.Enqueue(command);
+            if (busyIndicator.Visibility == Visibility.Visible) UpdateBusyTooltip();
             if (!_running)
             {
                 RunNextCommand();
@@ -1930,11 +1955,17 @@ namespace AdbTools.Windows
             if (_queue.Count == 0)
             {
                 _running = false;
+                HideBusy();
                 return;
             }
 
             _running = true;
             DeveloperCommand item = _queue.Dequeue();
+            _busyAction = item.ActionName;
+            if (busyIndicator.Visibility == Visibility.Visible)
+            {
+                UpdateBusy(true);
+            }
 
             CmdExecutor.ExecuteCommandAndReturnAsync(item.Commands,
                 result =>
@@ -1962,6 +1993,74 @@ namespace AdbTools.Windows
                     RunNextCommand();
                     return true;
                 });
+        }
+
+        // ---------- 命令执行中提示：慢命令或弱网下延迟出现，避免本地命令闪一下 ----------
+
+        private void ScheduleBusy()
+        {
+            if (_closed || busyIndicator == null || busyIndicator.Visibility == Visibility.Visible) return;
+            if (!_busyTimer.IsEnabled) _busyTimer.Start();
+        }
+
+        private void busyTimer_Tick(object sender, EventArgs e)
+        {
+            _busyTimer.Stop();
+            if (_closed || !_running) return;
+            UpdateBusy(true);
+        }
+
+        private void HideBusy()
+        {
+            _busyTimer.Stop();
+            if (!_closed) UpdateBusy(false);
+        }
+
+        private void UpdateBusy(bool visible)
+        {
+            busyIndicator.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+            UpdateBusyTooltip();
+
+            // 不可见时停掉动画，避免空转占用渲染线程
+            RotateTransform rotation = busySpinnerArc.RenderTransform as RotateTransform;
+            if (visible && !_busySpinnerRunning)
+            {
+                if (rotation != null)
+                {
+                    rotation.BeginAnimation(RotateTransform.AngleProperty,
+                        new DoubleAnimation(0, 360, new Duration(TimeSpan.FromSeconds(0.9)))
+                        {
+                            RepeatBehavior = RepeatBehavior.Forever
+                        });
+                }
+                _busySpinnerRunning = true;
+            }
+            else if (!visible && _busySpinnerRunning)
+            {
+                if (rotation != null) rotation.BeginAnimation(RotateTransform.AngleProperty, null);
+                _busySpinnerRunning = false;
+            }
+        }
+
+        private void UpdateBusyTooltip()
+        {
+            if (busyIndicator.Visibility != Visibility.Visible)
+            {
+                busyIndicator.ToolTip = null;
+                return;
+            }
+
+            List<string> lines = new List<string>();
+            if (!string.IsNullOrEmpty(_busyAction)) lines.Add(_busyAction);
+            int shown = 0;
+            foreach (DeveloperCommand queued in _queue)
+            {
+                if (shown >= 5) break;
+                lines.Add("· " + queued.ActionName);
+                shown++;
+            }
+            if (_queue.Count > 5) lines.Add("… +" + (_queue.Count - 5));
+            busyIndicator.ToolTip = lines.Count > 0 ? string.Join(Environment.NewLine, lines) : null;
         }
 
         // ---------- 窗口内轻提示 ----------
@@ -2009,6 +2108,7 @@ namespace AdbTools.Windows
         private void Window_Closing(object sender, CancelEventArgs e)
         {
             _toastTimer.Stop();
+            _busyTimer.Stop();
         }
 
         private void closeButton_Click(object sender, RoutedEventArgs e)

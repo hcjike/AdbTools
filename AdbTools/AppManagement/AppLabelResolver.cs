@@ -41,6 +41,7 @@ namespace AdbTools
         private readonly Action<string> _log;
         private readonly int _concurrency;
         private readonly bool _forceRefresh;
+        private readonly int _generation;
 
         private AppInfo[] _items;
         private int _next = -1;
@@ -68,6 +69,7 @@ namespace AdbTools
             _log = log;
             _concurrency = concurrency < 1 ? 1 : concurrency;
             _forceRefresh = forceRefresh;
+            _generation = AppStore.CacheGeneration;
         }
 
         public void Start(IList<AppInfo> apps)
@@ -103,10 +105,21 @@ namespace AdbTools
             _items = null;
         }
 
+        /// <summary>立即清理使缓存代次变化时中止解析，避免把过期结果写回空库。</summary>
+        private bool IsCacheInvalidated()
+        {
+            if (_generation == AppStore.CacheGeneration) return false;
+            _stopped = true;
+            NotifyAborted(L.Get("S2618"));
+            return true;
+        }
+
         private void Worker(int total)
         {
             while (!_stopped)
             {
+                if (IsCacheInvalidated()) return;
+
                 AppInfo[] items = _items;
                 if (items == null)
                 {
@@ -135,7 +148,7 @@ namespace AdbTools
                     if (_log != null) _log(L.Get("S0643") + ex.Message);
                 }
 
-                if (_stopped)
+                if (_stopped || IsCacheInvalidated())
                 {
                     return;
                 }
@@ -278,7 +291,7 @@ namespace AdbTools
         /// </summary>
         private void TryResolveIcon(AppInfo app, byte[] manifest, byte[] arsc)
         {
-            if (_stopped || arsc == null)
+            if (_stopped || arsc == null || IsCacheInvalidated())
             {
                 return;
             }
@@ -340,7 +353,7 @@ namespace AdbTools
             }
 
             byte[] image = FetchEntry(app.ApkPath, path);
-            if (image == null || _stopped)
+            if (image == null || _stopped || IsCacheInvalidated())
             {
                 return;
             }
@@ -355,7 +368,7 @@ namespace AdbTools
         private void TrySaveVectorIcon(AppInfo app, string path, byte[] arsc, uint? backgroundColor)
         {
             byte[] xml = FetchEntry(app.ApkPath, path);
-            if (xml == null || _stopped)
+            if (xml == null || _stopped || IsCacheInvalidated())
             {
                 return;
             }
@@ -374,6 +387,7 @@ namespace AdbTools
                 return;
             }
 
+            if (IsCacheInvalidated()) return;
             if (AppIconStore.Save(_deviceKey, app.PackageName, png, ".png"))
             {
                 NotifyIcon(app);

@@ -989,8 +989,8 @@
     <sys:String x:Key="S0496">Whether to run this program automatically after logging into Windows: Do not start automatically / Start normally / Start silently</sys:String>
     <!-- S0497: 开机自启 -->
     <sys:String x:Key="S0497">Start on Boot</sys:String>
-    <!-- S0498: 启动时清理超期未使用的应用与图标缓存 -->
-    <sys:String x:Key="S0498">Clear expired unused app and icon caches at startup</sys:String>
+    <!-- S0498: 缓存清理菜单提示 -->
+    <sys:String x:Key="S0498">Automatically clear expired caches at startup by retention period, or clear all caches for every device</sys:String>
     <!-- S0499: 缓存清理 -->
     <sys:String x:Key="S0499">Cache Cleanup</sys:String>
     <!-- S0500: 结束并重新拉起 adb 服务，用于连接卡死或设备不显示；会中断所有设备连接 -->
@@ -5213,5 +5213,21 @@
       <sys:String x:Key="S2608">Certificates</sys:String>
       <!-- S2609: 台设备（复数，英文用；中文与单数相同） -->
       <sys:String x:Key="S2609">devices</sys:String>
+      <!-- S2610: 操作执行中简短提示，悬停显示详细任务 -->
+      <sys:String x:Key="S2610">Applying</sys:String>
+      <!-- S2611: 解除强制固定后的提示 -->
+      <sys:String x:Key="S2611">Forced pinning released</sys:String>
+      <!-- S2612: 缓存清理二级菜单，按保留期限自动清理 -->
+      <sys:String x:Key="S2612">Automatic cleanup</sys:String>
+      <!-- S2614: 立即清理菜单项、确认标题与操作名称 -->
+      <sys:String x:Key="S2614">Clear all caches</sys:String>
+      <!-- S2615: 立即清理确认正文，说明清理范围与设备范围 -->
+      <sys:String x:Key="S2615">This deletes all cached data for every device, including app icons, app names and version info, and temporary install files. This cannot be undone; app info will be re-read next time.</sys:String>
+      <!-- S2616: 立即清理完成提示 -->
+      <sys:String x:Key="S2616">All caches cleared. Refresh open app lists to reload.</sys:String>
+      <!-- S2617: 立即清理菜单项提示 -->
+      <sys:String x:Key="S2617">Delete all cached data for every device</sys:String>
+      <!-- S2618: 缓存被清理后中止后台解析的提示 -->
+      <sys:String x:Key="S2618">App cache cleared; refresh the list to reload.</sys:String>
 
 </ResourceDictionary>

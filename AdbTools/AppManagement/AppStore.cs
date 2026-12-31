@@ -1,6 +1,7 @@
 using System;
 using System.Data.SQLite;
 using System.IO;
+using System.Threading;
 
 using AdbTools.Common;
 
@@ -26,6 +27,19 @@ namespace AdbTools
         private static bool _ready;
         private static bool _failed;
         private static string _connectionString;
+        private static int _cacheGeneration;
+
+        /// <summary>缓存代次：立即清理时自增，后台解析器据此丢弃过期结果，不再写回缓存。</summary>
+        public static int CacheGeneration
+        {
+            get { return Volatile.Read(ref _cacheGeneration); }
+        }
+
+        /// <summary>递增缓存代次，返回新值。</summary>
+        public static int BumpCacheGeneration()
+        {
+            return Interlocked.Increment(ref _cacheGeneration);
+        }
 
         public static string DatabasePath
         {
@@ -239,25 +253,48 @@ namespace AdbTools
 
         /// <summary>
         /// 回收删除后留下的空闲页，缩小数据库文件体积。
-        /// 只在确实清理过数据时调用，避免每次打开列表都重写整个库文件。
+        /// WAL 模式下先截断日志再 VACUUM，结束后再截断一次，确保主库与 -wal 文件都缩回。
+        /// 其它窗口的后台解析可能短暂占用数据库，锁冲突时短间隔重试。
         /// </summary>
         public static void Compact()
         {
-            try
+            const int maxAttempts = 5;
+            for (int attempt = 0; attempt < maxAttempts; attempt++)
             {
-                using (SQLiteConnection connection = OpenRaw())
+                try
                 {
-                    using (SQLiteCommand command = connection.CreateCommand())
+                    using (SQLiteConnection connection = OpenRaw())
                     {
-                        command.CommandText = "VACUUM;";
-                        command.ExecuteNonQuery();
+                        using (SQLiteCommand command = connection.CreateCommand())
+                        {
+                            command.CommandText = "PRAGMA wal_checkpoint(TRUNCATE);";
+                            command.ExecuteNonQuery();
+                            command.CommandText = "VACUUM;";
+                            command.ExecuteNonQuery();
+                            command.CommandText = "PRAGMA wal_checkpoint(TRUNCATE);";
+                            command.ExecuteNonQuery();
+                        }
                     }
+                    return;
+                }
+                catch (Exception ex)
+                {
+                    if (attempt == maxAttempts - 1 || !IsLockError(ex))
+                    {
+                        AppLog.Write("压缩应用数据数据库失败：{0}", ex.Message);
+                        return;
+                    }
+                    Thread.Sleep(150);
                 }
             }
-            catch (Exception ex)
-            {
-                AppLog.Write("压缩应用数据数据库失败：{0}", ex.Message);
-            }
+        }
+
+        private static bool IsLockError(Exception ex)
+        {
+            string message = ex == null ? null : ex.Message;
+            if (string.IsNullOrEmpty(message)) return false;
+            return message.IndexOf("locked", StringComparison.OrdinalIgnoreCase) >= 0
+                || message.IndexOf("busy", StringComparison.OrdinalIgnoreCase) >= 0;
         }
 
         /// <summary>

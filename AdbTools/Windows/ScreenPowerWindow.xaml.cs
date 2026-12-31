@@ -10,6 +10,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Threading;
 
 namespace AdbTools.Windows
@@ -158,12 +159,15 @@ namespace AdbTools.Windows
         private readonly string _deviceKey;
         private readonly DispatcherTimer _brightnessTimer;
         private readonly DispatcherTimer _toastTimer;
+        private readonly DispatcherTimer _busyTimer;
         private readonly Queue<ScreenCommand> _queue = new Queue<ScreenCommand>();
         private ScreenPowerState _state;
         private bool _suppressEvents;
         private bool _loaded;
         private bool _running;
+        private bool _busySpinnerRunning;
         private bool _closed;
+        private string _busyAction;
 
         /// <summary>强制固定旋转方向开关，默认关闭，只在用户主动勾选时下发给系统。</summary>
         private bool _fixedRotation;
@@ -192,6 +196,8 @@ namespace AdbTools.Windows
             _brightnessTimer.Tick += brightnessTimer_Tick;
             _toastTimer = new DispatcherTimer();
             _toastTimer.Tick += toastTimer_Tick;
+            _busyTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(300) };
+            _busyTimer.Tick += busyTimer_Tick;
 
             // 松开拖动时立即补发最终值，不等节流计时器
             brightnessSlider.AddHandler(Thumb.DragCompletedEvent,
@@ -202,6 +208,7 @@ namespace AdbTools.Windows
                 _closed = true;
                 _brightnessTimer.Stop();
                 _toastTimer.Stop();
+                _busyTimer.Stop();
             };
 
             string baseTitle = L.Get("S0470");
@@ -723,7 +730,7 @@ namespace AdbTools.Windows
                 });
             }
 
-            EnqueueFixedRotation(enabled, !enabled);
+            EnqueueFixedRotation(enabled, !enabled, !enabled);
         }
 
         /// <summary>
@@ -731,7 +738,7 @@ namespace AdbTools.Windows
         /// 关闭时只保留系统旋转偏好锁定；老系统不支持该命令时静默失败，不影响旋转角度写入。
         /// 注意命令里不能带重定向或 ||，cmd.exe 通过标准输入执行时会误解析这些符号。
         /// </summary>
-        private void EnqueueFixedRotation(bool enabled, bool ignoreError)
+        private void EnqueueFixedRotation(bool enabled, bool ignoreError, bool showSuccess = false)
         {
             Enqueue(new ScreenCommand
             {
@@ -741,7 +748,7 @@ namespace AdbTools.Windows
                 {
                     ShellCommand("wm fixed-to-user-rotation " + (enabled ? "enabled" : "disabled"))
                 },
-                SuccessText = enabled ? L.Get("S2533") : null,
+                SuccessText = enabled ? L.Get("S2533") : (showSuccess ? L.Get("S2611") : null),
                 FailTip = L.Get("S2534"),
                 IgnoreError = ignoreError
             });
@@ -881,6 +888,8 @@ namespace AdbTools.Windows
                 return;
             }
 
+            ScheduleBusy();
+
             if (!string.IsNullOrEmpty(command.CoalesceKey))
             {
                 foreach (ScreenCommand queued in _queue)
@@ -898,11 +907,13 @@ namespace AdbTools.Windows
                     queued.IgnoreError = command.IgnoreError;
                     queued.OnSuccess = command.OnSuccess;
                     queued.OnFailure = command.OnFailure;
+                    if (busyIndicator.Visibility == Visibility.Visible) UpdateBusyTooltip();
                     return;
                 }
             }
 
             _queue.Enqueue(command);
+            if (busyIndicator.Visibility == Visibility.Visible) UpdateBusyTooltip();
             if (!_running)
             {
                 RunNextCommand();
@@ -914,11 +925,17 @@ namespace AdbTools.Windows
             if (_queue.Count == 0)
             {
                 _running = false;
+                HideBusy();
                 return;
             }
 
             _running = true;
             ScreenCommand item = _queue.Dequeue();
+            _busyAction = item.ActionName;
+            if (busyIndicator.Visibility == Visibility.Visible)
+            {
+                UpdateBusy(true);
+            }
 
             CmdExecutor.ExecuteCommandAndReturnAsync(item.Commands,
                 result =>
@@ -946,6 +963,74 @@ namespace AdbTools.Windows
                     RunNextCommand();
                     return true;
                 });
+        }
+
+        // ---------- 命令执行中提示：慢命令或弱网下延迟出现，避免本地命令闪一下 ----------
+
+        private void ScheduleBusy()
+        {
+            if (_closed || busyIndicator == null || busyIndicator.Visibility == Visibility.Visible) return;
+            if (!_busyTimer.IsEnabled) _busyTimer.Start();
+        }
+
+        private void busyTimer_Tick(object sender, EventArgs e)
+        {
+            _busyTimer.Stop();
+            if (_closed || !_running) return;
+            UpdateBusy(true);
+        }
+
+        private void HideBusy()
+        {
+            _busyTimer.Stop();
+            if (!_closed) UpdateBusy(false);
+        }
+
+        private void UpdateBusy(bool visible)
+        {
+            busyIndicator.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+            UpdateBusyTooltip();
+
+            // 不可见时停掉动画，避免空转占用渲染线程
+            RotateTransform rotation = busySpinnerArc.RenderTransform as RotateTransform;
+            if (visible && !_busySpinnerRunning)
+            {
+                if (rotation != null)
+                {
+                    rotation.BeginAnimation(RotateTransform.AngleProperty,
+                        new DoubleAnimation(0, 360, new Duration(TimeSpan.FromSeconds(0.9)))
+                        {
+                            RepeatBehavior = RepeatBehavior.Forever
+                        });
+                }
+                _busySpinnerRunning = true;
+            }
+            else if (!visible && _busySpinnerRunning)
+            {
+                if (rotation != null) rotation.BeginAnimation(RotateTransform.AngleProperty, null);
+                _busySpinnerRunning = false;
+            }
+        }
+
+        private void UpdateBusyTooltip()
+        {
+            if (busyIndicator.Visibility != Visibility.Visible)
+            {
+                busyIndicator.ToolTip = null;
+                return;
+            }
+
+            List<string> lines = new List<string>();
+            if (!string.IsNullOrEmpty(_busyAction)) lines.Add(_busyAction);
+            int shown = 0;
+            foreach (ScreenCommand queued in _queue)
+            {
+                if (shown >= 5) break;
+                lines.Add("· " + queued.ActionName);
+                shown++;
+            }
+            if (_queue.Count > 5) lines.Add("… +" + (_queue.Count - 5));
+            busyIndicator.ToolTip = lines.Count > 0 ? string.Join(Environment.NewLine, lines) : null;
         }
 
         // ---------- 窗口内轻提示 ----------
@@ -1001,6 +1086,7 @@ namespace AdbTools.Windows
         {
             _brightnessTimer.Stop();
             _toastTimer.Stop();
+            _busyTimer.Stop();
             FlushPendingBrightness();
         }
 

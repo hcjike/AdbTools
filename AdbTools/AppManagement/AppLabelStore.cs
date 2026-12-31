@@ -2,6 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Data.SQLite;
 using System.Text;
+using System.Threading;
+using AdbTools.Common;
+using AdbTools.RemoteControl;
 
 namespace AdbTools
 {
@@ -692,6 +695,45 @@ namespace AdbTools
                 AppStore.Compact();
                 AppLog.Write("清理过期应用缓存：删除 {0} 条应用记录、{1} 个图标",
                     result.AppRows, result.Icons);
+            }
+            return result;
+        }
+
+        /// <summary>
+        /// 立即清空所有设备的应用与图标缓存以及运行期缓存文件。
+        /// 只清缓存数据，不动收藏夹、窗口尺寸与配置。
+        /// </summary>
+        public static AppCacheCleanupResult ClearAll()
+        {
+            AppCacheCleanupResult result = new AppCacheCleanupResult();
+            // 先让所有后台解析器失效，再等正在执行的写库语句收尾，避免清完后又被写回
+            AppStore.BumpCacheGeneration();
+            Thread.Sleep(200);
+
+            try
+            {
+                using (SQLiteConnection connection = AppStore.OpenConnection())
+                {
+                    if (connection == null) return result;
+
+                    using (SQLiteCommand command = connection.CreateCommand())
+                    {
+                        command.CommandText = "DELETE FROM app_label;";
+                        result.AppRows = command.ExecuteNonQuery();
+                        command.CommandText = "DELETE FROM icon_blob;";
+                        result.Icons = command.ExecuteNonQuery();
+                    }
+                }
+
+                Globals.CleanupCacheDirectory();
+                RemoteCaptureStorage.CleanupTempFiles();
+                AppStore.Compact();
+                AppLog.Write("已立即清理全部缓存：删除 {0} 条应用记录、{1} 个图标",
+                    result.AppRows, result.Icons);
+            }
+            catch (Exception ex)
+            {
+                AppLog.Write("立即清理全部缓存失败：{0}", ex.Message);
             }
             return result;
         }

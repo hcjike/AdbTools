@@ -989,8 +989,8 @@
     <sys:String x:Key="S0496">登录 Windows 后是否自动运行本程序：不自动启动 / 正常启动 / 静默启动</sys:String>
     <!-- S0497: 开机自启 -->
     <sys:String x:Key="S0497">开机自启</sys:String>
-    <!-- S0498: 启动时清理超期未使用的应用与图标缓存 -->
-    <sys:String x:Key="S0498">启动时清理超期未使用的应用与图标缓存</sys:String>
+    <!-- S0498: 缓存清理菜单提示 -->
+    <sys:String x:Key="S0498">启动时按保留期限自动清理过期缓存，或立即清理所有缓存设备的全部缓存</sys:String>
     <!-- S0499: 缓存清理 -->
     <sys:String x:Key="S0499">缓存清理</sys:String>
     <!-- S0500: 结束并重新拉起 adb 服务，用于连接卡死或设备不显示；会中断所有设备连接 -->
@@ -5213,5 +5213,21 @@
       <sys:String x:Key="S2608">证书数量</sys:String>
       <!-- S2609: 台设备（复数，英文用；中文与单数相同） -->
       <sys:String x:Key="S2609">台设备</sys:String>
+      <!-- S2610: 操作执行中简短提示，悬停显示详细任务 -->
+      <sys:String x:Key="S2610">正在执行</sys:String>
+      <!-- S2611: 解除强制固定后的提示 -->
+      <sys:String x:Key="S2611">已解除强制固定</sys:String>
+      <!-- S2612: 缓存清理二级菜单，按保留期限自动清理 -->
+      <sys:String x:Key="S2612">自动清理</sys:String>
+      <!-- S2614: 立即清理菜单项、确认标题与操作名称 -->
+      <sys:String x:Key="S2614">清理全部缓存</sys:String>
+      <!-- S2615: 立即清理确认正文，说明清理范围与设备范围 -->
+      <sys:String x:Key="S2615">将删除所有缓存设备的全部缓存内容，包括应用图标、应用名称与版本信息、临时安装文件等；此操作不可撤销，应用信息将在下次打开时重新读取。</sys:String>
+      <!-- S2616: 立即清理完成提示 -->
+      <sys:String x:Key="S2616">已清理全部缓存，已打开的应用列表请刷新</sys:String>
+      <!-- S2617: 立即清理菜单项提示 -->
+      <sys:String x:Key="S2617">删除所有缓存设备的全部缓存</sys:String>
+      <!-- S2618: 缓存被清理后中止后台解析的提示 -->
+      <sys:String x:Key="S2618">应用缓存已清理，请刷新列表重新读取</sys:String>
 
 </ResourceDictionary>

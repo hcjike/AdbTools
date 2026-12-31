@@ -259,23 +259,60 @@ namespace AdbTools.Common
         }
 
         /// <summary>
-        /// 清理缓存目录：每次启动时调用。这里的文件都允许丢弃，
+        /// 清理缓存目录：每次启动和立即清理时调用。这里的文件都允许丢弃，
         /// 删除失败（被占用）时跳过，下次启动再清。
+        /// 同时回收系统临时目录里本程序异常退出时残留的传输与拉取临时文件。
         /// </summary>
         public static void CleanupCacheDirectory()
         {
             try
             {
                 string dir = Path.Combine(AppDataDirectory, "cache");
-                if (!Directory.Exists(dir)) return;
+                if (Directory.Exists(dir))
+                {
+                    foreach (string file in Directory.GetFiles(dir))
+                    {
+                        try { File.Delete(file); } catch { }
+                    }
+                    foreach (string sub in Directory.GetDirectories(dir))
+                    {
+                        try { Directory.Delete(sub, true); } catch { }
+                    }
+                }
+            }
+            catch
+            {
+                // 清理失败不影响启动
+            }
 
-                foreach (string file in Directory.GetFiles(dir))
+            CleanupTempResiduals();
+        }
+
+        /// <summary>
+        /// 回收旧版本留在系统临时目录里的传输临时项。
+        /// 现在所有临时文件都写到 cache 目录，这里只用于清理升级前遗留的残留。
+        /// </summary>
+        private static void CleanupTempResiduals()
+        {
+            try
+            {
+                string temp = Path.GetTempPath();
+                if (string.IsNullOrEmpty(temp) || !Directory.Exists(temp)) return;
+
+                string[] prefixes = { "AdbTools-SendToDevice-", ".adbtools_tmp_" };
+                foreach (string entry in Directory.GetDirectories(temp))
+                {
+                    string name = Path.GetFileName(entry);
+                    foreach (string prefix in prefixes)
+                    {
+                        if (!name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) continue;
+                        try { Directory.Delete(entry, true); } catch { }
+                        break;
+                    }
+                }
+                foreach (string file in Directory.GetFiles(temp, ".adbtools_tmp_*"))
                 {
                     try { File.Delete(file); } catch { }
-                }
-                foreach (string sub in Directory.GetDirectories(dir))
-                {
-                    try { Directory.Delete(sub, true); } catch { }
                 }
             }
             catch
