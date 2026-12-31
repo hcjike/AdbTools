@@ -354,6 +354,17 @@ namespace AdbTools.RemoteControl
         private static readonly System.Windows.Media.SolidColorBrush RecordRingPreparingBrush =
             CreateFrozenBrush(0xE0, 0xA3, 0x3E);
 
+        /// <summary>触摸点开关的关闭态与开启态底色（开启态与菜单选中色一致）。</summary>
+        private static readonly System.Windows.Media.SolidColorBrush TouchPointsIdleBrush =
+            CreateFrozenBrush(0x2A, 0x2A, 0x33);
+        private static readonly System.Windows.Media.SolidColorBrush TouchPointsActiveBrush =
+            CreateFrozenBrush(0x2A, 0x9F, 0xFF);
+
+        /// <summary>设备「显示点按操作」(settings system show_touches) 当前状态。</summary>
+        private bool _touchPointsEnabled;
+        /// <summary>触摸点读取/写入是否进行中（0 空闲 / 1 进行中），防止连续点击堆积 adb 进程。</summary>
+        private int _touchPointsBusy;
+
         private static System.Windows.Media.SolidColorBrush CreateFrozenBrush(byte r, byte g, byte b)
         {
             var brush = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(r, g, b));
@@ -596,6 +607,9 @@ namespace AdbTools.RemoteControl
             // 查询分辨率、方向、设备状态、启动取流都属于阻塞操作（adb 调用 + 编码器准备），
             // 全部放到后台线程，避免构造窗口时把界面卡住
             ThreadPool.QueueUserWorkItem(_ => StartCaptureAsync(size, bitRate));
+            // 触摸点状态与取流并行读取，界面不展示读取过程，读到后直接同步按钮底色
+            UpdateTouchPointsUi();
+            ThreadPool.QueueUserWorkItem(_ => LoadTouchPointsState());
 
             // 方向检测采用"事件触发 + 低频兜底"：
             // 平时 1 秒查一次（省资源）；画面比例变化、断流重连、用户操作后进入 2 秒的 300ms 快速检测窗口。
@@ -1494,6 +1508,87 @@ namespace AdbTools.RemoteControl
         {
             _shotPopupClosedTick = Environment.TickCount;
             if (!_closing && !_closed && _textSink != null) _textSink.Focus();
+        }
+
+        /// <summary>与取流并行读取设备「显示点按操作」状态，仅静默同步按钮底色。</summary>
+        private void LoadTouchPointsState()
+        {
+            if (Interlocked.CompareExchange(ref _touchPointsBusy, 1, 0) != 0) return;
+
+            string output = null;
+            try { output = RunAdbShell("settings get system show_touches"); }
+            catch { }
+
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (_closing || _closed) return;
+                bool? enabled = ParseTouchPoints(output);
+                if (enabled.HasValue) _touchPointsEnabled = enabled.Value;
+                Interlocked.Exchange(ref _touchPointsBusy, 0);
+                UpdateTouchPointsUi();
+            }));
+        }
+
+        private void TouchPoints_Click(object sender, RoutedEventArgs e)
+        {
+            if (_closing || _closed) return;
+            if (Interlocked.CompareExchange(ref _touchPointsBusy, 1, 0) != 0) return;
+
+            bool target = !_touchPointsEnabled;
+            ThreadPool.QueueUserWorkItem(_ =>
+            {
+                string output = null;
+                try
+                {
+                    // 写入后立即回读，一次 adb 调用即可确认设备是否真正接受了设置
+                    string script = "settings put system show_touches " + (target ? "1" : "0")
+                        + "; settings get system show_touches";
+                    output = RunAdbShell(script);
+                }
+                catch { }
+
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    if (_closing || _closed) return;
+                    bool? actual = ParseTouchPoints(output);
+                    Interlocked.Exchange(ref _touchPointsBusy, 0);
+                    if (actual.HasValue) _touchPointsEnabled = actual.Value;
+                    UpdateTouchPointsUi();
+
+                    // 文案照搬开发者选项对应开关的提示
+                    if (actual.HasValue && actual.Value == target)
+                    {
+                        ShowToast(target ? L.Get("S1967") : L.Get("S1968"));
+                    }
+                }));
+            });
+        }
+
+        /// <summary>解析 show_touches 的回读结果；无法识别时返回 null 表示读取失败。</summary>
+        private static bool? ParseTouchPoints(string output)
+        {
+            if (output == null) return null;
+
+            string last = null;
+            foreach (string raw in output.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                string line = raw.Trim();
+                if (line.Length > 0) last = line;
+            }
+            if (last == null) return null;
+
+            if (last == "1" || string.Equals(last, "true", StringComparison.OrdinalIgnoreCase)) return true;
+            if (last == "0" || string.Equals(last, "false", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(last, "null", StringComparison.OrdinalIgnoreCase)) return false;
+            return null;
+        }
+
+        private void UpdateTouchPointsUi()
+        {
+            if (_touchPointsButton == null) return;
+            _touchPointsButton.Background = _touchPointsEnabled
+                ? TouchPointsActiveBrush
+                : TouchPointsIdleBrush;
         }
 
         private void ClipboardMenu_Click(object sender, RoutedEventArgs e)
