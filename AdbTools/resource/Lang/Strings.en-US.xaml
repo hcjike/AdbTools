@@ -5229,5 +5229,19 @@
       <sys:String x:Key="S2617">Delete all cached data for every device</sys:String>
       <!-- S2618: 缓存被清理后中止后台解析的提示 -->
       <sys:String x:Key="S2618">App cache cleared; refresh the list to reload.</sys:String>
+      <!-- S2619: 实时日志缓冲大小标签 -->
+      <sys:String x:Key="S2619">Log buffer</sys:String>
+      <!-- S2620: 日志右键菜单，复制所选文本 -->
+      <sys:String x:Key="S2620">Copy selection</sys:String>
+      <!-- S2621: 日志右键菜单，复制全部显示行 -->
+      <sys:String x:Key="S2621">Copy all</sys:String>
+      <!-- S2622: 日志右键菜单，全选 -->
+      <sys:String x:Key="S2622">Select all</sys:String>
+      <!-- S2623: 日志缓冲大小说明 -->
+      <sys:String x:Key="S2623">Keeps logs in a cyclic buffer by size, dropping the oldest entries when full; also capped at 5000 lines for responsiveness</sys:String>
+      <!-- S2624: 清空日志按钮说明 -->
+      <sys:String x:Key="S2624">Clears both the displayed logs and the device logcat buffer. Streaming continues and only new logs appear.</sys:String>
+      <!-- S2625: 重连日志按钮说明 -->
+      <sys:String x:Key="S2625">Restarts log collection without clearing device logs. Re-resolves the process PID when filtered by app and backfills the latest 200 lines from the device.</sys:String>
 
 </ResourceDictionary>

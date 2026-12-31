@@ -354,6 +354,7 @@ namespace AdbTools.Common
             private static string _FILE_SORT_KEY;
             private static string _FILE_SORT_ASC;
             private static string _LOG_WRAP_LINES;
+            private static string _LOG_BUFFER_SIZE_KB;
             private static string _REMOTE_CLIPBOARD_SYNC;
             private static string _WINDOW_TOPMOST;
             private static string _COMMAND_TIMEOUT_SECONDS;
@@ -584,6 +585,33 @@ namespace AdbTools.Common
             {
                 get => GetBool(ref _LOG_WRAP_LINES, "LOG_WRAP_LINES", false);
                 set => SetValue("LOG_WRAP_LINES", value ? "true" : "false", v => _LOG_WRAP_LINES = v);
+            }
+
+            /// <summary>
+            /// 设备日志窗口的循环缓冲大小（KB）：默认 512，最大 1024；
+            /// 只认 256/512/1024 档位，配置被手工改坏或超出范围时回到 512。
+            /// 窗口同时有 5000 行硬上限，避免短行把文档撑得过大。
+            /// </summary>
+            public static int LOG_BUFFER_SIZE_KB
+            {
+                get
+                {
+                    string value = GetString(ref _LOG_BUFFER_SIZE_KB, "LOG_BUFFER_SIZE_KB", "512");
+                    int kb;
+                    if (!int.TryParse(value, out kb)) return 512;
+                    return IsValidLogBufferSizeKb(kb) ? kb : 512;
+                }
+                set
+                {
+                    if (!IsValidLogBufferSizeKb(value)) return;
+                    SetValue("LOG_BUFFER_SIZE_KB", value.ToString(), v => _LOG_BUFFER_SIZE_KB = v);
+                }
+            }
+
+            /// <summary>合法的实时日志缓冲大小档位（KB）</summary>
+            public static bool IsValidLogBufferSizeKb(int kb)
+            {
+                return kb == 256 || kb == 512 || kb == 1024;
             }
 
             /// <summary>

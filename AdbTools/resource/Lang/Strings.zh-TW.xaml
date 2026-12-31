@@ -5229,5 +5229,19 @@
       <sys:String x:Key="S2617">刪除所有快取裝置的全部快取</sys:String>
       <!-- S2618: 缓存被清理后中止后台解析的提示 -->
       <sys:String x:Key="S2618">應用快取已清理，請重新整理清單重新讀取</sys:String>
+      <!-- S2619: 实时日志缓冲大小标签 -->
+      <sys:String x:Key="S2619">日誌緩衝</sys:String>
+      <!-- S2620: 日志右键菜单，复制所选文本 -->
+      <sys:String x:Key="S2620">複製所選</sys:String>
+      <!-- S2621: 日志右键菜单，复制全部显示行 -->
+      <sys:String x:Key="S2621">複製全部</sys:String>
+      <!-- S2622: 日志右键菜单，全选 -->
+      <sys:String x:Key="S2622">全選日誌</sys:String>
+      <!-- S2623: 日志缓冲大小说明 -->
+      <sys:String x:Key="S2623">依大小循環保留日誌，超出後捨棄最舊紀錄；同時限制最多 5000 行以確保流暢</sys:String>
+      <!-- S2624: 清空日志按钮说明 -->
+      <sys:String x:Key="S2624">清空目前顯示的日誌與裝置上的 logcat 緩衝，日誌擷取不中斷，之後只顯示新產生的日誌</sys:String>
+      <!-- S2625: 重连日志按钮说明 -->
+      <sys:String x:Key="S2625">重新建立日誌擷取，不清裝置上的歷史日誌；依應用程式過濾時會重新取得行程 PID，並補回裝置最近 200 行</sys:String>
 
 </ResourceDictionary>

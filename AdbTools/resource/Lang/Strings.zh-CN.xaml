@@ -5229,5 +5229,19 @@
       <sys:String x:Key="S2617">删除所有缓存设备的全部缓存</sys:String>
       <!-- S2618: 缓存被清理后中止后台解析的提示 -->
       <sys:String x:Key="S2618">应用缓存已清理，请刷新列表重新读取</sys:String>
+      <!-- S2619: 实时日志缓冲大小标签 -->
+      <sys:String x:Key="S2619">日志缓冲</sys:String>
+      <!-- S2620: 日志右键菜单，复制所选文本 -->
+      <sys:String x:Key="S2620">复制所选</sys:String>
+      <!-- S2621: 日志右键菜单，复制全部显示行 -->
+      <sys:String x:Key="S2621">复制全部</sys:String>
+      <!-- S2622: 日志右键菜单，全选 -->
+      <sys:String x:Key="S2622">全选日志</sys:String>
+      <!-- S2623: 日志缓冲大小说明 -->
+      <sys:String x:Key="S2623">按大小循环保留日志，超出后丢弃最旧记录；同时限制最多 5000 行以保证流畅</sys:String>
+      <!-- S2624: 清空日志按钮说明 -->
+      <sys:String x:Key="S2624">清空当前显示的日志和设备上的 logcat 缓冲，日志采集不中断，之后只显示新产生的日志</sys:String>
+      <!-- S2625: 重连日志按钮说明 -->
+      <sys:String x:Key="S2625">重新建立日志采集，不清设备上的历史日志；按应用过滤时会重新获取进程 PID，并补回设备最近 200 行</sys:String>
 
 </ResourceDictionary>

@@ -4,6 +4,7 @@ using System.Collections.ObjectModel;
 using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -12,6 +13,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Data;
+using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -95,61 +97,19 @@ namespace AdbTools.Windows
         }
     }
 
-    /// <summary>日志行：文本 + 按级别着色的前景色。</summary>
+    /// <summary>日志行：文本 + 按级别着色的前景色 + UTF-8 字节数，用于循环缓冲裁剪。</summary>
     public sealed class LogLine
     {
         public LogLine(string text, Brush foreground)
         {
             Text = text;
             Foreground = foreground;
+            ByteCount = Encoding.UTF8.GetByteCount(text ?? string.Empty);
         }
 
         public string Text { get; }
         public Brush Foreground { get; }
-    }
-
-    /// <summary>支持批量增删的 ObservableCollection；用 Reset 通知，兼容 WPF 的 ListCollectionView。</summary>
-    internal sealed class RangeObservableCollection<T> : ObservableCollection<T>
-    {
-        public void AddRange(IEnumerable<T> items)
-        {
-            ApplyBatch(items, 0);
-        }
-
-        public void RemoveRange(int index, int count)
-        {
-            if (count <= 0) return;
-            if (index < 0 || index + count > Count) throw new ArgumentOutOfRangeException(nameof(count));
-
-            if (index == 0)
-            {
-                ApplyBatch(null, count);
-                return;
-            }
-
-            for (int i = 0; i < count; i++) Items.RemoveAt(index);
-            NotifyReset();
-        }
-
-        public void ApplyBatch(IEnumerable<T> itemsToAdd, int removeFromStart)
-        {
-            if (removeFromStart < 0 || removeFromStart > Count)
-                throw new ArgumentOutOfRangeException(nameof(removeFromStart));
-
-            var added = itemsToAdd == null ? new List<T>() : new List<T>(itemsToAdd);
-            if (removeFromStart == 0 && added.Count == 0) return;
-
-            for (int i = 0; i < removeFromStart; i++) Items.RemoveAt(0);
-            foreach (T item in added) Items.Add(item);
-            NotifyReset();
-        }
-
-        private void NotifyReset()
-        {
-            OnPropertyChanged(new PropertyChangedEventArgs(nameof(Count)));
-            OnPropertyChanged(new PropertyChangedEventArgs("Item[]"));
-            OnCollectionChanged(new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Reset));
-        }
+        public int ByteCount { get; }
     }
 
     /// <summary>
@@ -158,11 +118,11 @@ namespace AdbTools.Windows
     /// </summary>
     public partial class DeviceLogWindow : Window
     {
+        /// <summary>显示缓冲的行数硬上限，避免短行日志把 FlowDocument 撑到不可接受。</summary>
         private const int MaxVisibleLines = 5000;
         private const int MaxRawLines = 20000;
-        private const int MaxFrozenLines = 20000;
         private const int MaxPendingLines = 5000;
-        private const int FlushBatchSize = 400;
+        private const int FlushBatchSize = 120;
         private const int InitialTailLines = 200;
 
         // 与 Android Studio logcat 对齐的级别配色（Holo 体系）
@@ -180,9 +140,14 @@ namespace AdbTools.Windows
         private readonly string _serial;
         private readonly string _deviceKey;
 
-        private readonly RangeObservableCollection<LogLine> _visible = new RangeObservableCollection<LogLine>();
+        private readonly List<LogLine> _visible = new List<LogLine>();
         private readonly List<string> _raw = new List<string>();
         private readonly List<LogLine> _pending = new List<LogLine>();
+        private long _visibleBytes;
+        private long _maxBufferBytes = 512L * 1024;
+        private int _longestLineBytes;
+        private double _noWrapPageWidth;
+        private bool _suppressLogBufferEvent;
         private readonly object _rawLock = new object();
         private readonly object _pendingLock = new object();
         private readonly object _processLock = new object();
@@ -286,7 +251,8 @@ namespace AdbTools.Windows
                 ? DeviceBadge.ShowDeviceName
                 : deviceName ?? string.Empty;
 
-            logList.ItemsSource = _visible;
+            logDocument.PagePadding = new Thickness(0);
+            logDocument.Blocks.Clear();
 
             // 自动换行：按全局配置初始化，切换时立即保存
             bool wrap = Globals.AppSettings.LOG_WRAP_LINES;
@@ -296,10 +262,11 @@ namespace AdbTools.Windows
             ApplyWrap(wrap);
 
             InitBuffers();
+            InitLogBufferBox();
             InitLevels();
             InitProcessBox();
 
-            _flushTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(120) };
+            _flushTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(80) };
             _flushTimer.Tick += (s, e) => FlushPending();
 
             _filterTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(300) };
@@ -346,7 +313,7 @@ namespace AdbTools.Windows
             }), DispatcherPriority.Input);
         }
 
-        /// <summary>自动换行开关：切换行模板并持久化。</summary>
+        /// <summary>自动换行开关：切换页宽与横向滚动条并持久化。</summary>
         private void AutoWrap_Changed(object sender, RoutedEventArgs e)
         {
             if (_suppressAutoWrapEvent) return;
@@ -366,12 +333,99 @@ namespace AdbTools.Windows
             RebuildView();
         }
 
-        /// <summary>换行开启时行宽贴合视口、禁用横向滚动条；关闭时恢复横向滚动。</summary>
+        /// <summary>换行开启时行宽贴合视口、禁用横向滚动条；关闭时按最长行宽度恢复横向滚动。</summary>
         private void ApplyWrap(bool wrap)
         {
-            logList.ItemTemplate = (DataTemplate)FindResource(wrap ? "LogLineWrap" : "LogLineNoWrap");
-            ScrollViewer.SetHorizontalScrollBarVisibility(logList,
-                wrap ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Auto);
+            logBox.HorizontalScrollBarVisibility =
+                wrap ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Auto;
+            UpdateDocumentPageWidth(wrap);
+        }
+
+        private void UpdateDocumentPageWidth(bool wrap)
+        {
+            _longestLineBytes = 0;
+            _noWrapPageWidth = 0;
+            if (wrap)
+            {
+                // NaN 表示由视口自动决定页宽，天然贴合窗口大小
+                logDocument.PageWidth = double.NaN;
+                return;
+            }
+
+            UpdateNoWrapPageWidth(_visible);
+            if (_noWrapPageWidth == 0)
+            {
+                _noWrapPageWidth = Math.Max(1000, logBox.ViewportWidth);
+                logDocument.PageWidth = _noWrapPageWidth;
+            }
+        }
+
+        /// <summary>
+        /// 不换行时把页宽设为当前最长行的实际渲染宽度，横向滚动范围贴合内容；
+        /// PageWidth 只接受有限值且上限约 1000000，不能用 double.MaxValue。
+        /// </summary>
+        private void UpdateNoWrapPageWidth(IEnumerable<LogLine> lines)
+        {
+            if (autoWrapBox.IsChecked == true) return;
+
+            int bestBytes = _longestLineBytes;
+            string bestText = null;
+            foreach (LogLine line in lines)
+            {
+                if (line.ByteCount > bestBytes)
+                {
+                    bestBytes = line.ByteCount;
+                    bestText = line.Text;
+                }
+            }
+            if (bestText == null) return;
+
+            _longestLineBytes = bestBytes;
+            double needed = Math.Max(Math.Max(1000, logBox.ViewportWidth),
+                MeasureTextWidth(bestText) + 24);
+            if (needed > _noWrapPageWidth + 1)
+            {
+                _noWrapPageWidth = Math.Min(needed, 1000000d);
+                logDocument.PageWidth = _noWrapPageWidth;
+            }
+        }
+
+        private double MeasureTextWidth(string text)
+        {
+            string sample = text.Length > 4000 ? text.Substring(0, 4000) : text;
+            Typeface typeface = new Typeface(logBox.FontFamily, logBox.FontStyle,
+                logBox.FontWeight, logBox.FontStretch);
+            FormattedText formatted = new FormattedText(sample, CultureInfo.CurrentCulture,
+                FlowDirection.LeftToRight, typeface, logBox.FontSize, Brushes.Black);
+            return formatted.Width;
+        }
+
+        private void LogBox_SizeChanged(object sender, SizeChangedEventArgs e)
+        {
+            if (autoWrapBox.IsChecked == true) return;
+
+            double needed = Math.Max(1000, logBox.ViewportWidth);
+            if (needed > _noWrapPageWidth)
+            {
+                _noWrapPageWidth = needed;
+                logDocument.PageWidth = needed;
+            }
+        }
+
+        /// <summary>点击日志区或向上滚动时自动停止跟随，避免拖选文本时被新日志冲掉。</summary>
+        private void PauseFollowIfNeeded()
+        {
+            if (autoScrollBox.IsChecked == true) autoScrollBox.IsChecked = false;
+        }
+
+        private void LogBox_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            PauseFollowIfNeeded();
+        }
+
+        private void LogBox_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
+        {
+            if (e.Delta > 0) PauseFollowIfNeeded();
         }
 
         private void Window_Closing(object sender, System.ComponentModel.CancelEventArgs e)
@@ -383,6 +437,53 @@ namespace AdbTools.Windows
             try { _filterTimer?.Stop(); } catch { }
             try { _toastTimer?.Stop(); } catch { }
             KillProcessCore();
+        }
+
+        /// <summary>初始化日志缓冲大小下拉，默认 512 KB，最大 1 MB。</summary>
+        private void InitLogBufferBox()
+        {
+            _suppressLogBufferEvent = true;
+            AddLogBufferItem(256, "256 KB");
+            AddLogBufferItem(512, "512 KB");
+            AddLogBufferItem(1024, "1 MB");
+
+            int kb = Globals.AppSettings.LOG_BUFFER_SIZE_KB;
+            ComboBoxItem selected = null;
+            foreach (ComboBoxItem item in logBufferBox.Items)
+            {
+                if (item.Tag is int size && size == kb)
+                {
+                    selected = item;
+                    break;
+                }
+            }
+            logBufferBox.SelectedItem = selected ?? logBufferBox.Items[1];
+            _maxBufferBytes = selected != null ? kb * 1024L : 512L * 1024;
+            _suppressLogBufferEvent = false;
+        }
+
+        private void AddLogBufferItem(int kb, string text)
+        {
+            logBufferBox.Items.Add(new ComboBoxItem
+            {
+                Content = text,
+                Tag = kb,
+                ToolTip = L.Get("S2623")
+            });
+        }
+
+        /// <summary>切换日志缓冲大小：持久化配置并立刻按新上限裁剪当前显示。</summary>
+        private void LogBuffer_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (_suppressLogBufferEvent || !IsLoaded) return;
+
+            ComboBoxItem item = logBufferBox.SelectedItem as ComboBoxItem;
+            if (!(item?.Tag is int kb) || !Globals.AppSettings.IsValidLogBufferSizeKb(kb)) return;
+
+            Globals.AppSettings.LOG_BUFFER_SIZE_KB = kb;
+            _maxBufferBytes = kb * 1024L;
+            TrimVisible();
+            UpdateStatus();
         }
 
         private void InitBuffers()
@@ -1395,7 +1496,7 @@ namespace AdbTools.Windows
             UpdateStatus(L.Get("S2248"));
         }
 
-        private void LogList_KeyDown(object sender, KeyEventArgs e)
+        private void LogBox_PreviewKeyDown(object sender, KeyEventArgs e)
         {
             if ((Keyboard.Modifiers & ModifierKeys.Control) == 0) return;
 
@@ -1406,57 +1507,73 @@ namespace AdbTools.Windows
             }
             else if (e.Key == Key.A)
             {
-                logList.SelectAll();
+                logBox.SelectAll();
                 e.Handled = true;
             }
         }
 
+        private void CopySelection_Click(object sender, RoutedEventArgs e)
+        {
+            CopyLines(false);
+        }
+
+        private void CopyAll_Click(object sender, RoutedEventArgs e)
+        {
+            CopyLines(true);
+        }
+
+        private void SelectAll_Click(object sender, RoutedEventArgs e)
+        {
+            logBox.SelectAll();
+        }
+
         /// <summary>
-        /// 复制日志：all 为 true 时复制当前显示的全部行；
-        /// 否则复制选中行，未选中任何行时等同于复制全部。
+        /// 复制日志：有任意字符或跨行选区时复制选中的纯文本；
+        /// 无选区或 all 为 true 时复制当前显示的全部行。
         /// </summary>
         private void CopyLines(bool all)
         {
-            StringBuilder builder = new StringBuilder();
-            int count = 0;
+            string text;
+            int count;
 
-            if (all || logList.SelectedItems.Count == 0)
+            if (!all && !logBox.Selection.IsEmpty)
             {
-                foreach (LogLine line in _visible)
-                {
-                    builder.AppendLine(line.Text);
-                    count++;
-                }
+                text = logBox.Selection.Text;
+                count = CountTextLines(text);
             }
             else
             {
-                // 按显示顺序复制，避免跟随点击顺序打乱日志
-                var selected = new HashSet<LogLine>();
-                foreach (object item in logList.SelectedItems)
-                {
-                    LogLine line = item as LogLine;
-                    if (line != null) selected.Add(line);
-                }
-
+                StringBuilder builder = new StringBuilder();
                 foreach (LogLine line in _visible)
                 {
-                    if (!selected.Contains(line)) continue;
                     builder.AppendLine(line.Text);
-                    count++;
                 }
+                text = builder.ToString();
+                count = _visible.Count;
             }
 
-            if (count == 0) return;
+            if (count == 0 || string.IsNullOrEmpty(text)) return;
 
             try
             {
-                Clipboard.SetText(builder.ToString());
+                Clipboard.SetText(text);
                 Flash(L.Get("S1214") + " " + count + " " + L.Get("S2249"));
             }
             catch (Exception ex)
             {
                 Dialogs.Show(L.Get("S1462") + ex.Message, L.Get("S0992"), MessageBoxImage.Error, this);
             }
+        }
+
+        private static int CountTextLines(string text)
+        {
+            int count = 1;
+            for (int i = 0; i < text.Length; i++)
+            {
+                if (text[i] == '\n') count++;
+            }
+            if (text.Length > 0 && text[text.Length - 1] == '\n') count--;
+            return count;
         }
 
         /// <summary>在状态栏短暂显示一条提示，2 秒后恢复常规状态。</summary>
@@ -1852,43 +1969,99 @@ namespace AdbTools.Windows
             return 2;
         }
 
+        /// <summary>把一批日志追加到文档末尾，并按字节预算与行数上限淘汰最旧的行。</summary>
+        private void AppendVisible(IEnumerable<LogLine> lines)
+        {
+            List<LogLine> batch = lines as List<LogLine> ?? new List<LogLine>(lines);
+            if (batch.Count == 0) return;
+
+            // 先扩宽页宽再追加段落，避免新来的长行在关闭换行时被折行
+            UpdateNoWrapPageWidth(batch);
+            foreach (LogLine line in batch)
+            {
+                _visible.Add(line);
+                _visibleBytes += line.ByteCount;
+                logDocument.Blocks.Add(CreateParagraph(line));
+            }
+            TrimVisible();
+        }
+
+        /// <summary>每行一个 Paragraph + Run，复用冻结 Brush 保留按级别着色的多色日志。</summary>
+        private static Paragraph CreateParagraph(LogLine line)
+        {
+            Paragraph paragraph = new Paragraph
+            {
+                Margin = new Thickness(0),
+                KeepTogether = false
+            };
+            paragraph.Inlines.Add(new Run(line.Text) { Foreground = line.Foreground });
+            return paragraph;
+        }
+
+        /// <summary>从头部淘汰日志，使显示行数不超过 5000、字节数不超过当前缓冲上限。</summary>
+        private void TrimVisible()
+        {
+            int removeCount = 0;
+            long bytes = _visibleBytes;
+            int count = _visible.Count;
+
+            while (count - removeCount > 0
+                && (count - removeCount > MaxVisibleLines || bytes > _maxBufferBytes))
+            {
+                bytes -= _visible[removeCount].ByteCount;
+                removeCount++;
+            }
+            if (removeCount == 0) return;
+
+            _visible.RemoveRange(0, removeCount);
+            _visibleBytes = Math.Max(0, bytes);
+
+            for (int i = 0; i < removeCount; i++)
+            {
+                Block first = logDocument.Blocks.FirstBlock;
+                if (first == null) break;
+                logDocument.Blocks.Remove(first);
+            }
+        }
+
         private void FlushPending()
         {
             if (_paused) return;
 
             bool follow = autoScrollBox.IsChecked == true;
-            int limit = follow ? MaxVisibleLines : MaxFrozenLines;
-
             LogLine[] lines;
             lock (_pendingLock)
             {
                 if (_pending.Count == 0) return;
 
-                // 关闭自动滚动后不再从顶部裁剪，避免当前阅读位置漂移；到上限才暂停追加。
-                if (!follow && _visible.Count >= limit)
+                int take = Math.Min(_pending.Count, FlushBatchSize);
+                if (!follow)
                 {
-                    UpdateStatus();
-                    return;
+                    // 关闭自动滚动后不从顶部裁剪，避免阅读/选中位置漂移；到上限就暂停追加，
+                    // 剩余行留在有界的 _pending 中，重新开启跟随时由 RebuildView 一起重建。
+                    int room = Math.Max(0, MaxVisibleLines - _visible.Count);
+                    long used = _visibleBytes;
+                    int allowed = 0;
+                    while (allowed < take && allowed < room
+                        && used + _pending[allowed].ByteCount <= _maxBufferBytes)
+                    {
+                        used += _pending[allowed].ByteCount;
+                        allowed++;
+                    }
+                    take = allowed;
+                    if (take == 0)
+                    {
+                        UpdateStatus();
+                        return;
+                    }
                 }
 
-                int take = Math.Min(_pending.Count, FlushBatchSize);
-                if (!follow) take = Math.Min(take, limit - _visible.Count);
                 lines = new LogLine[take];
                 _pending.CopyTo(0, lines, 0, take);
                 _pending.RemoveRange(0, take);
             }
 
-            if (follow)
-            {
-                int excess = Math.Max(0, _visible.Count + lines.Length - MaxVisibleLines);
-                _visible.ApplyBatch(lines, excess);
-            }
-            else
-            {
-                // 正常 Add 不会重建虚拟面板，能保持当前滚动位置；Reset 会带来轻微抖动。
-                foreach (LogLine line in lines) _visible.Add(line);
-            }
-
+            AppendVisible(lines);
             UpdateStatus();
             if (follow) ScrollToBottom();
         }
@@ -1900,41 +2073,49 @@ namespace AdbTools.Windows
             string[] snapshot;
             lock (_rawLock) snapshot = _raw.ToArray();
 
-            var rebuilt = new List<LogLine>();
-            int start = Math.Max(0, snapshot.Length - MaxVisibleLines);
-            for (int i = start; i < snapshot.Length; i++)
+            // 从最新往回取，先满足字节预算的行一定是最新的；最多 20000 行原始缓存，扫描代价可控
+            var reversed = new List<LogLine>();
+            long bytes = 0;
+            for (int i = snapshot.Length - 1; i >= 0 && reversed.Count < MaxVisibleLines; i--)
             {
                 int level = GetLevel(snapshot[i]);
-                if (Matches(snapshot[i], level))
-                {
-                    rebuilt.Add(new LogLine(snapshot[i], BrushForLevel(level, snapshot[i])));
-                }
-            }
+                if (!Matches(snapshot[i], level)) continue;
 
-            _visible.ApplyBatch(rebuilt, _visible.Count);
+                LogLine line = new LogLine(snapshot[i], BrushForLevel(level, snapshot[i]));
+                if (reversed.Count > 0 && bytes + line.ByteCount > _maxBufferBytes) break;
+                reversed.Add(line);
+                bytes += line.ByteCount;
+            }
+            reversed.Reverse();
+
+            _visible.Clear();
+            _visibleBytes = 0;
+            _longestLineBytes = 0;
+            _noWrapPageWidth = 0;
+            logDocument.Blocks.Clear();
+            AppendVisible(reversed);
 
             UpdateStatus();
             ScrollToBottom();
         }
 
         /// <summary>
-        /// 只纵向滚动到底部：ScrollIntoView 会连带把横向偏移一起拉走，
-        /// 导致长行日志的横向滚动条看起来位置异常。
+        /// 只纵向滚动到底部：ScrollToBottom 不动横向偏移，
+        /// 避免长行日志的横向滚动条被拉到最右。
         /// </summary>
         private void ScrollToBottom()
         {
             if (_closing || autoScrollBox.IsChecked != true) return;
 
-            // Reset 通知会让列表在后续布局阶段重建，立即读 ScrollableHeight 拿到的是旧值。
             Dispatcher.BeginInvoke(new Action(() =>
             {
                 if (_closing || autoScrollBox.IsChecked != true) return;
 
-                logList.UpdateLayout();
-                ScrollViewer viewer = FindScrollViewer(logList);
+                logBox.UpdateLayout();
+                ScrollViewer viewer = FindScrollViewer(logBox);
                 if (viewer != null)
                 {
-                    viewer.ScrollToVerticalOffset(viewer.ScrollableHeight);
+                    viewer.ScrollToBottom();
                 }
             }), DispatcherPriority.Background);
         }
@@ -1961,6 +2142,10 @@ namespace AdbTools.Windows
             lock (_rawLock) _raw.Clear();
             lock (_pendingLock) _pending.Clear();
             _visible.Clear();
+            _visibleBytes = 0;
+            _longestLineBytes = 0;
+            _noWrapPageWidth = 0;
+            logDocument.Blocks.Clear();
             UpdateStatus();
         }
 
