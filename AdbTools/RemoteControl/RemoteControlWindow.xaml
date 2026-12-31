@@ -6,7 +6,7 @@
         mc:Ignorable="d"
         x:ClassModifier="internal"
         Title="{DynamicResource S0174}"
-        Width="580" Height="912" MinWidth="500" MinHeight="300"
+        Width="580" Height="912" MinWidth="540" MinHeight="300"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent" ResizeMode="CanResize"
         WindowStartupLocation="CenterScreen"
         Loaded="Window_Loaded"
@@ -305,6 +305,33 @@
             </Setter>
         </Style>
 
+        <!-- 触摸点开关按钮：与录制按钮同理，悬停只提亮描边，不覆盖开启态的蓝底 -->
+        <Style x:Key="TouchPointsButtonStyle" TargetType="{x:Type Button}"
+               BasedOn="{StaticResource ToolIconButtonStyle}">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="{x:Type Button}">
+                        <Border x:Name="bg" CornerRadius="4" Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="bg" Property="BorderBrush" Value="#FF8A8A98" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="bg" Property="Opacity" Value="0.75" />
+                            </Trigger>
+                            <!-- 读取/设置期间按钮禁用：变暗表示正在处理 -->
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="bg" Property="Opacity" Value="0.5" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
         <!-- 顶栏下拉菜单行：深色浮层内使用，悬停提亮、不抢画面输入焦点 -->
         <Style x:Key="TopMenuRowStyle" TargetType="{x:Type Button}">
             <Setter Property="Foreground" Value="#FFF2F2F2" />
@@ -403,9 +430,9 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <!-- 顶部：左侧只显示帧率，右侧是截屏 / 录制 / 1:1、分辨率菜单与窗口按钮。
+        <!-- 顶部：左侧只显示帧率，右侧是触摸点 / 剪贴板 / 截屏 / 录制 / 1:1、分辨率菜单与窗口按钮。
              上下留白让这一栏与窗口边缘、画面区分开，不显得贴在一起。
-             窗口 MinWidth 需容纳这一栏全部控件合计约 449 与左侧帧率文字，
+             窗口 MinWidth 需容纳这一栏全部控件合计约 485 与左侧帧率文字，
              否则窗口拖到最窄时窗口按钮会被裁掉 -->
         <Grid x:Name="_topBar" Grid.Row="0" Height="36" Margin="6,2,6,2" Background="Transparent">
             <Grid.ColumnDefinitions>
@@ -419,6 +446,39 @@
                        HorizontalAlignment="Left" VerticalAlignment="Center"/>
             <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center"
                         Margin="8,0,0,0">
+                <!-- 触摸点：开关开发者选项「显示点按操作」（show_touches），蓝底表示已开启。
+                     文案与提示照搬开发者选项对应条目 -->
+                <Button x:Name="_touchPointsButton" Width="30" Height="22"
+                        Margin="0,0,6,0" Style="{StaticResource TouchPointsButtonStyle}"
+                        UseLayoutRounding="True" SnapsToDevicePixels="True" Focusable="False"
+                        Click="TouchPoints_Click"
+                        ToolTipService.ShowDuration="20000"
+                        ToolTipService.InitialShowDelay="300">
+                    <Button.ToolTip>
+                        <StackPanel>
+                            <TextBlock Text="{DynamicResource S0364}" FontSize="12" />
+                            <TextBlock Text="{DynamicResource S0365}" FontSize="11"
+                                       Margin="0,2,0,0" />
+                            <TextBlock Text="{DynamicResource S0363}" FontSize="11"
+                                       Foreground="#FF9CA3AF" TextWrapping="Wrap"
+                                       MaxWidth="260" Margin="0,2,0,0" />
+                        </StackPanel>
+                    </Button.ToolTip>
+                    <Viewbox Width="16" Height="16" Stretch="Uniform"
+                             HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <Grid Width="24" Height="24">
+                            <!-- 中心实心圆点代表触摸点，外圈涟漪代表点按扩散 -->
+                            <Ellipse Width="4.8" Height="4.8" Fill="#FFF2F2F2"
+                                     HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            <Ellipse Width="10.8" Height="10.8" Stroke="#FFF2F2F2" StrokeThickness="1.6"
+                                     Fill="Transparent" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            <Ellipse Width="18" Height="18" Stroke="#FFF2F2F2" StrokeThickness="1.2"
+                                     Fill="Transparent" Opacity="0.55"
+                                     HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Grid>
+                    </Viewbox>
+                </Button>
+
                 <!-- 剪贴板：浮层内发送电脑剪贴板到设备，或切换设备剪贴板自动同步到电脑 -->
                 <Button x:Name="_clipboardButton" Width="30" Height="22"
                         Margin="0,0,6,0" Style="{StaticResource ToolIconButtonStyle}"
