@@ -152,7 +152,7 @@
                     <TextBlock x:Name="detailText" Margin="0,10,0,8" Foreground="#FF1F2937" TextWrapping="Wrap" LineHeight="21" TextAlignment="Center">
                         <Run Text="{DynamicResource S0633}"/><LineBreak/>
                         <Run Text="{DynamicResource S0634}"/>
-                        <Hyperlink x:Name="releaseLink" Click="releaseLink_Click" Foreground="#FF2A9FFF" Cursor="Hand">{DynamicResource S0636}</Hyperlink>
+                        <Hyperlink x:Name="releaseLink" Click="releaseLink_Click" Foreground="#FF2A9FFF" Cursor="Hand"><Run Text="{DynamicResource S0636}"/></Hyperlink>
                         <Run Text="{DynamicResource S0635}"/>
                     </TextBlock>
                     <!-- 两个按钮的区别写在按钮上方一行小字里，避免用户只看到「静默升级」四个字不知道效果 -->
