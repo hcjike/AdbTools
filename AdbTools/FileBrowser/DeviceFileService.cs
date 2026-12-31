@@ -968,7 +968,7 @@ namespace AdbTools.FileBrowser
             string trimmed = (localPath ?? string.Empty).TrimEnd(Path.DirectorySeparatorChar,
                 Path.AltDirectorySeparatorChar);
             string parent = Path.GetDirectoryName(trimmed);
-            if (string.IsNullOrEmpty(parent)) parent = Path.GetTempPath();
+            if (string.IsNullOrEmpty(parent)) parent = Globals.CacheDirectory;
 
             string tempRoot = Path.Combine(parent, ".adbtools_tmp_" + Guid.NewGuid().ToString("N"));
 

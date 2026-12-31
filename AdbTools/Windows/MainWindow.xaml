@@ -377,8 +377,9 @@
                 <!-- 阴影是四周扩散的光晕：Grid 四边留白给投影，Left/Top 的留白用偏移抵消，卡片仍与按钮对齐 -->
                 <Popup x:Name="setup_popup" Placement="Bottom" PlacementTarget="{Binding ElementName=setup}" StaysOpen="False" HorizontalOffset="-12" VerticalOffset="6" AllowsTransparency="True" PopupAnimation="Fade" Closed="setup_popup_Closed">
                     <!-- 外层Grid留出阴影空间，避免投影被弹窗边缘裁剪 -->
-                    <Grid Margin="12,8,16,16">
+                    <Grid x:Name="setupPopupGrid" Margin="12,8,16,16">
                         <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
                             <ColumnDefinition Width="Auto"/>
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
@@ -433,7 +434,7 @@
                                         <Path Grid.Column="1" Style="{StaticResource PopupItemArrow}"/>
                                     </Grid>
                                 </Button>
-                                <!-- 缓存清理：鼠标划过展开二级菜单，单选应用数据库缓存的保留期限 -->
+                                <!-- 缓存清理：鼠标划过展开自动清理与立即清理 -->
                                 <Button x:Name="cacheRetentionBtn" Style="{StaticResource PopupButtonStyle}" Margin="0,1,0,0" ToolTip="{DynamicResource S0498}" MouseEnter="cacheRetentionBtn_MouseEnter" MouseLeave="optionItem_MouseLeave"
                                         common:MenuIcon.Data="{StaticResource IconTrash}">
                                     <Grid MinWidth="140">
@@ -609,8 +610,36 @@
                                 </StackPanel>
                             </Border>
                         </customcontrol:MenuCard>
-                        <!-- 缓存清理二级菜单：单选，启动时按保留期限清理过期的设备应用与图标缓存 -->
+                        <!-- 缓存清理二级菜单：自动清理与立即清理 -->
                         <customcontrol:MenuCard x:Name="cacheRetentionColumn" Grid.Column="1" Visibility="Collapsed" Margin="4,39,0,0"
+                                                VerticalAlignment="Top">
+                            <Border MouseEnter="optionColumn_MouseEnter" MouseLeave="optionItem_MouseLeave">
+                                <StackPanel x:Name="cacheActionPanel" MinWidth="140">
+                                    <Button x:Name="cacheScheduledBtn" Style="{StaticResource PopupButtonStyle}"
+                                            ToolTip="{DynamicResource S0498}" MouseEnter="cacheScheduledBtn_MouseEnter"
+                                            MouseLeave="optionItem_MouseLeave"
+                                            common:MenuIcon.Data="{StaticResource IconClock}">
+                                        <Grid MinWidth="140">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="{DynamicResource S2612}" VerticalAlignment="Center"/>
+                                            <Path Grid.Column="1" Style="{StaticResource PopupItemArrow}"/>
+                                        </Grid>
+                                    </Button>
+                                    <Button x:Name="cacheClearAllBtn" Style="{StaticResource PopupButtonStyle}" Margin="0,1,0,0"
+                                            ToolTip="{DynamicResource S2617}" Click="cacheClearAll_Click"
+                                            common:MenuIcon.Data="{StaticResource IconTrash}">
+                                        <Grid MinWidth="140">
+                                            <TextBlock Text="{DynamicResource S2614}" VerticalAlignment="Center"/>
+                                        </Grid>
+                                    </Button>
+                                </StackPanel>
+                            </Border>
+                        </customcontrol:MenuCard>
+                        <!-- 自动清理三级菜单：单选，启动时按保留期限清理过期的设备应用与图标缓存 -->
+                        <customcontrol:MenuCard x:Name="cacheScheduledColumn" Grid.Column="2" Visibility="Collapsed" Margin="4,39,0,0"
                                                 VerticalAlignment="Top">
                             <Border MouseEnter="optionColumn_MouseEnter" MouseLeave="optionItem_MouseLeave">
                                 <StackPanel x:Name="cacheRetentionPanel" MinWidth="140">

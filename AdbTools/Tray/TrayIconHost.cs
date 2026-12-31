@@ -119,18 +119,24 @@ namespace AdbTools.Tray
             AddAutoStartItem(L.Get("S0517"), "silent", "IconMinimize");
             _autoStartMenuItem.SubmenuOpened += (s, e) => UpdateAutoStartChecks();
 
-            // 缓存清理子菜单：单选，与主界面「设置 → 缓存清理」共用同一配置
+            // 缓存清理子菜单：自动清理与立即清理，与主界面「设置 → 缓存清理」一致
             _cacheRetentionMenuItem = CreateMenuItem(L.Get("S0499"), "IconTrash");
             _cacheRetentionMenuItem.ToolTip = L.Get("S0498");
-            AddCacheRetentionItem(L.Get("S0528"), 1, "IconClock");
-            AddCacheRetentionItem(L.Get("S0530"), 3, "IconClock");
-            AddCacheRetentionItem(L.Get("S0532"), 7, "IconClock");
-            AddCacheRetentionItem(L.Get("S0534"), 15, "IconClock");
-            AddCacheRetentionItem(L.Get("S0536"), 30, "IconClock");
-            AddCacheRetentionItem(L.Get("S0538"), 60, "IconClock");
-            AddCacheRetentionItem(L.Get("S0540"), 90, "IconClock");
-            AddCacheRetentionItem(L.Get("S0542"), 180, "IconClock");
-            _cacheRetentionMenuItem.SubmenuOpened += (s, e) => UpdateCacheRetentionChecks();
+            MenuItem scheduledItem = CreateMenuItem(L.Get("S2612"), "IconClock");
+            scheduledItem.SubmenuOpened += (s, e) => UpdateCacheRetentionChecks();
+            _cacheRetentionMenuItem.Items.Add(scheduledItem);
+            AddCacheRetentionItem(scheduledItem, L.Get("S0528"), 1, "IconClock");
+            AddCacheRetentionItem(scheduledItem, L.Get("S0530"), 3, "IconClock");
+            AddCacheRetentionItem(scheduledItem, L.Get("S0532"), 7, "IconClock");
+            AddCacheRetentionItem(scheduledItem, L.Get("S0534"), 15, "IconClock");
+            AddCacheRetentionItem(scheduledItem, L.Get("S0536"), 30, "IconClock");
+            AddCacheRetentionItem(scheduledItem, L.Get("S0538"), 60, "IconClock");
+            AddCacheRetentionItem(scheduledItem, L.Get("S0540"), 90, "IconClock");
+            AddCacheRetentionItem(scheduledItem, L.Get("S0542"), 180, "IconClock");
+            MenuItem clearNowItem = CreateItem(L.Get("S2614"),
+                (s, e) => App.MainWindowInstance?.TrayClearAllCache(), "IconTrash");
+            clearNowItem.ToolTip = L.Get("S2617");
+            _cacheRetentionMenuItem.Items.Add(clearNowItem);
 
             // 语言子菜单：单选，与主界面「设置 → 语言」共用 LocalizationManager
             _languageMenuItem = CreateMenuItem(L.Get("S0001"), "IconGlobe");
@@ -493,8 +499,8 @@ namespace AdbTools.Tray
             }
         }
 
-        /// <summary>向缓存清理子菜单追加一个保留期限选项（天）。</summary>
-        private void AddCacheRetentionItem(string header, int days, string iconKey)
+        /// <summary>向自动清理子菜单追加一个保留期限选项（天）。</summary>
+        private void AddCacheRetentionItem(MenuItem parent, string header, int days, string iconKey)
         {
             MenuItem item = new MenuItem
             {
@@ -510,7 +516,7 @@ namespace AdbTools.Tray
                 UpdateCacheRetentionChecks();
             };
             _cacheRetentionItems.Add(item);
-            _cacheRetentionMenuItem.Items.Add(item);
+            parent.Items.Add(item);
         }
 
         /// <summary>同步缓存清理勾选状态：与设置菜单、配置文件共用同一份数据。</summary>

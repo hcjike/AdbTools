@@ -452,6 +452,32 @@
                                 Content="{DynamicResource S0409}"
                                 ToolTip="{DynamicResource S0627}"
                                 Click="resetButton_Click"/>
+                        <!-- 命令执行中提示：只显示转圈与简短标签，悬停查看当前及排队任务 -->
+                        <Border x:Name="busyIndicator" Grid.Column="1" Visibility="Collapsed"
+                                HorizontalAlignment="Stretch" VerticalAlignment="Center"
+                                ClipToBounds="True" ToolTipService.ShowDuration="10000">
+                            <Grid HorizontalAlignment="Center" VerticalAlignment="Center"
+                                  MaxWidth="250" Margin="6,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <Grid x:Name="busySpinner" Width="13" Height="13" Margin="0,0,5,0">
+                                    <Ellipse Width="13" Height="13" Stroke="#FFD3DFF0" StrokeThickness="2"/>
+                                    <Ellipse x:Name="busySpinnerArc" Width="13" Height="13" Stroke="#FF2A9FFF"
+                                             StrokeThickness="2" StrokeDashArray="1.8 3.2"
+                                             StrokeDashCap="Round" RenderTransformOrigin="0.5,0.5">
+                                        <Ellipse.RenderTransform>
+                                            <RotateTransform/>
+                                        </Ellipse.RenderTransform>
+                                    </Ellipse>
+                                </Grid>
+                                <TextBlock x:Name="busyText" Grid.Column="1" FontSize="11.5"
+                                           Foreground="#FF2A9FFF" Text="{DynamicResource S2610}"
+                                           TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
+                                           VerticalAlignment="Center"/>
+                            </Grid>
+                        </Border>
                         <Button x:Name="closeButtonFooter" Grid.Column="2" Style="{StaticResource DialogButtonStyle}"
                                 Content="{DynamicResource S0023}" Background="#FF2A9FFF" Foreground="White"
                                 Click="closeButton_Click"/>

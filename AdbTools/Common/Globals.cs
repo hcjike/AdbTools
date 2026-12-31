@@ -259,23 +259,60 @@ namespace AdbTools.Common
         }
 
         /// <summary>
-        /// 清理缓存目录：每次启动时调用。这里的文件都允许丢弃，
+        /// 清理缓存目录：每次启动和立即清理时调用。这里的文件都允许丢弃，
         /// 删除失败（被占用）时跳过，下次启动再清。
+        /// 同时回收系统临时目录里本程序异常退出时残留的传输与拉取临时文件。
         /// </summary>
         public static void CleanupCacheDirectory()
         {
             try
             {
                 string dir = Path.Combine(AppDataDirectory, "cache");
-                if (!Directory.Exists(dir)) return;
+                if (Directory.Exists(dir))
+                {
+                    foreach (string file in Directory.GetFiles(dir))
+                    {
+                        try { File.Delete(file); } catch { }
+                    }
+                    foreach (string sub in Directory.GetDirectories(dir))
+                    {
+                        try { Directory.Delete(sub, true); } catch { }
+                    }
+                }
+            }
+            catch
+            {
+                // 清理失败不影响启动
+            }
 
-                foreach (string file in Directory.GetFiles(dir))
+            CleanupTempResiduals();
+        }
+
+        /// <summary>
+        /// 回收旧版本留在系统临时目录里的传输临时项。
+        /// 现在所有临时文件都写到 cache 目录，这里只用于清理升级前遗留的残留。
+        /// </summary>
+        private static void CleanupTempResiduals()
+        {
+            try
+            {
+                string temp = Path.GetTempPath();
+                if (string.IsNullOrEmpty(temp) || !Directory.Exists(temp)) return;
+
+                string[] prefixes = { "AdbTools-SendToDevice-", ".adbtools_tmp_" };
+                foreach (string entry in Directory.GetDirectories(temp))
+                {
+                    string name = Path.GetFileName(entry);
+                    foreach (string prefix in prefixes)
+                    {
+                        if (!name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) continue;
+                        try { Directory.Delete(entry, true); } catch { }
+                        break;
+                    }
+                }
+                foreach (string file in Directory.GetFiles(temp, ".adbtools_tmp_*"))
                 {
                     try { File.Delete(file); } catch { }
-                }
-                foreach (string sub in Directory.GetDirectories(dir))
-                {
-                    try { Directory.Delete(sub, true); } catch { }
                 }
             }
             catch
@@ -317,6 +354,7 @@ namespace AdbTools.Common
             private static string _FILE_SORT_KEY;
             private static string _FILE_SORT_ASC;
             private static string _LOG_WRAP_LINES;
+            private static string _LOG_BUFFER_SIZE_KB;
             private static string _REMOTE_CLIPBOARD_SYNC;
             private static string _WINDOW_TOPMOST;
             private static string _COMMAND_TIMEOUT_SECONDS;
@@ -547,6 +585,33 @@ namespace AdbTools.Common
             {
                 get => GetBool(ref _LOG_WRAP_LINES, "LOG_WRAP_LINES", false);
                 set => SetValue("LOG_WRAP_LINES", value ? "true" : "false", v => _LOG_WRAP_LINES = v);
+            }
+
+            /// <summary>
+            /// 设备日志窗口的循环缓冲大小（KB）：默认 512，最大 1024；
+            /// 只认 256/512/1024 档位，配置被手工改坏或超出范围时回到 512。
+            /// 窗口同时有 5000 行硬上限，避免短行把文档撑得过大。
+            /// </summary>
+            public static int LOG_BUFFER_SIZE_KB
+            {
+                get
+                {
+                    string value = GetString(ref _LOG_BUFFER_SIZE_KB, "LOG_BUFFER_SIZE_KB", "512");
+                    int kb;
+                    if (!int.TryParse(value, out kb)) return 512;
+                    return IsValidLogBufferSizeKb(kb) ? kb : 512;
+                }
+                set
+                {
+                    if (!IsValidLogBufferSizeKb(value)) return;
+                    SetValue("LOG_BUFFER_SIZE_KB", value.ToString(), v => _LOG_BUFFER_SIZE_KB = v);
+                }
+            }
+
+            /// <summary>合法的实时日志缓冲大小档位（KB）</summary>
+            public static bool IsValidLogBufferSizeKb(int kb)
+            {
+                return kb == 256 || kb == 512 || kb == 1024;
             }
 
             /// <summary>

@@ -64,6 +64,42 @@ namespace AdbTools
             return string.IsNullOrWhiteSpace(text) ? null : text.Trim();
         }
 
+        /// <summary>
+        /// 识别 Android 伪本地化字符串，典型形态是 [Lõcätiön one two]：
+        /// 方括号包裹、拉丁字母带变音符号、末尾带 one two 扩展标记。
+        /// 只用于跳过伪本地化资源，避免把它当成真实应用名写进缓存。
+        /// </summary>
+        internal static bool IsPseudoLocalizedText(string text)
+        {
+            if (string.IsNullOrEmpty(text) || text.Length < 6)
+            {
+                return false;
+            }
+
+            string trimmed = text.Trim();
+            if (trimmed[0] != '[' || trimmed[trimmed.Length - 1] != ']')
+            {
+                return false;
+            }
+
+            bool hasAccent = false;
+            for (int i = 0; i < trimmed.Length; i++)
+            {
+                char c = trimmed[i];
+                if (c >= '\u00C0' && c <= '\u024F' && c != '\u00D7' && c != '\u00F7')
+                {
+                    hasAccent = true;
+                    break;
+                }
+            }
+            if (!hasAccent)
+            {
+                return false;
+            }
+
+            return trimmed.IndexOf("one two", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
         /// <summary>读取 android:icon（没有时退回 android:roundIcon）的资源 id；0 表示应用没有声明图标。</summary>
         public static uint ReadIconResourceId(byte[] manifest)
         {
@@ -1182,6 +1218,8 @@ namespace AdbTools
 
                     // 按语言优先级逐个配置尝试，某个语言下是空串或引用链也取不到值时，
                     // 继续尝试下一个优先级的中文或默认配置，避免直接回退到包名。
+                    // 伪本地化字符串先记下兜底，只有所有真实配置都没有值时才使用。
+                    string pseudoFallback = null;
                     foreach (KeyValuePair<byte, uint> entry in package.GetEntries(typeId, entryIndex))
                     {
                         byte valueType = entry.Key;
@@ -1195,10 +1233,20 @@ namespace AdbTools
                         {
                             text = ResolveString(valueData, depth + 1);
                         }
-                        if (!string.IsNullOrWhiteSpace(text))
+                        if (string.IsNullOrWhiteSpace(text))
                         {
-                            return text;
+                            continue;
                         }
+                        if (ApkLabelReader.IsPseudoLocalizedText(text))
+                        {
+                            if (pseudoFallback == null) pseudoFallback = text;
+                            continue;
+                        }
+                        return text;
+                    }
+                    if (pseudoFallback != null)
+                    {
+                        return pseudoFallback;
                     }
                 }
 
@@ -1310,6 +1358,13 @@ namespace AdbTools
             /// <summary>同样的 TYPE 块，按密度从高到低排序，供图标这类资源使用。</summary>
             private readonly Dictionary<byte, List<int>> _typesByDensity = new Dictionary<byte, List<int>>();
 
+            /// <summary>
+            /// en-XA / ar-XB 是 Android 的伪本地化配置，单独隔离出来排在真实配置之后，
+            /// 避免与正常英文配置同级时被抢先选中。
+            /// </summary>
+            private readonly Dictionary<byte, List<int>> _pseudoTypes = new Dictionary<byte, List<int>>();
+            private readonly Dictionary<byte, List<int>> _pseudoTypesByDensity = new Dictionary<byte, List<int>>();
+
             public PackageChunk(byte[] data, int start)
             {
                 _data = data;
@@ -1332,11 +1387,12 @@ namespace AdbTools
                     if (type == ChunkTableType)
                     {
                         byte typeId = (byte)(data[pos + 8] + _typeIdOffset);
+                        Dictionary<byte, List<int>> target = IsPseudoLocale(pos) ? _pseudoTypes : _types;
                         List<int> list;
-                        if (!_types.TryGetValue(typeId, out list))
+                        if (!target.TryGetValue(typeId, out list))
                         {
                             list = new List<int>();
-                            _types[typeId] = list;
+                            target[typeId] = list;
                         }
                         list.Add(pos);
                     }
@@ -1359,6 +1415,12 @@ namespace AdbTools
                     byDensity.Sort((a, b) => DensityRank(a).CompareTo(DensityRank(b)));
                     _typesByDensity[pair.Key] = byDensity;
                 }
+
+                foreach (KeyValuePair<byte, List<int>> pair in _pseudoTypes)
+                {
+                    pair.Value.Sort((a, b) => DensityRank(a).CompareTo(DensityRank(b)));
+                    _pseudoTypesByDensity[pair.Key] = new List<int>(pair.Value);
+                }
             }
 
             public uint Id { get; private set; }
@@ -1368,13 +1430,42 @@ namespace AdbTools
                 valueType = 0;
                 valueData = 0;
 
+                // 按语言优先级依次尝试，真实配置优先，伪本地化配置只在兜底时参与
+                return TryReadFromLists(_types, typeId, entryIndex, out valueType, out valueData)
+                    || TryReadFromLists(_pseudoTypes, typeId, entryIndex, out valueType, out valueData);
+            }
+
+            /// <summary>按语言优先级返回该条目在所有配置里的值，供字符串解析逐个回退。</summary>
+            public List<KeyValuePair<byte, uint>> GetEntries(byte typeId, int entryIndex)
+            {
+                var result = new List<KeyValuePair<byte, uint>>();
+                CollectEntries(_types, typeId, entryIndex, result);
+                CollectEntries(_pseudoTypes, typeId, entryIndex, result);
+                return result;
+            }
+
+            /// <summary>按密度从高到低取值：图标有多份副本时取最清晰的那份。</summary>
+            public bool TryGetEntryByDensity(byte typeId, int entryIndex, out byte valueType, out uint valueData)
+            {
+                valueType = 0;
+                valueData = 0;
+
+                return TryReadFromLists(_typesByDensity, typeId, entryIndex, out valueType, out valueData)
+                    || TryReadFromLists(_pseudoTypesByDensity, typeId, entryIndex, out valueType, out valueData);
+            }
+
+            private bool TryReadFromLists(Dictionary<byte, List<int>> map, byte typeId, int entryIndex,
+                out byte valueType, out uint valueData)
+            {
+                valueType = 0;
+                valueData = 0;
+
                 List<int> list;
-                if (!_types.TryGetValue(typeId, out list))
+                if (!map.TryGetValue(typeId, out list))
                 {
                     return false;
                 }
 
-                // 按语言优先级依次尝试，取第一个真正含有该条目的配置
                 foreach (int chunkPos in list)
                 {
                     if (TryReadEntry(chunkPos, entryIndex, out valueType, out valueData))
@@ -1382,18 +1473,16 @@ namespace AdbTools
                         return true;
                     }
                 }
-
                 return false;
             }
 
-            /// <summary>按语言优先级返回该条目在所有配置里的值，供字符串解析逐个回退。</summary>
-            public List<KeyValuePair<byte, uint>> GetEntries(byte typeId, int entryIndex)
+            private void CollectEntries(Dictionary<byte, List<int>> map, byte typeId, int entryIndex,
+                List<KeyValuePair<byte, uint>> result)
             {
-                var result = new List<KeyValuePair<byte, uint>>();
                 List<int> list;
-                if (!_types.TryGetValue(typeId, out list))
+                if (!map.TryGetValue(typeId, out list))
                 {
-                    return result;
+                    return;
                 }
 
                 foreach (int chunkPos in list)
@@ -1405,30 +1494,6 @@ namespace AdbTools
                         result.Add(new KeyValuePair<byte, uint>(valueType, valueData));
                     }
                 }
-                return result;
-            }
-
-            /// <summary>按密度从高到低取值：图标有多份副本时取最清晰的那份。</summary>
-            public bool TryGetEntryByDensity(byte typeId, int entryIndex, out byte valueType, out uint valueData)
-            {
-                valueType = 0;
-                valueData = 0;
-
-                List<int> list;
-                if (!_typesByDensity.TryGetValue(typeId, out list))
-                {
-                    return false;
-                }
-
-                foreach (int chunkPos in list)
-                {
-                    if (TryReadEntry(chunkPos, entryIndex, out valueType, out valueData))
-                    {
-                        return true;
-                    }
-                }
-
-                return false;
             }
 
             /// <summary>
@@ -1532,6 +1597,26 @@ namespace AdbTools
                     if ((l0 | 0x20) == (byte)'e' && (l1 | 0x20) == (byte)'n') return 0;
                 }
                 return 1;
+            }
+
+            /// <summary>
+            /// 识别 Android 伪本地化配置：en-XA 与 ar-XB 的 XA/XB 是专用于伪本地化的区域码，
+            /// 不会对应真实地区，因此仅凭区域码即可隔离。
+            /// </summary>
+            private bool IsPseudoLocale(int chunkPos)
+            {
+                int headerSize = ChunkReader.U16(_data, chunkPos + 2);
+                int configStart = chunkPos + 20;
+                int configSize = headerSize - 20;
+                if (configSize < 12 || configStart + 12 > _data.Length)
+                {
+                    return false;
+                }
+
+                string region = ((char)_data[configStart + 10]).ToString()
+                    + ((char)_data[configStart + 11]).ToString();
+                region = region.Trim('\0').ToUpperInvariant();
+                return region == "XA" || region == "XB";
             }
 
             /// <summary>

@@ -5,7 +5,7 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:customcontrol="clr-namespace:AdbTools.CustomControl"
         mc:Ignorable="d"
-        Title="{DynamicResource S0425}" Height="752" Width="1200" MinHeight="552" MinWidth="1020"
+        Title="{DynamicResource S0425}" Height="752" Width="1200" MinHeight="700" MinWidth="1180"
         WindowStartupLocation="CenterScreen" Background="Transparent" FontSize="13"
         WindowStyle="None" AllowsTransparency="True" ResizeMode="CanResize"
         UseLayoutRounding="True" SnapsToDevicePixels="True"
@@ -163,20 +163,6 @@
             <Setter Property="BorderBrush" Value="#FF6D28D9"/>
         </Style>
 
-        <!-- 日志行：不换行（默认，长行可横向滚动） -->
-        <DataTemplate x:Key="LogLineNoWrap">
-            <TextBlock Text="{Binding Text}" Foreground="{Binding Foreground}"
-                       FontFamily="Consolas, Microsoft YaHei, monospace"
-                       FontSize="13" TextWrapping="NoWrap"/>
-        </DataTemplate>
-
-        <!-- 日志行：自动换行，宽度贴合列表视口，不产生横向滚动 -->
-        <DataTemplate x:Key="LogLineWrap">
-            <TextBlock Text="{Binding Text}" Foreground="{Binding Foreground}"
-                       FontFamily="Consolas, Microsoft YaHei, monospace"
-                       FontSize="13" TextWrapping="Wrap"/>
-        </DataTemplate>
-
         <!-- 圆角输入框 -->
         <Style x:Key="SearchBox" TargetType="TextBox">
             <Setter Property="FontSize" Value="13"/>
@@ -287,12 +273,13 @@
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="*"/>
                 </Grid.ColumnDefinitions>
 
                 <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
                     <TextBlock Text="{DynamicResource S0426}" Style="{StaticResource FieldLabel}"/>
-                    <ComboBox x:Name="bufferBox" Width="180" Height="28" Margin="0,0,16,0"
+                    <ComboBox x:Name="bufferBox" Width="150" Height="28" Margin="0,0,12,0"
                               Style="{StaticResource UserComboBox}" IsEditable="False"
                               ToolTipService.ShowDuration="20000"
                               SelectionChanged="Buffer_SelectionChanged"/>
@@ -302,7 +289,7 @@
                     <TextBlock Text="{DynamicResource S0427}" Style="{StaticResource FieldLabel}"/>
                     <!-- 输入框和候选列表分开：ComboBox 的可编辑模式在候选项变化时会重写自己的文本框，
                          光标会被顶回开头、输入也被打断，这里用独立 TextBox + Popup 列表，输入期间不碰它 -->
-                    <Grid Width="180" Height="28" Margin="0,0,16,0">
+                    <Grid Width="150" Height="28" Margin="0,0,12,0">
                         <TextBox x:Name="processInput" Style="{StaticResource UserTextBox}"
                                  Height="28" Padding="8,0" VerticalContentAlignment="Center"
                                  ToolTipService.ShowDuration="20000"
@@ -315,13 +302,22 @@
 
                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
                     <TextBlock Text="{DynamicResource S0428}" Style="{StaticResource FieldLabel}"/>
-                    <ComboBox x:Name="levelBox" Width="180" Height="28" Margin="0,0,16,0"
+                    <ComboBox x:Name="levelBox" Width="150" Height="28" Margin="0,0,12,0"
                               Style="{StaticResource UserComboBox}" IsEditable="False"
                               ToolTipService.ShowDuration="20000"
                               SelectionChanged="Level_SelectionChanged"/>
                 </StackPanel>
 
-                <Grid Grid.Column="3" VerticalAlignment="Center">
+                <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="{DynamicResource S2619}" Style="{StaticResource FieldLabel}"/>
+                    <ComboBox x:Name="logBufferBox" Width="124" Height="28" Margin="0,0,12,0"
+                              Style="{StaticResource UserComboBox}" IsEditable="False"
+                              ToolTip="{DynamicResource S2623}"
+                              ToolTipService.ShowDuration="20000"
+                              SelectionChanged="LogBuffer_SelectionChanged"/>
+                </StackPanel>
+
+                <Grid Grid.Column="4" VerticalAlignment="Center">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="*"/>
@@ -347,39 +343,27 @@
         <!-- 日志区：深色控制台风格 -->
         <Border Grid.Row="1" Background="#FF1E1E1E" CornerRadius="8" Margin="0,8,0,0"
                 BorderBrush="#FF2A2A31" BorderThickness="1" Padding="2">
-            <ListBox x:Name="logList"
-                     BorderThickness="0" Background="Transparent"
-                     SelectionMode="Extended"
-                     KeyDown="LogList_KeyDown"
-                     ItemTemplate="{StaticResource LogLineNoWrap}"
-                     ScrollViewer.HorizontalScrollBarVisibility="Auto"
-                     ScrollViewer.VerticalScrollBarVisibility="Auto"
-                     VirtualizingStackPanel.IsVirtualizing="True"
-                     VirtualizingStackPanel.VirtualizationMode="Recycling"
-                     VirtualizingPanel.ScrollUnit="Pixel">
-                <ListBox.ItemContainerStyle>
-                    <Style TargetType="ListBoxItem">
-                        <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
-                        <Setter Property="Template">
-                            <Setter.Value>
-                                <ControlTemplate TargetType="ListBoxItem">
-                                    <Border x:Name="bd" Background="Transparent" Padding="6,1">
-                                        <ContentPresenter/>
-                                    </Border>
-                                    <ControlTemplate.Triggers>
-                                        <Trigger Property="IsMouseOver" Value="True">
-                                            <Setter TargetName="bd" Property="Background" Value="#FF23232A"/>
-                                        </Trigger>
-                                        <Trigger Property="IsSelected" Value="True">
-                                            <Setter TargetName="bd" Property="Background" Value="#FF2C2C35"/>
-                                        </Trigger>
-                                    </ControlTemplate.Triggers>
-                                </ControlTemplate>
-                            </Setter.Value>
-                        </Setter>
-                    </Style>
-                </ListBox.ItemContainerStyle>
-            </ListBox>
+            <RichTextBox x:Name="logBox"
+                         BorderThickness="0" Background="Transparent"
+                         IsReadOnly="True" IsUndoEnabled="False"
+                         FontFamily="Consolas, Microsoft YaHei, monospace"
+                         FontSize="13" Padding="6,2"
+                         VerticalScrollBarVisibility="Auto"
+                         HorizontalScrollBarVisibility="Auto"
+                         PreviewKeyDown="LogBox_PreviewKeyDown"
+                         PreviewMouseLeftButtonDown="LogBox_PreviewMouseLeftButtonDown"
+                         PreviewMouseWheel="LogBox_PreviewMouseWheel"
+                         SizeChanged="LogBox_SizeChanged">
+                <RichTextBox.ContextMenu>
+                    <ContextMenu>
+                        <MenuItem Header="{DynamicResource S2620}" Click="CopySelection_Click"/>
+                        <MenuItem Header="{DynamicResource S2621}" Click="CopyAll_Click"/>
+                        <Separator/>
+                        <MenuItem Header="{DynamicResource S2622}" Click="SelectAll_Click"/>
+                    </ContextMenu>
+                </RichTextBox.ContextMenu>
+                <FlowDocument x:Name="logDocument" PageWidth="1000"/>
+            </RichTextBox>
         </Border>
 
         <!-- 底栏：左侧状态，右侧操作按钮 -->
@@ -407,10 +391,12 @@
                           ToolTip="{DynamicResource S0435}"
                           Checked="AutoWrap_Changed" Unchecked="AutoWrap_Changed"/>
                 <Button x:Name="pauseButton" Content="{DynamicResource S0436}" Style="{StaticResource WarnButton}" Click="Pause_Click"/>
-                <Button Content="{DynamicResource S0236}" Style="{StaticResource DangerButton}" Click="Clear_Click"/>
+                <Button Content="{DynamicResource S0236}" Style="{StaticResource DangerButton}" Click="Clear_Click"
+                        ToolTip="{DynamicResource S2624}" ToolTipService.ShowDuration="20000"/>
                 <Button Content="{DynamicResource S0422}" Style="{StaticResource ExportButton}" Click="Export_Click"
                         ToolTip="{DynamicResource S0437}"/>
-                <Button Content="{DynamicResource S0438}" Style="{StaticResource SuccessButton}" Click="Restart_Click"/>
+                <Button Content="{DynamicResource S0438}" Style="{StaticResource SuccessButton}" Click="Restart_Click"
+                        ToolTip="{DynamicResource S2625}" ToolTipService.ShowDuration="20000"/>
             </StackPanel>
         </Grid>
         </Grid>

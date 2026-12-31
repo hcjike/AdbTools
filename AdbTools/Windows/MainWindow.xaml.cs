@@ -3056,7 +3056,8 @@ namespace AdbTools.Windows
 
                     DeveloperOptionsState state = DeveloperOptionsState.Parse(result);
                     DeveloperOptionsWindow window = new DeveloperOptionsWindow(
-                        adbPath, device.SerialArg, device.ShowDeviceName, state, device.DeviceMark, device);
+                        adbPath, device.SerialArg, device.ShowDeviceName, state,
+                        string.IsNullOrEmpty(device.HardwareKey) ? device.DeviceMark : device.HardwareKey, device);
 
                     // 非模态窗口：设备在打开时就固定下来，之后主界面切换选中也不会影响这次设置
                     DeveloperOptionsWindow.ShowSingle(window);
@@ -4216,11 +4217,20 @@ namespace AdbTools.Windows
             ShowOptionColumn(autoStartColumn, autoStartBtn);
         }
 
-        /// <summary>鼠标进入「缓存清理」：展开应用数据库缓存保留期限的二级菜单</summary>
+        /// <summary>鼠标进入「缓存清理」：展开自动清理与立即清理的二级菜单</summary>
         private void cacheRetentionBtn_MouseEnter(object sender, MouseEventArgs e)
         {
             UpdateCacheRetentionUi();
             ShowOptionColumn(cacheRetentionColumn, cacheRetentionBtn);
+        }
+
+        /// <summary>鼠标进入「自动清理」：展开保留期限的三级菜单</summary>
+        private void cacheScheduledBtn_MouseEnter(object sender, MouseEventArgs e)
+        {
+            hideIntervalTimer?.Stop();
+            UpdateCacheRetentionUi();
+            AlignOptionColumn(cacheScheduledColumn, cacheScheduledBtn);
+            cacheScheduledColumn.Visibility = Visibility.Visible;
         }
 
         /// <summary>选择应用数据库缓存的保留期限（天），下次启动时按该期限清理</summary>
@@ -4240,7 +4250,7 @@ namespace AdbTools.Windows
             setup_popup.IsOpen = false;
         }
 
-        /// <summary>同步缓存清理二级菜单的对号：当前保留期限打勾（单选）</summary>
+        /// <summary>同步自动清理三级菜单的对号：当前保留期限打勾（单选）</summary>
         private void UpdateCacheRetentionUi()
         {
             if (cacheRetentionPanel == null) return;
@@ -4256,6 +4266,63 @@ namespace AdbTools.Windows
 
                 MenuIcon.SetChecked(item, days == current);
             }
+        }
+
+        /// <summary>设置菜单：立即清理全部缓存，确认后由主菜单与托盘菜单共用</summary>
+        private void cacheClearAll_Click(object sender, RoutedEventArgs e)
+        {
+            HideOptionColumns();
+            setup_popup.IsOpen = false;
+            ClearAllCacheWithConfirm();
+        }
+
+        /// <summary>托盘菜单：立即清理全部缓存，复用设置菜单的确认文案与执行逻辑。</summary>
+        internal void TrayClearAllCache()
+        {
+            ClearAllCacheWithConfirm();
+        }
+
+        /// <summary>二次确认后清空所有缓存设备的全部缓存，后台执行并提示结果。</summary>
+        private void ClearAllCacheWithConfirm()
+        {
+            if (!Dialogs.Confirm(L.Get("S2615"), L.Get("S2614"), this, L.Get("S2614"),
+                danger: true, icon: MessageBoxImage.Warning))
+            {
+                return;
+            }
+
+            OperationScope operation = OperationHub.Begin(L.Get("S2614"),
+                L.Get("S2615"), null, "cache-clear-all");
+            if (operation == null) return;
+
+            Task.Run(() =>
+            {
+                string error = null;
+                try
+                {
+                    AppLabelStore.ClearAll();
+                }
+                catch (Exception ex)
+                {
+                    error = ex.Message;
+                }
+
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    if (error != null)
+                    {
+                        AppLog.Write("立即清理全部缓存失败：{0}", error);
+                        operation.Fail(L.Get("S2614"), L.Get("S0924"), error);
+                        Dialogs.Show(L.Get("S0924") + error, L.Get("S0007"),
+                            MessageBoxImage.Error, this);
+                        return;
+                    }
+
+                    operation.Succeed(L.Get("S2616"));
+                    Dialogs.Show(L.Get("S2616"), L.Get("S0007"),
+                        MessageBoxImage.Information, this);
+                }));
+            });
         }
 
         /// <summary>鼠标进入「语言」：展开简/繁/英二级菜单</summary>
@@ -4325,7 +4392,10 @@ namespace AdbTools.Windows
             if (notifyColumn != column) notifyColumn.Visibility = Visibility.Collapsed;
             if (exitColumn != column) exitColumn.Visibility = Visibility.Collapsed;
             if (autoStartColumn != column) autoStartColumn.Visibility = Visibility.Collapsed;
-            if (cacheRetentionColumn != column) cacheRetentionColumn.Visibility = Visibility.Collapsed;
+            if (cacheRetentionColumn != column && cacheScheduledColumn != column)
+                cacheRetentionColumn.Visibility = Visibility.Collapsed;
+            if (cacheScheduledColumn != column)
+                cacheScheduledColumn.Visibility = Visibility.Collapsed;
             if (languageColumn != column) languageColumn.Visibility = Visibility.Collapsed;
 
             AlignOptionColumn(column, anchor);
@@ -4334,12 +4404,12 @@ namespace AdbTools.Windows
             _activeOptionAnchor = anchor;
         }
 
-        /// <summary>二级菜单顶边与主菜单项顶边对齐（按实际布局算，不写死像素偏移）</summary>
+        /// <summary>子菜单顶边与锚点顶边对齐（按实际布局算，不写死像素偏移）</summary>
         private void AlignOptionColumn(FrameworkElement column, FrameworkElement anchor)
         {
             try
             {
-                Point point = anchor.TransformToAncestor(setupMainCard).Transform(new Point(0, 0));
+                Point point = anchor.TransformToAncestor(setupPopupGrid).Transform(new Point(0, 0));
                 column.Margin = new Thickness(4, point.Y, 0, 0);
             }
             catch
@@ -4348,7 +4418,7 @@ namespace AdbTools.Windows
             }
         }
 
-        /// <summary>延迟收起：鼠标已不在主菜单项和二级菜单上时才真正收起</summary>
+        /// <summary>延迟收起：鼠标已不在主菜单项、二级与三级菜单上时才真正收起</summary>
         private void hideIntervalTimer_Tick(object sender, EventArgs e)
         {
             hideIntervalTimer.Stop();
@@ -4357,11 +4427,13 @@ namespace AdbTools.Windows
             FrameworkElement anchor = _activeOptionAnchor;
             if (column != null && column.IsMouseOver) return;
             if (anchor != null && anchor.IsMouseOver) return;
+            if (cacheScheduledColumn != null && cacheScheduledColumn.Visibility == Visibility.Visible
+                && (cacheScheduledColumn.IsMouseOver || cacheScheduledBtn.IsMouseOver)) return;
 
             HideOptionColumns();
         }
 
-        /// <summary>收起所有二级菜单</summary>
+        /// <summary>收起所有二级与三级菜单</summary>
         private void HideOptionColumns()
         {
             hideIntervalTimer?.Stop();
@@ -4370,6 +4442,7 @@ namespace AdbTools.Windows
             exitColumn.Visibility = Visibility.Collapsed;
             autoStartColumn.Visibility = Visibility.Collapsed;
             cacheRetentionColumn.Visibility = Visibility.Collapsed;
+            cacheScheduledColumn.Visibility = Visibility.Collapsed;
             languageColumn.Visibility = Visibility.Collapsed;
             _activeOptionColumn = null;
             _activeOptionAnchor = null;

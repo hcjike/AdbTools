@@ -219,6 +219,7 @@ namespace AdbTools.FileBrowser
         {
             private string _label;
             private ImageSource _icon;
+            private bool _isReading;
 
             public string Package { get; set; }
             public string ApkPath { get; set; }
@@ -227,6 +228,19 @@ namespace AdbTools.FileBrowser
             public bool HasCachedIcon { get; set; }
             public bool LabelSettled { get; set; }
             public bool IconSettled { get; set; }
+
+            /// <summary>后台正在解析应用信息：副标题显示读取提示，与已解析完的条目区分。</summary>
+            public bool IsReading
+            {
+                get { return _isReading; }
+                set
+                {
+                    if (_isReading == value) return;
+                    _isReading = value;
+                    OnPropertyChanged("IsReading");
+                    OnPropertyChanged("Subtitle");
+                }
+            }
 
             public string Label
             {
@@ -259,7 +273,11 @@ namespace AdbTools.FileBrowser
 
             public string Subtitle
             {
-                get { return string.IsNullOrEmpty(Label) ? string.Empty : Package; }
+                get
+                {
+                    if (IsReading) return L.Get("S1949");
+                    return string.IsNullOrEmpty(Label) ? string.Empty : Package;
+                }
             }
 
             public event PropertyChangedEventHandler PropertyChanged;
@@ -1057,6 +1075,11 @@ namespace AdbTools.FileBrowser
                         bool hasIcon = icons != null && icons.TryGetValue(package, out icon) && icon != null;
                         if (!hasIcon) icon = fallbackIcon;
 
+                        bool hasLabel = !string.IsNullOrEmpty(label);
+                        bool labelSettled = hasLabel
+                            || (resolvedLabels != null && resolvedLabels.Contains(package));
+                        bool iconSettled = hasIcon
+                            || (failedIcons != null && failedIcons.Contains(package));
                         var item = new PackageLocateItem
                         {
                             Package = package,
@@ -1064,12 +1087,13 @@ namespace AdbTools.FileBrowser
                             IsSystem = systemPackages.Contains(package),
                             Label = label,
                             Icon = icon,
-                            HasCachedLabel = !string.IsNullOrEmpty(label),
+                            HasCachedLabel = hasLabel,
                             HasCachedIcon = hasIcon,
-                            LabelSettled = !string.IsNullOrEmpty(label)
-                                || (resolvedLabels != null && resolvedLabels.Contains(package)),
-                            IconSettled = hasIcon
-                                || (failedIcons != null && failedIcons.Contains(package))
+                            LabelSettled = labelSettled,
+                            IconSettled = iconSettled,
+                            // 没有缓存名称且会被后台解析的条目先显示“正在读取应用信息…”
+                            IsReading = !hasLabel && (!labelSettled || !iconSettled)
+                                && !string.IsNullOrEmpty(apkPath)
                         };
                         items.Add(item);
                         _locateByPackage[package] = item;
@@ -1110,12 +1134,12 @@ namespace AdbTools.FileBrowser
             _locateResolver = resolver;
             resolver.ItemResolved += (app, label, version, done, total) =>
             {
-                if (_closed || string.IsNullOrEmpty(label)) return;
+                if (_closed) return;
                 PackageLocateItem item;
-                if (_locateByPackage.TryGetValue(app.PackageName, out item))
-                {
-                    item.Label = label;
-                }
+                if (!_locateByPackage.TryGetValue(app.PackageName, out item)) return;
+
+                item.IsReading = false;
+                if (!string.IsNullOrEmpty(label)) item.Label = label;
             };
             resolver.ItemIconResolved += app =>
             {
@@ -1128,7 +1152,14 @@ namespace AdbTools.FileBrowser
                     item.Icon = image;
                 }
             };
-            resolver.Aborted += message => { };
+            resolver.Aborted += message =>
+            {
+                if (_closed) return;
+                foreach (PackageLocateItem item in _locateAll)
+                {
+                    if (item.IsReading) item.IsReading = false;
+                }
+            };
             resolver.Start(pending);
         }
 
@@ -2569,8 +2600,8 @@ namespace AdbTools.FileBrowser
 
             var thread = new Thread(() =>
             {
-                string tempRoot = Path.Combine(Path.GetTempPath(),
-                    "AdbTools-SendToDevice-" + Guid.NewGuid().ToString("N"));
+                string tempRoot = Path.Combine(Globals.CacheDirectory,
+                    "send-to-device-" + Guid.NewGuid().ToString("N"));
                 var stats = new TransferStats();
                 var failed = new List<string>();
                 var uploadGroups = new List<SendDownloadGroup>();
